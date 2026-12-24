@@ -2,7 +2,8 @@ use super::unused::find_unused;
 use super::{CopyGroup, CopyIndex, Cycle, DebtKind, Debts, Health, Limits, find_cycles};
 use crate::paths::package_of;
 use crate::{Scan, Spot};
-use std::collections::{BTreeMap, HashSet};
+use rustc_hash::FxHashSet;
+use std::collections::BTreeMap;
 
 /// Everything wrong with a scan.
 #[derive(Debug)]
@@ -50,7 +51,7 @@ impl<'a> Assessment<'a> {
     }
 
     /// Path and line of every unused function.
-    pub(crate) fn unused_places(&self) -> HashSet<(&'a str, usize)> {
+    pub(crate) fn unused_places(&self) -> FxHashSet<(&'a str, usize)> {
         let places = self.unused.iter().map(|s| (s.path, s.function.line));
         places.collect()
     }
@@ -98,7 +99,7 @@ impl<'a> Assessment<'a> {
 
 /// The health of every package, by directory. The root is `.`.
 pub fn health_by_package(scan: &Scan, assessment: &Assessment) -> BTreeMap<String, Health> {
-    let packages: HashSet<&str> = scan.packages.iter().map(|p| p.path.as_str()).collect();
+    let packages: FxHashSet<&str> = scan.packages.iter().map(|p| p.path.as_str()).collect();
     let mut by_package: BTreeMap<String, Health> = BTreeMap::new();
     let mut health_of = |path: &str, change: &dyn Fn(&mut Health)| {
         let package = package_of(path, &packages).to_string();

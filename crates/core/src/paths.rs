@@ -1,7 +1,7 @@
 //! What a path says about a file. Paths use `/` on every platform.
 
 use crate::Language;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 const TEST_DIRECTORIES: [&str; 8] = [
     "test",
@@ -57,7 +57,7 @@ pub(crate) fn is_demo(path: &str) -> bool {
 }
 
 /// The closest directory above `path` that is a package, or `.` for the root.
-pub(crate) fn package_of<'a>(path: &'a str, packages: &HashSet<&str>) -> &'a str {
+pub(crate) fn package_of<'a>(path: &'a str, packages: &FxHashSet<&str>) -> &'a str {
     std::iter::successors(path.rsplit_once('/'), |(above, _)| above.rsplit_once('/'))
         .map(|(above, _)| above)
         .find(|above| packages.contains(above))

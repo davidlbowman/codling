@@ -1,8 +1,9 @@
 use crate::{FunctionMetrics, Scan, Spot};
 use rayon::prelude::*;
+use rustc_hash::FxHashMap;
 use serde::Serialize;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A hash found in more functions than this is boilerplate.
 const MOST_HOLDERS: usize = 50;
@@ -134,7 +135,7 @@ impl<'a> CopyIndex<'a> {
     /// Near copies by index, with how alike they are in percent.
     fn similar_to(&self, this: usize) -> Vec<(usize, usize)> {
         let fingerprint = &self.spots[this].function.fingerprint;
-        let mut shared_hashes: HashMap<usize, usize> = HashMap::new();
+        let mut shared_hashes: FxHashMap<usize, usize> = FxHashMap::default();
         for hash in fingerprint {
             let start = self.by_hash.partition_point(|(h, _)| h < hash);
             let holders: Vec<usize> = self.by_hash[start..]

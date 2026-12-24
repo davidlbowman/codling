@@ -13,8 +13,9 @@ use crate::source::{WordCounts, count_words};
 use crate::{FileMetrics, FunctionMetrics, Language, Settings, measure};
 use discover::{Discovered, Source, discover};
 use rayon::prelude::*;
+use rustc_hash::FxHashSet;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -193,7 +194,7 @@ fn assemble(outcomes: Vec<Outcome>, packages: Vec<String>, unreadable: Vec<Strin
 }
 
 fn package_totals(files: &[Arc<FileMetrics>], packages: &[String]) -> Vec<PackageTotals> {
-    let packages: HashSet<&str> = packages.iter().map(String::as_str).collect();
+    let packages: FxHashSet<&str> = packages.iter().map(String::as_str).collect();
     let mut by_package: BTreeMap<&str, Totals> = BTreeMap::new();
     for file in files {
         let package = package_of(&file.path, &packages);

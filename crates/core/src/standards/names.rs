@@ -5,14 +5,16 @@
 //! codebase could explain a name, that name counts.
 
 use crate::languages::{Name, NameRules, Outline, Scope};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rustc_hash::FxHashMap;
+use rustc_hash::FxHashSet;
+use std::collections::BTreeMap;
 
 /// Imports of imports, before giving up on code that cannot compile.
 const DEEPEST: usize = 24;
 
 type Path = Vec<String>;
 /// Modules and names that were already looked at.
-type Seen = HashSet<(Path, String)>;
+type Seen = FxHashSet<(Path, String)>;
 
 /// A file that names things.
 pub(super) struct NamedFile {
@@ -24,16 +26,16 @@ pub(super) struct NamedFile {
 /// What every module of the codebase has in it.
 #[derive(Default)]
 pub(super) struct Index {
-    modules: HashMap<Path, Module>,
+    modules: FxHashMap<Path, Module>,
     /// Names of packages, by directory.
     packages: BTreeMap<String, String>,
 }
 
 #[derive(Default)]
 struct Module {
-    items: HashSet<String>,
+    items: FxHashSet<String>,
     /// Paths in full, by name.
-    imports: HashMap<String, Path>,
+    imports: FxHashMap<String, Path>,
     globs: Vec<Path>,
 }
 

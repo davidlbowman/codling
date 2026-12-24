@@ -2,7 +2,7 @@
 
 use crate::languages::ImportStyle;
 use crate::{FileMetrics, Import, Scan};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// TypeScript sources import each other by their compiled names.
 const COMPILED_EXTENSIONS: [(&str, &str); 4] = [
@@ -19,16 +19,16 @@ const SCRIPT_EXTENSIONS: [&str; 9] = [
 pub(super) type Target = (usize, Vec<String>);
 
 pub(super) struct ModuleIndex<'a> {
-    files: HashMap<&'a str, usize>,
+    files: FxHashMap<&'a str, usize>,
     /// Python files by module name, such as `shop.cart`.
-    python: HashMap<String, usize>,
+    python: FxHashMap<String, usize>,
 }
 
 impl<'a> ModuleIndex<'a> {
     pub fn new(scan: &'a Scan) -> Self {
         let paths = scan.files.iter().map(|f| f.path.as_str());
-        let files: HashMap<&str, usize> = paths.zip(0..).collect();
-        let mut python = HashMap::new();
+        let files: FxHashMap<&str, usize> = paths.zip(0..).collect();
+        let mut python = FxHashMap::default();
         let mut python_files: Vec<_> = files.iter().filter(|(p, _)| p.ends_with(".py")).collect();
         python_files.sort();
         for (path, file) in python_files {

@@ -1,0 +1,17 @@
+# Raced on 2026-12-24 with dev/evals/ladder: 14% less CPU for `onboard` on nushell.
+# No clear difference on tokio, or in time and memory.
+intent = "Core looks things up with the fastest hasher, because its keys come from the code it measures and not from strangers on a network."
+in = ["crates/core/src"]
+use = "rustc_hash::FxHashMap"
+ban = [
+    "std::collections::HashMap",
+    "std::collections::HashMap::new",
+    "std::collections::HashSet",
+    "std::collections::HashSet::new",
+]
+
+[swap]
+"std::collections::HashMap" = "rustc_hash::FxHashMap"
+"std::collections::HashMap::new" = "rustc_hash::FxHashMap::default"
+"std::collections::HashSet" = "rustc_hash::FxHashSet"
+"std::collections::HashSet::new" = "rustc_hash::FxHashSet::default"

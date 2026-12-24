@@ -3,8 +3,8 @@
 use crate::git::{cache_path, git, read_json_lines, tracked_branch, write_json_lines};
 use crate::hash::hash;
 use crate::{Assessment, CommitScanner, Health, Settings};
+use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -23,7 +23,7 @@ pub struct Step {
 /// Without one, the last `most`. Each commit is only judged once.
 pub fn timeline(root: &Path, settings: &Settings, most: usize) -> io::Result<Vec<Step>> {
     let cache = cache_file(root, settings);
-    let mut known: HashMap<String, Step> = cache
+    let mut known: FxHashMap<String, Step> = cache
         .iter()
         .flat_map(|path| read_json_lines(path))
         .map(|step: Step| (step.commit.clone(), step))

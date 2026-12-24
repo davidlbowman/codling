@@ -3,8 +3,9 @@ use super::{cache_path, git, git_with_input, read_blobs, read_json_lines, write_
 use crate::source::functions_in;
 use crate::{FunctionMetrics, Language, scan::is_generated};
 use rayon::prelude::*;
+use rustc_hash::FxHashMap;
+use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
 
@@ -47,8 +48,8 @@ pub struct History {
     pub commits: usize,
     /// Part of the history is missing, so counts may be too low.
     pub is_shallow: bool,
-    files: HashMap<String, Vec<Touch>>,
-    functions: HashMap<String, HashMap<String, Vec<Touch>>>,
+    files: FxHashMap<String, Vec<Touch>>,
+    functions: FxHashMap<String, FxHashMap<String, Vec<Touch>>>,
 }
 
 impl History {
@@ -125,9 +126,9 @@ struct ChangedFile {
 }
 
 /// Changes by commit. Only commits the cache does not know are read from git.
-fn read_changes(root: &Path, commits: &[&str]) -> io::Result<HashMap<String, CommitChanges>> {
+fn read_changes(root: &Path, commits: &[&str]) -> io::Result<FxHashMap<String, CommitChanges>> {
     let cache = cache_path(root, &format!("history-v{CACHE_VERSION}"));
-    let mut changes: HashMap<String, CommitChanges> = cache
+    let mut changes: FxHashMap<String, CommitChanges> = cache
         .iter()
         .flat_map(|path| read_json_lines(path))
         .collect();
@@ -152,7 +153,7 @@ fn read_changes(root: &Path, commits: &[&str]) -> io::Result<HashMap<String, Com
 
 fn read_batch(root: &Path, commits: &[&str]) -> io::Result<Vec<(String, CommitChanges)>> {
     let edits = parse_patch(&read_patch(root, commits)?);
-    let wanted: HashSet<&str> = edits
+    let wanted: FxHashSet<&str> = edits
         .iter()
         .flat_map(|c| &c.files)
         .filter(|f| !f.ranges.is_empty())
@@ -160,7 +161,7 @@ fn read_batch(root: &Path, commits: &[&str]) -> io::Result<Vec<(String, CommitCh
         .collect();
     let blobs = read_blobs(root, &wanted.into_iter().collect::<Vec<_>>())?;
 
-    let mut found: HashMap<String, CommitChanges> = edits
+    let mut found: FxHashMap<String, CommitChanges> = edits
         .into_par_iter()
         .map(|edits| {
             let files = edits.files.into_par_iter();
@@ -208,7 +209,7 @@ fn read_patch(root: &Path, commits: &[&str]) -> io::Result<Vec<u8>> {
     git_with_input(root, &args, (commits.join("\n") + "\n").as_bytes(), &[0])
 }
 
-fn changed_file(edit: FileEdit, blobs: &HashMap<String, Vec<u8>>) -> ChangedFile {
+fn changed_file(edit: FileEdit, blobs: &FxHashMap<String, Vec<u8>>) -> ChangedFile {
     let language = Language::from_path(&edit.path);
     let functions = match (language, blobs.get(&edit.blob)) {
         (Some(language), Some(source)) if !is_generated(&edit.path, source) => {

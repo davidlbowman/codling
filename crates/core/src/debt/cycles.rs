@@ -1,8 +1,10 @@
 use super::knots::find_knots;
 use super::modules::ModuleIndex;
 use crate::{Scan, is_test};
+use rustc_hash::FxHashMap;
+use rustc_hash::FxHashSet;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 
 /// A few starting points are enough to find a short way around, and huge knots
 /// stay fast.
@@ -92,7 +94,7 @@ impl<'a> ImportGraph<'a> {
     }
 
     fn cycle(&self, knot: &[usize]) -> Cycle {
-        let members: HashSet<usize> = knot.iter().copied().collect();
+        let members: FxHashSet<usize> = knot.iter().copied().collect();
         let shortest = knot
             .iter()
             .take(MOST_STARTS)
@@ -127,8 +129,8 @@ impl<'a> ImportGraph<'a> {
     }
 
     /// The shortest way from a file back to itself.
-    fn way_around(&self, members: &HashSet<usize>, start: usize) -> Option<Vec<usize>> {
-        let mut came_from: HashMap<usize, usize> = HashMap::new();
+    fn way_around(&self, members: &FxHashSet<usize>, start: usize) -> Option<Vec<usize>> {
+        let mut came_from: FxHashMap<usize, usize> = FxHashMap::default();
         let mut queue = VecDeque::from([start]);
         while let Some(file) = queue.pop_front() {
             for &target in self.imports[file].keys().filter(|t| members.contains(t)) {

@@ -1,7 +1,7 @@
 use crate::hash::hash;
 use crate::languages::Import;
 use crate::languages::syntax::{bytes, children, first_line, has_child, text};
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 use tree_sitter::Node;
 
 /// TypeScript drops imports that are only used as types.
@@ -21,7 +21,7 @@ pub(super) fn imports(root: Node, has_types: bool, source: &[u8]) -> Vec<Import>
 fn import_statement(
     node: Node,
     source: &[u8],
-    used_values: Option<&HashSet<u64>>,
+    used_values: Option<&FxHashSet<u64>>,
 ) -> Option<Import> {
     let ModuleClause { import, locals } = module_clause(node, source)?;
     let only_types = if locals.is_empty() {
@@ -117,8 +117,8 @@ fn unquote(node: Node, source: &[u8]) -> String {
 }
 
 /// Names used as values rather than types, outside imports.
-fn used_values(root: Node, source: &[u8]) -> HashSet<u64> {
-    let mut used = HashSet::new();
+fn used_values(root: Node, source: &[u8]) -> FxHashSet<u64> {
+    let mut used = FxHashSet::default();
     let mut cursor = root.walk();
     loop {
         let node = cursor.node();

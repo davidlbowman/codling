@@ -4,7 +4,8 @@ use crate::git::{git_with_input, read_blobs};
 use crate::paths::split;
 use crate::{Language, Settings};
 use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
+use rustc_hash::FxHashMap;
+use rustc_hash::FxHashSet;
 use std::io;
 use std::path::Path;
 
@@ -15,7 +16,7 @@ const FILES_PER_PROCESS: usize = 200;
 /// commits are measured once.
 #[derive(Default)]
 pub struct CommitScanner {
-    measured: HashMap<CommittedFile, Outcome>,
+    measured: FxHashMap<CommittedFile, Outcome>,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -127,7 +128,7 @@ fn parse_entry(entry: &str) -> Option<CommittedFile> {
     })
 }
 
-fn ignored_by_git(root: &Path, files: &[CommittedFile]) -> io::Result<HashSet<String>> {
+fn ignored_by_git(root: &Path, files: &[CommittedFile]) -> io::Result<FxHashSet<String>> {
     let paths: String = files.iter().map(|f| format!("{}\0", f.path)).collect();
     let args = [
         "-c",

@@ -1,7 +1,9 @@
 //! Reads which lines the tests ran, from LCOV or Go cover profiles.
 
 use crate::{FunctionMetrics, Scan};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rustc_hash::FxHashMap;
+use rustc_hash::FxHashSet;
+use std::collections::BTreeMap;
 use std::io;
 use std::ops::RangeInclusive;
 use std::path::Path;
@@ -9,7 +11,7 @@ use std::path::Path;
 #[derive(Debug, Default)]
 pub struct Coverage {
     /// For each file, lines that can run and whether they did.
-    files: HashMap<String, BTreeMap<usize, bool>>,
+    files: FxHashMap<String, BTreeMap<usize, bool>>,
 }
 
 impl Coverage {
@@ -26,7 +28,7 @@ impl Coverage {
     }
 
     pub fn parse(text: &str, scan: &Scan) -> Self {
-        let known: HashSet<&str> = scan.files.iter().map(|f| f.path.as_str()).collect();
+        let known: FxHashSet<&str> = scan.files.iter().map(|f| f.path.as_str()).collect();
         let mut coverage = Self::default();
         // LCOV names a file once, before its lines.
         let mut lcov_file = None;
@@ -67,7 +69,7 @@ impl Coverage {
 }
 
 /// Reports use absolute paths or module names, so match the end of the path.
-fn locate<'a>(path: &str, known: &HashSet<&'a str>) -> Option<&'a str> {
+fn locate<'a>(path: &str, known: &FxHashSet<&'a str>) -> Option<&'a str> {
     let path = path.trim().replace('\\', "/");
     let mut rest = path.trim_start_matches("./");
     loop {

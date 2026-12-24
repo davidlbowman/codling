@@ -11,7 +11,7 @@ pub(crate) use cache::{cache_path, read_json_lines, write_json_lines};
 pub use history::{History, Touch, count_fixes, is_fix};
 pub use snapshot::snapshot;
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -51,10 +51,10 @@ pub(crate) fn git_with_input(
 }
 
 /// Contents by hash. Hashes that are missing or not files are left out.
-pub(crate) fn read_blobs(root: &Path, hashes: &[&str]) -> io::Result<HashMap<String, Vec<u8>>> {
+pub(crate) fn read_blobs(root: &Path, hashes: &[&str]) -> io::Result<FxHashMap<String, Vec<u8>>> {
     let input = hashes.join("\n");
     let output = git_with_input(root, &["cat-file", "--batch"], input.as_bytes(), &[0])?;
-    let mut blobs = HashMap::new();
+    let mut blobs = FxHashMap::default();
     let mut rest = output.as_slice();
     while let Some(end) = rest.iter().position(|b| *b == b'\n') {
         let header = String::from_utf8_lossy(&rest[..end]).into_owned();

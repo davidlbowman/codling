@@ -231,6 +231,7 @@ dependencies = [
  "codling-testing",
  "ignore",
  "rayon",
+ "rustc-hash",
  "serde",
  "serde_json",
  "toml",
@@ -1001,6 +1002,12 @@ dependencies = [
  "untrusted",
  "windows-sys 0.52.0",
 ]
+
+[[package]]
+name = "rustc-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rustc_version"

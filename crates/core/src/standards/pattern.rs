@@ -1,7 +1,9 @@
 //! Finds code that does something in one particular way.
 
 use crate::Language;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use rustc_hash::FxHashMap;
+use rustc_hash::FxHashSet;
+use std::collections::BTreeSet;
 use std::io;
 use std::ops::Range;
 use tree_sitter::{Node, Query, QueryCursor, StreamingIterator};
@@ -12,7 +14,7 @@ const MARK: &str = "here";
 /// Where one way of doing something is used.
 #[derive(Debug)]
 pub(super) struct Pattern {
-    queries: HashMap<Language, Queries>,
+    queries: FxHashMap<Language, Queries>,
     allowed_per_function: usize,
     include_tests: bool,
 }
@@ -34,7 +36,7 @@ pub(super) struct PatternSource<'a> {
 
 impl Pattern {
     pub fn new(source: &PatternSource, languages: &[Language]) -> io::Result<Self> {
-        let mut queries = HashMap::new();
+        let mut queries = FxHashMap::default();
         for language in languages {
             let compile = |text: &str| compile(*language, text);
             let pair = Queries {
@@ -59,7 +61,7 @@ impl Pattern {
         let is_function = |node| language.rules().is_some_and(|r| (r.is_function)(node));
         let mut found = matches(&queries.found, root, source);
         if let Some(inside) = &queries.inside {
-            let around: HashSet<usize> = matches(inside, root, source)
+            let around: FxHashSet<usize> = matches(inside, root, source)
                 .iter()
                 .map(|m| m.node.id())
                 .collect();
@@ -68,7 +70,7 @@ impl Pattern {
         if !self.include_tests {
             found.retain(|m| !is_in_test(m.node, language, source));
         }
-        let mut seen: HashMap<Option<usize>, usize> = HashMap::new();
+        let mut seen: FxHashMap<Option<usize>, usize> = FxHashMap::default();
         found.retain(|m| {
             let function = ancestors(m.node).find(|a| is_function(*a));
             let count = seen.entry(function.map(|f| f.id())).or_default();
@@ -97,7 +99,7 @@ fn is_in_test(node: Node, language: Language, source: &[u8]) -> bool {
 /// Code that a query marks, and the parts of it that have a name.
 pub(super) struct Match<'t> {
     pub node: Node<'t>,
-    pub captures: HashMap<String, Range<usize>>,
+    pub captures: FxHashMap<String, Range<usize>>,
 }
 
 fn compile(language: Language, text: &str) -> io::Result<Query> {
@@ -119,7 +121,7 @@ fn matches<'t>(query: &Query, root: Node<'t>, source: &[u8]) -> Vec<Match<'t>> {
     let mut found = cursor.matches(query, root, source);
     let mut all = Vec::new();
     while let Some(one) = found.next() {
-        let mut captures: HashMap<String, Range<usize>> = HashMap::new();
+        let mut captures: FxHashMap<String, Range<usize>> = FxHashMap::default();
         for capture in one.captures() {
             let name = query.capture_names()[capture.index as usize].to_string();
             let (start, end) = (capture.node.start_byte(), capture.node.end_byte());

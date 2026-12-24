@@ -5,7 +5,8 @@ use super::standard::Standard;
 use super::{STANDARDS_DIRECTORY, Standards, standard_path};
 use crate::paths::{is_test, package_of, split, stem};
 use crate::{Language, Settings};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use rustc_hash::FxHashSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 
@@ -147,7 +148,7 @@ impl Code {
             let rest = path.strip_prefix(&home);
             rest.is_some_and(|r| r.is_empty() || r.starts_with('/'))
         };
-        let packages: HashSet<&str> = self.packages.iter().map(String::as_str).collect();
+        let packages: FxHashSet<&str> = self.packages.iter().map(String::as_str).collect();
         let own = package_of(files[0], &packages);
         let is_elsewhere = |path: &str| package_of(path, &packages) != own;
         if files.iter().any(|file| is_elsewhere(file)) {

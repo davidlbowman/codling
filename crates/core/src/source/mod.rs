@@ -12,9 +12,9 @@ pub(crate) use words::{WordCounts, count_words};
 use crate::languages::{Import, Language};
 use crate::paths::is_test;
 use functions::measure_functions;
+use rustc_hash::FxHashMap;
 use serde::Serialize;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use tree_sitter::{Parser, Tree};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -70,7 +70,7 @@ pub(crate) fn functions_in(language: Language, source: &[u8]) -> Vec<FunctionMet
 }
 
 thread_local! {
-    static PARSERS: RefCell<HashMap<Language, Parser>> = RefCell::default();
+    static PARSERS: RefCell<FxHashMap<Language, Parser>> = RefCell::default();
 }
 
 pub(crate) fn parse(language: Language, source: &[u8]) -> Option<Tree> {

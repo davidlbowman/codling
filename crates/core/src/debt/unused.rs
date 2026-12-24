@@ -1,7 +1,8 @@
 use crate::hash::hash;
 use crate::{Reach, Scan, Spot};
 use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
+use rustc_hash::FxHashMap;
+use rustc_hash::FxHashSet;
 
 /// Private functions whose name appears nowhere but in their own code. Any other
 /// mention counts as use, even in a comment, so this misses some.
@@ -13,11 +14,11 @@ pub(super) fn find_unused(scan: &Scan) -> Vec<Spot<'_>> {
     let name_hash = |s: &Spot| hash(s.function.short_name().as_bytes());
 
     // How often each name is mentioned by the functions that have it.
-    let mut own_mentions: HashMap<u64, u64> = HashMap::new();
+    let mut own_mentions: FxHashMap<u64, u64> = FxHashMap::default();
     for spot in &candidates {
         *own_mentions.entry(name_hash(spot)).or_default() += u64::from(spot.function.own_mentions);
     }
-    let prefixes: HashSet<u64> = candidates
+    let prefixes: FxHashSet<u64> = candidates
         .iter()
         .flat_map(|s| prefix_hashes(s.function.short_name()))
         .collect();
@@ -36,7 +37,7 @@ pub(super) fn find_unused(scan: &Scan) -> Vec<Spot<'_>> {
 }
 
 /// How often each wanted word appears in the whole repo, by hash.
-fn count_in_repo(scan: &Scan, is_wanted: impl Fn(u64) -> bool + Sync) -> HashMap<u64, u64> {
+fn count_in_repo(scan: &Scan, is_wanted: impl Fn(u64) -> bool + Sync) -> FxHashMap<u64, u64> {
     let files: Vec<_> = scan
         .files
         .iter()
@@ -48,7 +49,7 @@ fn count_in_repo(scan: &Scan, is_wanted: impl Fn(u64) -> bool + Sync) -> HashMap
         .flat_map_iter(|words| words.iter())
         .filter(|(word, _)| is_wanted(*word))
         .collect();
-    let mut counts = HashMap::new();
+    let mut counts = FxHashMap::default();
     for (word, count) in found {
         *counts.entry(*word).or_default() += u64::from(*count);
     }
