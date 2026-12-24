@@ -6,7 +6,10 @@ Every task runs twice on its own copy of the repo with the same target. The
 is only told what to refactor. Afterwards the project's original tests decide
 whether it still works, and Codling measures the debt.
 
-    python3 evals/agent/run.py tasks.json results/ --codling target/release/codling
+    python3 evals/agent/run.py evals/agent/tasks.json results/ --codling target/release/codling
+
+`tasks.json` expects clones of Django and Celery in `repos/`, and a virtualenv
+with each project's test requirements in `$ENVS/django` and `$ENVS/celery`.
 
 This starts real agents with `claude -p`, which costs money. `--budget` is the
 most each run may spend.
@@ -73,7 +76,9 @@ def run(task, arm, args):
     copy = work / "repo"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    sh(["git", "clone", "-q", "--shared", task["repo"], str(copy)], work)
+    sh(["git", "clone", "-q", "--shared", str(Path(task["repo"]).resolve()), str(copy)], work)
+    if "commit" in task:
+        sh(["git", "checkout", "-q", task["commit"]], copy)
     start = sh(["git", "rev-parse", "HEAD"], copy).stdout.strip()
 
     script = work / "run-tests"
@@ -84,6 +89,9 @@ def run(task, arm, args):
         raise SystemExit(f"{task['id']}: the tests do not run")
 
     order = find_order(args.codling, copy, task)
+    if args.dry_run:
+        print(f"{task['id']}-{arm}: ready", flush=True)
+        return None
     prompt = (GUIDED if arm == "guided" else PLAIN).format(
         test=script, codling=args.codling, order=json.dumps(order, indent=2),
         name=task["name"], path=task["path"], line=order["line"],
@@ -172,6 +180,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=1500)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--only", help="run only tasks whose id contains this")
+    parser.add_argument("--dry-run", action="store_true", help="check the setup, start no agents")
     parser.add_argument("--table", action="store_true", help="only show finished results")
     args = parser.parse_args()
     if args.table:
@@ -182,7 +191,9 @@ def main():
     tasks = [t for t in json.loads(args.tasks.read_text()) if (args.only or "") in t["id"]]
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         jobs = [pool.submit(run, t, arm, args) for t in tasks for arm in ("plain", "guided")]
-        table([job.result() for job in jobs])
+        results = [job.result() for job in jobs]
+    if not args.dry_run:
+        table(results)
 
 
 if __name__ == "__main__":

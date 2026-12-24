@@ -104,7 +104,19 @@ Skill is 0 for random order and 100 for perfect foresight. Two warnings:
 cargo run --release -p codling-eval -- path/to/repo
 ```
 
-AGENTS_RESULTS
+## Do the work orders help an agent?
+
+Claude Sonnet 5.6 did six refactoring tasks in Django and Celery, each twice on fresh copies. The guided agent got the work order and could run `codling check`. The plain agent was only told which function to refactor.
+
+| Agent | Tests still pass | Debt removed | New debt added | Cost |
+| --- | --- | --- | --- | --- |
+| **With Codling** | 6 of 6 | **98%** | none | $1.96 |
+| Without | 6 of 6 | 70% | a little, in 2 tasks | $1.18 |
+
+- **Codling measured the debt, and only the guided agent could see that measure.** So this shows that agents finish the job Codling describes, not that people prefer the result.
+- **It is a small test:** one run per task, and only the tests closest to each change. We dropped a seventh task after it showed that Codling wrongly flagged thin wrappers as copies. That is now fixed.
+
+The script and tasks are in `evals/agent`. Running them starts real agents, which costs money.
 
 ## License
 

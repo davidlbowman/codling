@@ -1,0 +1,62 @@
+[
+ {
+  "id": "django-filter",
+  "repo": "repos/django",
+  "kind": "tangled",
+  "path": "django/db/models/sql/query.py",
+  "name": "Query.build_filter",
+  "test": "cd tests && PYTHONPATH=.. $ENVS/django/bin/python runtests.py --parallel 3 -v 0 queries lookup aggregation annotations filtered_relation expressions many_to_many foreign_object null_queries",
+  "tests": "tests",
+  "commit": "bb4be85f88aa6535bcebf2cf2f7ea5661d8b45b5"
+ },
+ {
+  "id": "django-changeform",
+  "repo": "repos/django",
+  "kind": "tangled",
+  "path": "django/contrib/admin/options.py",
+  "name": "ModelAdmin._changeform_view",
+  "test": "cd tests && PYTHONPATH=.. $ENVS/django/bin/python runtests.py --parallel 3 -v 0 admin_views admin_changelist admin_inlines modeladmin admin_custom_urls",
+  "tests": "tests",
+  "commit": "bb4be85f88aa6535bcebf2cf2f7ea5661d8b45b5"
+ },
+ {
+  "id": "django-decimal",
+  "repo": "repos/django",
+  "kind": "copied",
+  "path": "django/db/models/fields/__init__.py",
+  "name": "DecimalField._check_decimal_places",
+  "test": "cd tests && PYTHONPATH=.. $ENVS/django/bin/python runtests.py --parallel 3 -v 0 invalid_models_tests model_fields check_framework",
+  "tests": "tests",
+  "commit": "bb4be85f88aa6535bcebf2cf2f7ea5661d8b45b5"
+ },
+ {
+  "id": "celery-chain",
+  "repo": "repos/celery",
+  "kind": "tangled",
+  "path": "celery/canvas.py",
+  "name": "_chain.prepare_steps",
+  "test": "PYTHONPATH=. $ENVS/celery/bin/python -m pytest t/unit/tasks t/unit/app/test_app.py -q -p no:cacheprovider --timeout 120",
+  "tests": "t",
+  "commit": "e24fb61da5c4f12feb76c4480422cbde993db64d"
+ },
+ {
+  "id": "celery-failure",
+  "repo": "repos/celery",
+  "kind": "tangled",
+  "path": "celery/worker/request.py",
+  "name": "Request.on_failure",
+  "test": "PYTHONPATH=. $ENVS/celery/bin/python -m pytest t/unit/worker -q -p no:cacheprovider --timeout 120",
+  "tests": "t",
+  "commit": "e24fb61da5c4f12feb76c4480422cbde993db64d"
+ },
+ {
+  "id": "celery-amqp",
+  "repo": "repos/celery",
+  "kind": "copied",
+  "path": "celery/bin/amqp.py",
+  "name": "exchange_declare",
+  "test": "PYTHONPATH=. $ENVS/celery/bin/python -m pytest t/unit/bin -q -p no:cacheprovider --timeout 120",
+  "tests": "t",
+  "commit": "e24fb61da5c4f12feb76c4480422cbde993db64d"
+ }
+]
