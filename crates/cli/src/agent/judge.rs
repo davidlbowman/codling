@@ -5,11 +5,11 @@ use super::{Changes, Tests};
 use crate::output::print;
 use crate::repo::Repo;
 use crate::reports::check::{CheckReport, check, write_text};
+use crate::trace::in_span;
 use anyhow::Result;
 use codling_core::{
     SETTINGS_FILE, STANDARDS_DIRECTORY, Settings, Standard, Standards, standard_path,
 };
-use codling_telemetry::in_span;
 use std::path::Path;
 use std::process::ExitCode;
 

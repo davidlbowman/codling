@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Shows what the development platform recorded, as text.
 
-    python3 evals/scores.py          scores for each version of Codling
-    python3 evals/scores.py trace    where the time of the last fix went
+    python3 dev/evals/scores.py          scores for each version of Codling
+    python3 dev/evals/scores.py trace    where the time of the last fix went
 """
 
 import json

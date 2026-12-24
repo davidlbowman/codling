@@ -3,12 +3,12 @@
 use crate::agent::is_outdated;
 use crate::output::{Out, write_first};
 use crate::repo::Repo;
+use crate::trace::{in_span, join};
 use anyhow::{Context, Result};
 use codling_core::{
     Assessment, Change, CommitScanner, Comparison, SCHEMA_VERSION, StandardChange, Standards,
     branch_start, compare, format_debt, format_power,
 };
-use codling_telemetry::{in_span, join};
 use serde::Serialize;
 use std::cmp::Ordering;
 

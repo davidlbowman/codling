@@ -2,4 +2,8 @@ node_modules/
 target/
 *.tgz
 .env*
-binaries/
+
+# Put together when packing
+packaging/npm/binaries/
+packaging/npm/README.md
+packaging/npm/LICENSE

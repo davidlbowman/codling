@@ -71,7 +71,7 @@ Your agent sends code to its own provider, as it always does. It can edit files 
 
 ## Your standards
 
-Agents copy the code they find, so a codebase should do each thing one way. [PHILOSOPHY.md](PHILOSOPHY.md) says why. Codling does not decide which way is best. It helps you choose one, and keeps you to it.
+Agents copy the code they find, so a codebase should do each thing one way. [The philosophy](docs/PHILOSOPHY.md) says why. Codling does not decide which way is best. It helps you choose one, and keeps you to it.
 
 **1. Find what is mixed.** Run `codling skill`, then `/steer-codebase` in Claude Code. Or let an agent do it alone:
 
@@ -119,7 +119,7 @@ query = '''
 '''
 ```
 
-`query` is a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), and `@here` marks the place to count. Your agent can write these for you. If your compiler or linter checks it already, write `checked_by = "clippy"` in place of a query. [The skill](skills/steer-codebase/SKILL.md) lists every field.
+`query` is a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), and `@here` marks the place to count. Your agent can write these for you. If your compiler or linter checks it already, write `checked_by = "clippy"` in place of a query. [The skill](crates/cli/skills/steer-codebase/SKILL.md) lists every field.
 
 You can borrow standards too. They are copied, with a note of where they are from, so nobody can change them under you:
 
@@ -210,11 +210,11 @@ Claude Sonnet 5.6 did six refactoring tasks in Django and Celery, each twice on 
 - **Codling measured the debt, and only the guided agent could see that measure.** So this shows that agents finish the job Codling describes, not that people prefer the result.
 - **It is a small test:** one run per task, and only the tests closest to each change. We dropped a seventh task after it showed that Codling wrongly flagged thin wrappers as copies. That is now fixed.
 
-The script and tasks are in [`evals/agent`](evals/agent). Running them starts real agents, which costs money.
+The script and tasks are in [`dev/evals/agent`](dev/evals/agent). Running them starts real agents, which costs money.
 
 ## Contributing
 
-Codling is open source, but it does not take outside contributions. You are free to fork it. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the code is organized.
+Codling is open source, but it does not take outside contributions. You are free to fork it. [The architecture](docs/ARCHITECTURE.md) explains how the code is organized.
 
 ## License
 

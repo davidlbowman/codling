@@ -3,11 +3,11 @@
 use crate::args::NextQuery;
 use crate::output::Out;
 use crate::repo::Repo;
+use crate::trace::{in_span, join};
 use anyhow::{Context, Result};
 use codling_core::{
     Assessment, Coverage, DebtKind, Debts, History, SCHEMA_VERSION, WorkOrder, WorkOrders,
 };
-use codling_telemetry::{in_span, join};
 use serde::Serialize;
 
 /// How many commits of history count as recent. Chosen with `codling-eval`.

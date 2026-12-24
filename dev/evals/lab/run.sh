@@ -1,8 +1,8 @@
 #!/bin/bash
 # Runs any codling command on a fresh copy of a repo, and keeps what happened.
 #
-#   evals/lab/run.sh REPO COMMAND...
-#   TEST="cargo test" CHECK="cargo clippy -- -D warnings" evals/lab/run.sh ~/code/app steer
+#   dev/evals/lab/run.sh REPO COMMAND...
+#   TEST="cargo test" CHECK="cargo clippy -- -D warnings" dev/evals/lab/run.sh ~/code/app steer
 #
 # The original repo is only read. These can be set:
 #   SETUP  runs first, to install what the repo needs

@@ -19,7 +19,7 @@ jobs:
       - name: The tag matches both versions
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+          test "v$(node -p 'require("./packaging/npm/package.json").version')" = "$GITHUB_REF_NAME"
           cargo pkgid -p codling | grep -q "[#@]${GITHUB_REF_NAME#v}$"
 
   build:
@@ -71,7 +71,16 @@ jobs:
           path: binaries
           merge-multiple: true
       # Artifacts lose the executable bit.
-      - run: chmod +x binaries/*/codling* && ls -lR binaries && npm pack
+      - run: chmod +x binaries/*/codling* && ls -lR binaries
+      - run: packaging/archives.sh binaries archives
+      - run: |
+          mv binaries README.md LICENSE packaging/npm/
+          npm pack ./packaging/npm
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archives
+          path: archives
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: npm-package
@@ -98,8 +107,38 @@ jobs:
           name: npm-package
       - run: npm install --global ./codling-cli-*.tgz
       - run: cd repo && codling --version && codling && codling next --json
+      - uses: actions/download-artifact@v8
+        with:
+          name: archives
+          path: archives
+      - name: The archive for this computer has a program that starts
+        run: |
+          name="$(node -p 'process.platform + "-" + process.arch')"
+          cd archives
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z x "codling-$name.zip"
+          else
+            tar -xzf "codling-$name.tar.gz"
+          fi
+          "./codling-$name/codling" --version
 
-  publish:
+  github:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, install]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: archives
+          path: archives
+      - run: gh release create "$GITHUB_REF_NAME" archives/* --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  npm:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [check, install]
     runs-on: ubuntu-latest

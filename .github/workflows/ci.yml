@@ -21,7 +21,7 @@ jobs:
           fetch-depth: 0
       - run: make lint RUN=
       - run: make self RUN= BASE=${{ github.event.before || 'HEAD^1' }}
-      - run: docker compose --profile dev config --quiet
+      - run: docker compose -f dev/compose.yaml --profile dev config --quiet
 
   test:
     strategy:

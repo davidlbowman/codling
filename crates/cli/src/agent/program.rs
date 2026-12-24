@@ -1,6 +1,6 @@
 use super::stream::Report;
+use crate::trace::claude_environment;
 use anyhow::{Context, Result, ensure};
-use codling_telemetry::claude_environment;
 use std::env;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, IsTerminal, Read, Write, stdout};

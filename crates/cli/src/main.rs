@@ -6,6 +6,7 @@ mod output;
 mod repo;
 mod reports;
 mod screen;
+mod trace;
 
 use anyhow::Result;
 use args::{Cli, Command};
@@ -22,7 +23,7 @@ fn main() -> Result<ExitCode> {
     let matches = Cli::command().get_matches();
     let name = matches.subcommand_name().unwrap_or("home");
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
-    match codling_telemetry::record(name, || run(cli)) {
+    match trace::record(name, || run(cli)) {
         // `codling scan | head` closes the pipe early, which is fine.
         Err(error) if is_closed_pipe(&error) => Ok(ExitCode::SUCCESS),
         result => result,

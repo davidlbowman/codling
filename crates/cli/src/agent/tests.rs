@@ -1,6 +1,6 @@
 use crate::repo::Repo;
+use crate::trace::in_span;
 use anyhow::{Context, Result};
-use codling_telemetry::in_span;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 

@@ -13,28 +13,31 @@ Without Docker, install Rust and use `make check RUN=`.
 
 ## The platform
 
-`compose.yaml` runs Grafana, Loki and Tempo on this computer, and a container with everything needed to build Codling. Evals and `make fix` send scores and traces there, and `evals/scores.py` shows them as text. The scores are kept in a Docker volume.
+`dev/compose.yaml` runs Grafana, Loki and Tempo on this computer, and a container with everything needed to build Codling. Evals and `make fix` send scores and traces there, and `dev/evals/scores.py` shows them as text. The scores are kept in a Docker volume.
 
-None of this is in a release. `crates/telemetry` does nothing unless it is built with its `export` feature, and even then only sends to the address in `CODLING_OTLP_ENDPOINT`.
+None of this is in a release. `codling` only sends anything when it is built with its `telemetry` feature, and even then only to the address in `CODLING_OTLP_ENDPOINT`.
 
-CI checks every push to `main`. Releases are separate: `release.yml` only runs for a version tag, or by hand as a rehearsal that publishes nothing.
+CI checks every push to `main`. Releases are separate. For a version tag, `release.yml` builds each program once and publishes the same ones as a GitHub release and on npm. Run it by hand for a rehearsal that publishes nothing.
 
 ## Where things are
+
+Everything in `crates/` ships. Nothing else does, and `make lint` checks that.
 
 | Path | What it does |
 | --- | --- |
 | `crates/core` | The analysis. No terminal output and no creature |
 | `crates/pet` | The creature: its story, art and rendering. Only reads what core finds |
 | `crates/cli` | The `codling` command, with one module for each subcommand |
-| `crates/telemetry` | Scores and traces for development. Left out of releases |
-| `crates/testing` | Throwaway repos for tests |
-| `skills` | The skill that `codling skill` adds to a repo |
-| `evals/ranking` | Checks the ranking against later bug fixes |
-| `evals/agent` | Checks whether work orders help a coding agent. Uses your Claude subscription |
-| `evals/lab` | Runs any command with a real agent on a fresh copy of a repo |
-| `compose.yaml`, `deploy`, `Makefile` | The development platform |
-| `bin`, `package.json` | The npm package, which starts the right binary |
-| `action.yml` | The GitHub Action |
+| `crates/cli/skills` | The skill that `codling skill` adds to a repo |
+| `packaging/npm` | The npm package, which starts the right binary |
+| `action.yml` | The GitHub Action. GitHub needs it at the root |
+| `standards` | What this repo does one way |
+| `dev/telemetry` | Scores and traces for development |
+| `dev/testing` | Throwaway repos for tests |
+| `dev/evals/ranking` | Checks the ranking against later bug fixes |
+| `dev/evals/agent` | Checks whether work orders help a coding agent. Uses your Claude subscription |
+| `dev/evals/lab` | Runs any command with a real agent on a fresh copy of a repo |
+| `dev/compose.yaml`, `Makefile` | The development platform |
 
 Inside `crates/core/src`, data flows one way:
 
@@ -52,7 +55,7 @@ Inside `crates/cli/src`, commands sit on top and never use each other. What they
 - `agent` sends a coding agent, runs the tests, judges the work, tells agents about the standards, and moves old code that does not need an agent. There is one judge for every command.
 - `creature` draws what several commands show.
 
-`standards/` has these as files, and `codling standard` shows them. `make check` and CI fail when a change goes against one, or adds debt.
+`standards/` has rules like these as files, and `codling standard` shows them. `make check` and CI fail when a change goes against one, or adds debt.
 
 ## Rules
 

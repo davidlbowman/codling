@@ -3,9 +3,9 @@ use super::program::clock;
 use super::stream::Usage;
 use super::{Agent, Changes, Goal, Outcome, Tests};
 use crate::repo::Repo;
+use crate::trace::{Facts, in_span};
 use anyhow::Result;
 use codling_core::snapshot;
-use codling_telemetry::{Facts, in_span};
 use std::time::{Duration, Instant};
 
 pub struct Task<'a> {

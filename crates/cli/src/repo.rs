@@ -1,7 +1,7 @@
+use crate::trace::in_span;
 use anyhow::{Context, Result, ensure};
 use codling_core::{Assessment, Language, Scan, Settings, Step, scan_with, timeline};
 use codling_pet::Story;
-use codling_telemetry::in_span;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

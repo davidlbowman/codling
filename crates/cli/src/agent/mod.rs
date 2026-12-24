@@ -18,4 +18,4 @@ pub use program::Agent;
 pub use tests::Tests;
 
 /// How to find and choose a codebase's standard.
-pub const SKILL: &str = include_str!("../../../../skills/steer-codebase/SKILL.md");
+pub const SKILL: &str = include_str!("../../skills/steer-codebase/SKILL.md");

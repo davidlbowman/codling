@@ -1,5 +1,6 @@
 # The platform for working on Codling. `make help` shows what it can do.
 # Nothing here is part of a release.
+name: codling
 services:
   # Grafana, Loki, Tempo and a collector.
   lgtm:
@@ -13,7 +14,7 @@ services:
 
   dev:
     build:
-      context: deploy
+      context: .
     image: codling-dev
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
@@ -21,7 +22,7 @@ services:
       CODLING_COMMIT: ${CODLING_COMMIT:-}
       CODLING_EXPERIMENT: ${CODLING_EXPERIMENT:-}
     volumes:
-      - .:/work
+      - ..:/work
       - cargo:/cache/cargo
       - target:/cache/target
       - repos:/cache/repos

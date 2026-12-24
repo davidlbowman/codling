@@ -1,5 +1,6 @@
 [workspace]
-members = ["crates/*", "evals/ranking"]
+# Everything in crates/ ships. Nothing in dev/ does, and `make lint` checks that.
+members = ["crates/*", "dev/telemetry", "dev/testing", "dev/evals/ranking"]
 resolver = "3"
 
 [workspace.package]
@@ -11,8 +12,8 @@ repository = "https://github.com/davidlbowman/codling"
 [workspace.dependencies]
 codling-core = { path = "crates/core" }
 codling-pet = { path = "crates/pet" }
-codling-telemetry = { path = "crates/telemetry" }
-codling-testing = { path = "crates/testing" }
+codling-telemetry = { path = "dev/telemetry" }
+codling-testing = { path = "dev/testing" }
 
 anyhow = "1.0.105"
 clap = { version = "4.6", features = ["derive", "env"] }

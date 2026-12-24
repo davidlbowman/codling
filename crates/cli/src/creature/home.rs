@@ -5,10 +5,10 @@ use crate::repo::Repo;
 use crate::reports::check::{CheckReport, check};
 use crate::reports::next::{NextReport, find_work};
 use crate::screen::what_now;
+use crate::trace::join;
 use anyhow::Result;
 use codling_core::{Comparison, format_power};
 use codling_pet::{Feeling, Story};
-use codling_telemetry::join;
 use std::cmp::Ordering;
 
 /// Everything on the screen except the animation.

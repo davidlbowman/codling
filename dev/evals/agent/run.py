@@ -6,7 +6,7 @@ Every task runs twice on its own copy of the repo with the same target. The
 is only told what to refactor. Afterwards the project's original tests decide
 whether it still works, and Codling measures the debt.
 
-    python3 evals/agent/run.py evals/agent/tasks.json results/ --codling target/release/codling
+    python3 dev/evals/agent/run.py dev/evals/agent/tasks.json results/ --codling target/release/codling
 
 `tasks.json` expects clones of Django and Celery in `repos/`, and a virtualenv
 with each project's test requirements in `$ENVS/django` and `$ENVS/celery`.
