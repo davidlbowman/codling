@@ -1,9 +1,9 @@
 //! Sends an agent to give the codebase one way to do something, with nobody
 //! there to answer questions.
 
-use crate::agent::{Agent, Attempt, Goal, Outcome, SKILL, Task, Tests};
+use crate::agent::{Agent, Attempt, Codemod, Goal, Outcome, SKILL, Task, Tests, is_outdated};
 use crate::args::SteerArgs;
-use crate::output::print;
+use crate::output::{places, print};
 use crate::repo::Repo;
 use crate::reports::standards::measure;
 use crate::screen::advise;
@@ -21,7 +21,17 @@ pub fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
         return Ok(ExitCode::FAILURE);
     }
     let start = snapshot(&repo.root)?;
-    let prompt = write_prompt(args, test, &start);
+    let is_free_to_choose = !args.plan && !args.dry_run && args.job.is_none();
+    // An agent only gets what cannot be done without one.
+    let moved = if is_free_to_choose {
+        move_without_agent(repo, &mut tests)?
+    } else {
+        Moved::Nothing
+    };
+    if matches!(moved, Moved::Finished) {
+        return Ok(ExitCode::SUCCESS);
+    }
+    let prompt = moved.describe() + &write_prompt(args, test, &start);
     if args.dry_run {
         print!("{prompt}");
         return Ok(ExitCode::SUCCESS);
@@ -35,33 +45,80 @@ pub fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
         start,
     };
     let attempt = Attempt::make(repo, &agent, &mut tests, task)?;
-    let is_good = match &attempt.outcome {
-        Outcome::Won(_) | Outcome::Planned => true,
-        Outcome::Unchanged => {
-            println!("This does not count. The agent changed nothing.");
-            false
-        }
-        Outcome::Lost(loss) => {
-            println!("This does not count. {}", loss.reason());
-            false
-        }
-    };
+    report(
+        repo,
+        &attempt,
+        &attempt.describe_time(started.elapsed(), &tests),
+    )?;
+
+    let mut facts = attempt.facts(repo, started.elapsed(), &tests)?;
+    facts.add("codling.mode", if args.plan { "plan" } else { "change" });
+    facts.send("codling.steer");
+    Ok(attempt.outcome.exit_code())
+}
+
+fn report(repo: &Repo, attempt: &Attempt, time: &str) -> Result<()> {
+    let is_good = matches!(attempt.outcome, Outcome::Won(_) | Outcome::Planned);
+    match &attempt.outcome {
+        Outcome::Unchanged => println!("This does not count. The agent changed nothing."),
+        Outcome::Lost(loss) => println!("This does not count. {}", loss.reason()),
+        Outcome::Won(_) | Outcome::Planned => {}
+    }
     let mut advice = Vec::new();
     if matches!(attempt.outcome, Outcome::Planned) {
         let report = measure(repo, &Standards::read(&repo.root)?)?;
         print(|out| report.write(out, 0))?;
         advice.extend(report.how_to_decide());
     }
-    println!("{}", attempt.describe_time(started.elapsed(), &tests));
+    println!("{time}");
     if !attempt.changes.paths(repo)?.is_empty() {
         advice.extend(attempt.changes.look_and_undo(is_good));
         advise(&advice);
     }
+    Ok(())
+}
 
-    let mut facts = attempt.facts(repo, started.elapsed(), &tests)?;
-    facts.add("codling.mode", if args.plan { "plan" } else { "change" });
-    facts.send("codling.steer");
-    Ok(attempt.outcome.exit_code())
+enum Moved {
+    Nothing,
+    /// The name of a standard that still has old code.
+    Partly(String),
+    Finished,
+}
+
+impl Moved {
+    fn describe(&self) -> String {
+        match self {
+            Self::Partly(name) => format!(
+                "Codling already moved what it could of the standard {name}. Finish that one. \
+                 What is left needs judgement, and what moved needs a review.\n\n"
+            ),
+            Self::Nothing | Self::Finished => String::new(),
+        }
+    }
+}
+
+fn move_without_agent(repo: &Repo, tests: &mut Tests) -> Result<Moved> {
+    let standards = Standards::read(&repo.root)?;
+    let report = measure(repo, &standards)?;
+    let Some(name) = report.movable() else {
+        return Ok(Moved::Nothing);
+    };
+    let codemod = Codemod::plan(repo, &standards, name)?;
+    if codemod.moved() == 0 {
+        return Ok(Moved::Nothing);
+    }
+    let moved = places(codemod.moved());
+    if !codemod.write_if_tests_pass(repo, tests)? {
+        println!("Moving {moved} of {name} broke the tests, so Codling put them back.");
+        return Ok(Moved::Nothing);
+    }
+    println!("Moved {moved} of {name} without an agent.");
+    let left = measure(repo, &standards)?.places_left(name);
+    if left > 0 || is_outdated(&repo.root, &standards) {
+        return Ok(Moved::Partly(name.to_string()));
+    }
+    println!("No old code is left. Look at it with git diff.");
+    Ok(Moved::Finished)
 }
 
 /// The skill, and how to follow it when nobody can answer.
@@ -91,6 +148,8 @@ fn write_prompt(args: &SteerArgs, test: Option<&str>, start: &str) -> String {
              - The choice has to be in a file in standards/, and its old places have to go down. \
              Run `codling standard sync` so that agents know. If another tool checks it, prove \
              that once by breaking the rule, then undo that.\n\
+             - Do not edit places by hand that a `rewrite` can move. Write one, and run \
+             `codling standard move`. Edit by hand only what differs from place to place.\n\
              - Leave codling.toml, ignore files and the standards there already as they are, \
              unless you finish one of those.\n\
              - Run `codling check --base {start}` when you are done. Debt should not be worse.\n\

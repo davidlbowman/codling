@@ -36,6 +36,7 @@ pub(super) const RULES: Rules = Rules {
     underscore_is_private: false,
     reach,
     is_shared_name: grammar_says,
+    import_kinds: &["import_declaration"],
     // Go forbids import cycles.
     imports: no_cycles,
     import_style: ImportStyle::Path,

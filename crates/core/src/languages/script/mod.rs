@@ -44,6 +44,7 @@ pub(super) const JAVASCRIPT: Rules = Rules {
     underscore_is_private: false,
     reach,
     is_shared_name: grammar_says,
+    import_kinds: &["import_statement"],
     imports: |root, source| imports(root, false, source),
     import_style: ImportStyle::Path,
 };

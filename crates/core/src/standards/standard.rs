@@ -1,7 +1,9 @@
 //! One standard: a job, the ways to do it, and the one that was chosen.
 
 use super::pattern::{Pattern, PatternSource};
+use super::rewrite::Rewrite;
 use crate::Language;
+use crate::languages::first_line;
 use crate::settings::PathPatterns;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -37,6 +39,8 @@ struct WaySource {
     allowed_per_function: usize,
     #[serde(default)]
     except: Vec<String>,
+    rewrite: Option<String>,
+    import: Option<String>,
 }
 
 #[derive(Debug)]
@@ -66,13 +70,20 @@ pub struct Way {
     /// What to do, in words an agent can follow.
     pub how: String,
     /// Missing if Codling cannot find it by itself.
-    pattern: Option<Pattern>,
+    pub(super) pattern: Option<Pattern>,
+    /// Turns this way into the chosen one, without an agent.
+    pub(super) rewrite: Option<Rewrite>,
 }
 
 impl Way {
     /// Can Codling count where it is used?
     pub fn is_counted(&self) -> bool {
         self.pattern.is_some()
+    }
+
+    /// Can Codling move it by itself?
+    pub fn is_movable(&self) -> bool {
+        self.rewrite.is_some()
     }
 }
 
@@ -81,6 +92,7 @@ impl Standard {
         let fail = |message: String| io::Error::other(format!("standard {name}: {message}"));
         let source: StandardSource = toml::from_str(text).map_err(|e| fail(e.to_string()))?;
         let languages = &source.languages;
+        let include_tests = source.include_tests;
         let mut ways = Vec::new();
         for (way, source) in source.ways {
             let pattern = source.query.as_deref().map(|query| PatternSource {
@@ -88,13 +100,23 @@ impl Standard {
                 inside: source.inside.as_deref(),
                 allowed_per_function: source.allowed_per_function,
                 except: &source.except,
+                include_tests,
             });
             if pattern.is_some() && languages.is_empty() {
                 return Err(fail("name at least one of `languages` to search".into()));
             }
             let pattern = pattern.map(|p| Pattern::new(&p, languages)).transpose();
+            let pattern = pattern.map_err(|e| fail(format!("way {way}: {e}")))?;
+            let rewrite = source.rewrite.map(|text| Rewrite {
+                text,
+                import: source.import,
+            });
+            if let Some(problem) = rewrite.as_ref().and_then(|r| r.problem(pattern.as_ref())) {
+                return Err(fail(format!("way {way}: {problem}")));
+            }
             ways.push(Way {
-                pattern: pattern.map_err(|e| fail(format!("way {way}: {e}")))?,
+                pattern,
+                rewrite,
                 name: way,
                 how: source.how,
             });
@@ -164,8 +186,10 @@ impl Standard {
         let ways = self.ways.iter();
         ways.filter_map(|way| Some((way, way.pattern.as_ref()?)))
             .flat_map(|(way, pattern)| {
-                let lines = pattern.lines(path, root, language, source);
-                lines.into_iter().map(|line| (way.name.as_str(), line))
+                let found = pattern.find(path, root, language, source);
+                found
+                    .into_iter()
+                    .map(|m| (way.name.as_str(), first_line(m.node)))
             })
             .collect()
     }

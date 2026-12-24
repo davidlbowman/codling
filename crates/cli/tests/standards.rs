@@ -55,7 +55,10 @@ fn it_goes_from_mixed_to_chosen_to_held_to_changed() {
     };
     let mixed = run(&repo, &["standard"]);
     assert!(mixed.contains("not decided"), "{mixed}");
-    assert!(mixed.contains("codling standard use client old"), "{mixed}");
+    assert!(
+        mixed.contains("codling standard use client WAY    (new or old)"),
+        "{mixed}"
+    );
     assert!(is_held("old_client()\nold_client()\nold_client()\n"));
     repo.write("a.py", "old_client()\nold_client()\nnew_client()\n");
 
@@ -138,4 +141,29 @@ fn strict_checks_want_agents_to_know() {
     assert!(!held && text.contains("codling standard sync"), "{text}");
     run(&repo, &["standard", "sync"]);
     assert!(codling(&repo, &["check", "--strict"]).0);
+}
+
+#[test]
+fn old_code_moves_without_an_agent() {
+    let movable = CLIENT.replace(
+        "how = \"old_client()\"",
+        "how = \"old_client()\"\nrewrite = \"new_client()\"",
+    );
+    let repo = TestRepo::with_commit(&[
+        ("standards/client.toml", &movable),
+        ("a.py", "old_client()\nold_client()\nnew_client()\n"),
+    ]);
+    let (worked, text) = codling(&repo, &["standard", "move", "client"]);
+    assert!(!worked && text.contains("choose a way first"), "{text}");
+    let text = run(&repo, &["standard", "use", "client", "new"]);
+    assert!(text.contains("codling standard move client"), "{text}");
+    let text = run(&repo, &["standard", "move", "client", "--dry-run"]);
+    assert!(text.contains("2 places would move"), "{text}");
+    assert!(read(&repo, "a.py").contains("old_client"));
+    let text = run(&repo, &["standard", "move", "client"]);
+    assert!(
+        text.contains("Moved 2 places") && text.contains("done"),
+        "{text}"
+    );
+    assert_eq!(read(&repo, "a.py"), "new_client()\n".repeat(3));
 }

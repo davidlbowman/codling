@@ -6,9 +6,11 @@
 
 mod library;
 mod pattern;
+mod rewrite;
 mod standard;
 
 pub use library::LIBRARY;
+pub use rewrite::Rewritten;
 pub use standard::{Standard, Way};
 
 use crate::paths::is_test;
@@ -75,6 +77,25 @@ impl Standards {
                 self.search(path, source)
             })
         })
+    }
+
+    /// Old code that can move to the chosen way without an agent, moved. Nothing
+    /// is written.
+    pub fn rewrite(
+        &self,
+        name: &str,
+        root: &Path,
+        settings: &Settings,
+    ) -> io::Result<Vec<Rewritten>> {
+        let Some(standard) = self.find(name) else {
+            return Ok(Vec::new());
+        };
+        let files = read_disk(root, settings, |path, source| {
+            let applies = standard.applies_to(path, is_test(path));
+            let source = std::str::from_utf8(source).ok().filter(|_| applies)?;
+            rewrite::rewrite(standard, path, source)
+        })?;
+        Ok(files.into_iter().flatten().collect())
     }
 
     /// Nothing is read if there are no standards.

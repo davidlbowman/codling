@@ -33,6 +33,7 @@ pub(super) const RULES: Rules = Rules {
     underscore_is_private: false,
     reach,
     is_shared_name: grammar_says,
+    import_kinds: &["use_declaration"],
     // Modules in one crate are compiled together.
     imports: no_cycles,
     import_style: ImportStyle::Path,

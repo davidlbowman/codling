@@ -1,6 +1,6 @@
 //! Which standards a codebase has, and how far along each one is.
 
-use crate::output::{Out, write_first};
+use crate::output::{Out, places, write_first};
 use crate::repo::Repo;
 use anyhow::Result;
 use codling_core::{Place, SCHEMA_VERSION, Standard, Standards, Way};
@@ -31,6 +31,8 @@ struct WayCount {
     how: String,
     /// Missing if Codling cannot count it.
     places: Option<usize>,
+    /// Codling can move it without an agent.
+    movable: bool,
 }
 
 pub fn measure(repo: &Repo, standards: &Standards) -> Result<StandardsReport> {
@@ -38,6 +40,7 @@ pub fn measure(repo: &Repo, standards: &Standards) -> Result<StandardsReport> {
     let count = |standard: &Standard, way: &Way| WayCount {
         name: way.name.clone(),
         how: way.how.clone(),
+        movable: way.is_movable(),
         places: way.is_counted().then(|| {
             let is_here = |p: &&Place| p.standard == standard.name && p.way == way.name;
             places.iter().filter(is_here).count()
@@ -77,19 +80,36 @@ impl Progress {
         match (self.left(), &self.checked_by) {
             (0, Some(tool)) if !self.ways.iter().any(is_counted) => format!("checked by {tool}"),
             (0, _) => "done".into(),
-            (1, _) => "1 place left".into(),
-            (left, _) => format!("{left} places left"),
+            (left, _) => format!("{} left", places(left)),
         }
     }
 }
 
 impl StandardsReport {
-    /// What to run to choose the most common way, if something is not decided.
+    /// How to choose, if something is not decided. It names every way, because the
+    /// most common one can be the problem.
     pub fn how_to_decide(&self) -> Option<(&'static str, String)> {
         let standard = self.standards.iter().find(|s| s.chosen.is_none())?;
-        let way = standard.ways.iter().max_by_key(|w| w.places)?;
-        let step = format!("codling standard use {} {}", standard.name, way.name);
+        let ways: Vec<&str> = standard.ways.iter().map(|w| w.name.as_str()).collect();
+        let ways = ways.join(" or ");
+        let step = format!("codling standard use {} WAY    ({ways})", standard.name);
         Some(("Decide", step))
+    }
+
+    /// The first standard with old code that can move without an agent.
+    pub fn movable(&self) -> Option<&str> {
+        let is_movable = |s: &&Progress| {
+            let mut old = s.ways.iter().filter(|w| !s.is_chosen(w));
+            s.chosen.is_some() && old.any(|w| w.movable && w.places > Some(0))
+        };
+        let standard = self.standards.iter().find(is_movable)?;
+        Some(&standard.name)
+    }
+
+    /// How many old places a standard has.
+    pub fn places_left(&self, name: &str) -> usize {
+        let mut standards = self.standards.iter();
+        standards.find(|s| s.name == name).map_or(0, Progress::left)
     }
 
     pub fn has_places_left(&self) -> bool {

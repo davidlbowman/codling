@@ -2,6 +2,7 @@
 
 mod attempt;
 mod changes;
+mod codemod;
 mod instructions;
 mod judge;
 mod program;
@@ -10,6 +11,7 @@ mod tests;
 
 pub use attempt::{Attempt, Task};
 pub use changes::Changes;
+pub use codemod::Codemod;
 pub use instructions::{describe, is_outdated, sync};
 pub use judge::{Goal, Outcome};
 pub use program::Agent;

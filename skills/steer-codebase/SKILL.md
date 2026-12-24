@@ -64,11 +64,15 @@ query = '''
 | Field | What it does |
 | --- | --- |
 | `files` | Only look in these paths, written as in `.gitignore` |
-| `include_tests` | Also look in tests, demos and benchmarks |
+| `include_tests` | Also look in tests, demos and benchmarks, also in Rust `#[cfg(test)]` |
 | `checked_by` | Another tool that fails when someone goes against it |
 | `except`, in a way | Paths where that way is fine |
 | `inside`, in a way | A second query. Only code within its `@here` counts |
+| `rewrite`, in a way | What to write in place of the `@here` code. `@name` stands for what the query captured, `@@` for a plain `@` |
+| `import`, in a way | A line the rewritten code needs at the top of the file |
 | `allowed_per_function`, in a way | How many are fine in one function |
+
+Keep queries short. If one needs more than a few lines, count something simpler that finds most places. Tests are left out already, also ones in the same file. The way you would choose can go without a `query` when it is hard to count.
 
 Run `codling standard --top 20` and open a few of the places. If one should not count, fix the query. Never report a count that you did not check.
 
@@ -94,7 +98,23 @@ Never edit the block in `CLAUDE.md` by hand. Change the file in `standards/` and
 
 ## 4. Move the old code
 
-If they want the old code moved, first build the one place that things should go through. Then move callers in small batches that each pass the tests, starting with the code that changes most, because it is copied most. `codling standard` shows how many places are left.
+If they want the old code moved, first build the one place that things should go through. Then let Codling move as much as it can. The same change in many places is a job for a `rewrite`, not for you:
+
+```toml
+[ways.fetch]
+how = "calling `fetch`"
+except = ["src/api/"]
+query = '''
+(call_expression function: (identifier) @name (#eq? @name "fetch")
+  arguments: (arguments . (_) @url .)) @here
+'''
+rewrite = "request(@url)"
+import = 'import { request } from "@/api/client";'
+```
+
+Only write one when the new code does the same as the old code everywhere the query matches. Capture less, or split a way in two, until that is true. Here, only calls with one argument match, so calls with options are another way, without a `rewrite`. Run `codling standard move http-client --dry-run`, then without `--dry-run`, then read the diff and run the tests.
+
+Move by hand only what differs from place to place, in small batches that each pass the tests, starting with the code that changes most, because it is copied most. `codling standard` shows how many places are left.
 
 Finish it. When the old way is gone, delete its helpers, its dependency and any exceptions. If it cannot be finished now, say how many places are left.
 

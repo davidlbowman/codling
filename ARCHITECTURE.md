@@ -49,7 +49,7 @@ Inside `crates/core/src`, data flows one way:
 Inside `crates/cli/src`, commands sit on top and never use each other. What they share is below them:
 
 - `reports` works out what `check`, `next` and `standard` say, for people, agents and MCP.
-- `agent` sends a coding agent, runs the tests, judges the work, and tells agents about the standards. There is one judge for every command.
+- `agent` sends a coding agent, runs the tests, judges the work, tells agents about the standards, and moves old code that does not need an agent. There is one judge for every command.
 - `creature` draws what several commands show.
 
 `standards/` has these as files, and `codling standard` shows them. `make check` and CI fail when a change goes against one, or adds debt.

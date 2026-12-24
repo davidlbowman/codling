@@ -88,7 +88,14 @@ codling standard use http-client client   # choose one
 
 **3. Hold it.** `codling check --strict` fails when a change adds old code. What is already there can stay for now. Your agents are told in `CLAUDE.md` or `AGENTS.md`.
 
-**4. Finish it.** `codling steer` sends your agent to move the old code over.
+**4. Finish it.** Old code moves without an agent where it can:
+
+```sh
+codling standard move http-client --dry-run
+codling standard move http-client
+```
+
+For that, a way says what replaces it, such as `rewrite = "request(@url)"`. The same code always gives the same result, and a file that would no longer parse is left alone. `codling steer` does this first, puts it back if your tests fail, and sends your agent only for what is left.
 
 **5. Grow.** Add the next one. When you find a better way, choose it, and the old choice becomes the old code.
 

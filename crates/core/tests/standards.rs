@@ -151,3 +151,84 @@ fn mistakes_in_a_standard_are_explained() {
     let held = format!("checked_by = \"clippy\"\n{unheld}");
     assert!(Standard::parse("x", &held).is_ok());
 }
+
+fn rewritten(standard: &str, path: &str, source: &str) -> Option<(String, usize)> {
+    let repo = TestRepo::with_files(&[("standards/s.toml", standard), (path, source)]);
+    let standards = Standards::read(repo.root()).unwrap();
+    let settings = Settings::default();
+    let mut files = standards.rewrite("s", repo.root(), &settings).unwrap();
+    files.pop().map(|file| (file.text, file.moved))
+}
+
+const FETCH: &str = r#"
+job = "Calling other services"
+use = "client"
+why = "w"
+languages = ["typescript"]
+
+[ways.client]
+how = "h"
+
+[ways.fetch]
+how = "fetch()"
+query = '(call_expression function: (identifier) @f (#eq? @f "fetch") arguments: (arguments . (_) @url (_)* @rest)) @here'
+rewrite = "request(@url)"
+import = 'import { request } from "@/api";'
+"#;
+
+#[test]
+fn old_code_moves_without_an_agent() {
+    let source =
+        "// License\nimport a from \"a\";\n\nconst b = fetch(fetch(\"/x\"));\nfetch(`/y`);\n";
+    let (text, moved) = rewritten(FETCH, "a.ts", source).unwrap();
+    assert_eq!(moved, 3, "nested ones too");
+    assert_eq!(
+        text,
+        "// License\nimport a from \"a\";\nimport { request } from \"@/api\";\n\n\
+         const b = request(request(\"/x\"));\nrequest(`/y`);\n"
+    );
+    assert_eq!(rewritten(FETCH, "a.ts", &text), None, "twice is the same");
+    let without_imports = "#!/usr/bin/env node\n// License\nfetch(1);\n";
+    let (text, _) = rewritten(FETCH, "a.ts", without_imports).unwrap();
+    assert!(text.ends_with("// License\nimport { request } from \"@/api\";\nrequest(1);\n"));
+}
+
+#[test]
+fn code_it_cannot_move_safely_is_left_alone() {
+    let source = "fetch(1);\n";
+    let broken = FETCH.replace("request(@url)", "request(@url");
+    assert_eq!(
+        rewritten(&broken, "a.ts", source),
+        None,
+        "it would not parse"
+    );
+    let endless = FETCH.replace("request(@url)", "fetch(@url)");
+    assert_eq!(rewritten(&endless, "a.ts", source), None, "it stays old");
+    let undecided = FETCH.replace("use = \"client\"", "");
+    assert_eq!(rewritten(&undecided, "a.ts", source), None);
+    let typo = FETCH.replace("(@url)", "(@uri)");
+    let message = Standard::parse("s", &typo).unwrap_err().to_string();
+    assert!(message.contains("uses @uri"), "{message}");
+}
+
+#[test]
+fn tests_next_to_the_code_are_left_out() {
+    let standard = r#"
+job = "j"
+use = "good"
+why = "w"
+languages = ["rust"]
+[ways.good]
+how = "h"
+[ways.bad]
+how = "h"
+query = '(call_expression function: (identifier) @f (#eq? @f "old")) @here'
+rewrite = "new()"
+"#;
+    let source = "fn a() { old() }\n#[cfg(test)]\nmod tests {\n    fn b() { old() }\n}\n";
+    let (text, moved) = rewritten(standard, "src/a.rs", source).unwrap();
+    assert_eq!(moved, 1);
+    assert!(text.contains("fn a() { new() }") && text.contains("fn b() { old() }"));
+    let with_tests = format!("include_tests = true\n{standard}");
+    assert_eq!(rewritten(&with_tests, "src/a.rs", source).unwrap().1, 2);
+}

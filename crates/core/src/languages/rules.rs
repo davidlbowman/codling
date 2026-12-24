@@ -39,7 +39,7 @@ pub(crate) struct Rules {
     /// For something that a nameless function can be assigned to, the field with
     /// the name it gets from that.
     pub assigned_field: fn(&str) -> Option<&'static str>,
-    /// Is this function a test, going by the code around it?
+    /// Is this a test, going by its attributes and the code around it?
     pub is_test: fn(Node, &[Node], &[u8]) -> bool,
     /// Does an underscore in front mean private? In most languages it says that
     /// being unused is on purpose.
@@ -49,6 +49,8 @@ pub(crate) struct Rules {
     /// Is this identifier a field or type, which copies would share, going by
     /// its parent? Only for grammars that do not say so themselves.
     pub is_shared_name: fn(Node, &Node) -> bool,
+    /// Kinds of nodes that import something, at the top of a file.
+    pub import_kinds: &'static [&'static str],
     /// Imports at the top of the file that could form a cycle.
     pub imports: fn(Node, &[u8]) -> Vec<Import>,
     pub import_style: ImportStyle,

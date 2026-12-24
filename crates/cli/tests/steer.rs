@@ -21,14 +21,25 @@ query = '(call function: (identifier) @name (#eq? @name "print")) @here'
 
 /// Runs it with an agent that runs `script`.
 fn steer(script: &str, options: &[&str]) -> (TestRepo, bool, String) {
-    let repo = TestRepo::with_commit(&[
+    steer_with(script, options, &[])
+}
+
+fn steer_with(
+    script: &str,
+    options: &[&str],
+    more_files: &[(&str, &str)],
+) -> (TestRepo, bool, String) {
+    let agent = format!("cat > task.txt\n{script}\n");
+    let tangled = tangled("a", 200);
+    let files = [
         ("a.py", "def a():\n    print(1)\n"),
-        ("agent.sh", &format!("cat > task.txt\n{script}\n")),
+        ("agent.sh", &*agent),
         (".gitignore", "task.txt\n"),
         ("codling.toml", "test = \"grep -q def a.py\"\n"),
         ("logging.txt", LOGGING),
-        ("tangled.txt", &tangled("a", 200)),
-    ]);
+        ("tangled.txt", &*tangled),
+    ];
+    let repo = TestRepo::with_commit(&[&files, more_files].concat());
     let binary = env!("CARGO_BIN_EXE_codling");
     let output = Command::new(binary)
         .args(["steer", "--agent", "sh agent.sh"])
@@ -99,7 +110,7 @@ fn a_plan_leaves_the_choice_to_a_person() {
         "{text}"
     );
     assert!(
-        text.contains("codling standard use logging print"),
+        text.contains("codling standard use logging WAY    (log or print)"),
         "{text}"
     );
     let task = std::fs::read_to_string(repo.root().join("task.txt")).unwrap();
@@ -116,4 +127,36 @@ fn a_plan_leaves_the_choice_to_a_person() {
         let (_, counts, text) = steer(script, &options);
         assert!(!counts && text.contains(reason), "{script}: {text}");
     }
+}
+
+/// What Codling can move by itself does not need an agent.
+#[test]
+fn an_agent_only_gets_what_cannot_move_without_one() {
+    let read = |repo: &TestRepo, path: &str| std::fs::read_to_string(repo.root().join(path));
+    let with_rewrite = |rewrite: &str| {
+        let query = "how = \"print()\"\nquery = '(call function: (identifier) @name (#eq? @name \"print\") arguments: (_) @all) @here'";
+        let (start, _) = LOGGING.split_once("how = \"print()\"").unwrap();
+        format!("{start}{query}\nrewrite = {rewrite:?}\n")
+    };
+    let steer = |rewrite: &str, more: &[(&str, &str)]| {
+        let standard = with_rewrite(rewrite);
+        let files = [&[("standards/logging.toml", standard.as_str())], more].concat();
+        steer_with("codling standard sync", &[], &files)
+    };
+    let told = "<!-- codling:standards. Change standards/ and run `codling standard sync`, not this -->\n## Standards\n\nDo each of these one way, even where older code does not.\n\n- **Logging:** Use log(). Not print(). w.\n<!-- /codling:standards -->\n";
+
+    let (repo, counts, text) = steer("log@all", &[("CLAUDE.md", told)]);
+    assert!(counts && text.contains("No old code is left"), "{text}");
+    assert!(read(&repo, "a.py").unwrap().contains("log(1)"));
+    assert!(read(&repo, "task.txt").is_err(), "no agent ran");
+
+    let (repo, _, text) = steer("log@all", &[]);
+    assert!(text.contains("Moved 1 place"), "{text}");
+    let task = read(&repo, "task.txt").unwrap();
+    assert!(task.contains("Codling already moved"), "{task}");
+
+    let failing = [("codling.toml", "test = \"grep -q print a.py\"\n")];
+    let (repo, _, text) = steer("log@all", &failing);
+    assert!(text.contains("broke the tests"), "{text}");
+    assert!(read(&repo, "a.py").unwrap().contains("print(1)"));
 }

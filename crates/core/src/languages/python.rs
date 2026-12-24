@@ -39,6 +39,11 @@ pub(super) const RULES: Rules = Rules {
     underscore_is_private: true,
     reach,
     is_shared_name: grammar_says,
+    import_kinds: &[
+        "import_statement",
+        "import_from_statement",
+        "future_import_statement",
+    ],
     imports,
     import_style: ImportStyle::Module,
 };

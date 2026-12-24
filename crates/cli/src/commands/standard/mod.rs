@@ -4,14 +4,14 @@
 mod add;
 mod choose;
 
-use crate::agent::{is_outdated, sync};
+use crate::agent::{Codemod, is_outdated, sync};
 use crate::args::{StandardAction, StandardArgs};
-use crate::output::{print, print_json};
+use crate::output::{places, print, print_json};
 use crate::repo::Repo;
 use crate::reports::standards::{StandardsReport, measure};
 use crate::screen::advise;
-use anyhow::{Context, Result};
-use codling_core::{LIBRARY, STANDARDS_DIRECTORY, Standards, standard_path};
+use anyhow::{Context, Result, ensure};
+use codling_core::{LIBRARY, STANDARDS_DIRECTORY, Standard, Standards, Way, standard_path};
 use std::collections::BTreeSet;
 use std::fs;
 
@@ -20,6 +20,12 @@ pub fn run(repo: &Repo, args: &StandardArgs) -> Result<()> {
         None => {}
         Some(StandardAction::Add { source }) => add::add(repo, source)?,
         Some(StandardAction::Use { name, way }) => choose::choose(repo, name, way)?,
+        Some(StandardAction::Move { name, dry_run }) => {
+            move_code(repo, name, *dry_run)?;
+            if *dry_run {
+                return Ok(());
+            }
+        }
         Some(StandardAction::Remove { name }) => remove(repo, name)?,
         Some(StandardAction::Sync) => {}
     }
@@ -42,12 +48,40 @@ pub fn run(repo: &Repo, args: &StandardArgs) -> Result<()> {
     Ok(())
 }
 
-fn remove(repo: &Repo, name: &str) -> Result<()> {
-    let standards = Standards::read(&repo.root)?;
+fn find<'a>(standards: &'a Standards, name: &str) -> Result<&'a Standard> {
     let names: Vec<&str> = standards.all.iter().map(|s| s.name.as_str()).collect();
     standards
         .find(name)
-        .with_context(|| format!("there is no standard {name}, only {names:?}"))?;
+        .with_context(|| format!("there is no standard {name}, only {names:?}"))
+}
+
+fn move_code(repo: &Repo, name: &str, dry_run: bool) -> Result<()> {
+    let standards = Standards::read(&repo.root)?;
+    let standard = find(&standards, name)?;
+    ensure!(
+        standard.chosen.is_some(),
+        "choose a way first, with `codling standard use {name} WAY`"
+    );
+    ensure!(
+        standard.old_ways().any(Way::is_movable),
+        "no old way of {name} has a `rewrite`, so an agent has to move it: codling steer"
+    );
+    let codemod = Codemod::plan(repo, &standards, name)?;
+    for (path, moved) in codemod.files() {
+        println!("  {moved:>4}  {path}");
+    }
+    let moved = places(codemod.moved());
+    if dry_run {
+        println!("{moved} would move. Nothing changed.");
+        return Ok(());
+    }
+    codemod.write(repo)?;
+    println!("Moved {moved}. Look at them with git diff, and run your tests.");
+    Ok(())
+}
+
+fn remove(repo: &Repo, name: &str) -> Result<()> {
+    find(&Standards::read(&repo.root)?, name)?;
     fs::remove_file(standard_path(&repo.root, name))?;
     println!("Removed {STANDARDS_DIRECTORY}/{name}.toml.");
     Ok(())
@@ -61,6 +95,10 @@ fn advice(
     let mut advice = Vec::from_iter(report.how_to_decide());
     if is_outdated(&repo.root, standards) {
         advice.push(("Tell your agents", "codling standard sync".into()));
+    }
+    if let Some(name) = report.movable() {
+        let step = format!("codling standard move {name}    (without an agent)");
+        advice.push(("Move old code", step));
     }
     if report.has_places_left() {
         let steer = "codling steer    (your agent moves old code over)";

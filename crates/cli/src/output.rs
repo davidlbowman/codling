@@ -47,3 +47,8 @@ pub fn write_first<L: Display>(
     }
     Ok(())
 }
+
+pub fn places(count: usize) -> String {
+    let noun = if count == 1 { "place" } else { "places" };
+    format!("{count} {noun}")
+}

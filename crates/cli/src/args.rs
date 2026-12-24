@@ -173,6 +173,15 @@ pub enum StandardAction {
         /// One of its ways
         way: String,
     },
+    /// Move old code to the chosen way without an agent, as far as its
+    /// `rewrite` can
+    Move {
+        /// The standard, such as http-client
+        name: String,
+        /// Only show what would move
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Drop a standard
     Remove {
         /// The standard, such as http-client
