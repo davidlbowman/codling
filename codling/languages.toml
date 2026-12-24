@@ -11,6 +11,6 @@ how = "Add a question to `Rules` in `crates/core/src/languages/rules.rs`, and an
 how = "naming a `Language` anywhere else"
 except = ["crates/core/src/languages/"]
 query = '''
-((scoped_identifier path: (identifier) @type name: (identifier) @variant) @here
-  (#eq? @type "Language") (#match? @variant "^[A-Z]"))
+((scoped_identifier path: (_) @type name: (identifier) @variant) @here
+  (#match? @type "(^|::)Language$") (#match? @variant "^[A-Z]"))
 '''
