@@ -75,7 +75,7 @@ pub fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
         agent: agent_time,
         tests: tests.time,
     };
-    println!("{}", times.describe(usage.as_ref()));
+    println!("{}", times.describe());
     advise(&advice(repo, order, &changes, &outcome)?);
 
     let mut facts = Facts::new();
@@ -99,17 +99,13 @@ pub struct Times {
 }
 
 impl Times {
-    pub fn describe(&self, usage: Option<&Usage>) -> String {
-        let mut text = format!(
+    pub fn describe(&self) -> String {
+        format!(
             "Took {}: the agent {}, your tests {}.",
             clock(self.total),
             clock(self.agent),
             clock(self.tests)
-        );
-        if let Some(usage) = usage {
-            text += &format!(" Worth ${:.2} at API prices.", usage.cost);
-        }
-        text
+        )
     }
 
     pub fn add_to(&self, facts: &mut Facts, usage: Option<&Usage>) {

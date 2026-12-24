@@ -8,7 +8,8 @@ REPOS ?= /cache/repos
 REPO ?= .
 OTLP_PORT ?= 4418
 GRAFANA_PORT ?= 3400
-PLATFORM := CODLING_OTLP_ENDPOINT=http://127.0.0.1:$(OTLP_PORT)
+# Without API keys, so agents can only use the subscription you are logged in with.
+PLATFORM := env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN CODLING_OTLP_ENDPOINT=http://127.0.0.1:$(OTLP_PORT)
 
 .PHONY: help up down shell lint test check eval eval-agent fix lab scores trace telemetry-build release-build
 
@@ -18,7 +19,7 @@ help:
 	@echo "make shell        a shell with everything needed to work on Codling"
 	@echo "make check        lint and test"
 	@echo "make eval         score the ranking and the speed on real repos. Free"
-	@echo "make eval-agent   score work orders with real agents. Costs money, needs TASKS and RESULTS"
+	@echo "make eval-agent   score work orders with real agents. Uses your subscription, needs TASKS and RESULTS"
 	@echo "make fix REPO=..  codling fix on any repo, with a trace of every step. Uses your agent"
 	@echo "make lab REPO=.. DO=\"steer --plan\"  any command on a fresh copy of a repo. See evals/lab/run.sh"
 	@echo "make scores       compare every version of Codling on all of the above"

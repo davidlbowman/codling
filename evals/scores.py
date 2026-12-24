@@ -119,7 +119,7 @@ def agent_scores():
             f"{mean(group_rows, 'codling_agent_seconds'):.0f}s",
         ]))
     table("Work orders (make eval-agent)", "  guided has to beat plain.",
-          ["tests pass", "removed", "cost", "time"], rows)
+          ["tests pass", "removed", "API value", "time"], rows)
 
 
 def fix_scores():
@@ -135,7 +135,7 @@ def fix_scores():
             f"{mean(group_rows, 'codling_debt_beaten'):.1f}",
         ]))
     table("Real fixes (make fix)", "  Averages for each fix.",
-          ["won", "cost", "time", "agent", "debt beaten"], rows)
+          ["won", "API value", "time", "agent", "debt beaten"], rows)
     for row in [row for row in fixes if row["codling_outcome"] != "won"][-5:]:
         print(f"    not won: {row['codling_outcome']}, {row['codling_repo']} "
               f"{row['codling_target']}, trace {row['trace_id']}")

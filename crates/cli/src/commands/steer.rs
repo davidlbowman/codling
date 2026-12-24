@@ -59,7 +59,7 @@ pub fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
         agent: agent_time,
         tests: tests.time,
     };
-    println!("{}", times.describe(usage.as_ref()));
+    println!("{}", times.describe());
     let paths = changes.paths(repo)?;
     if !paths.is_empty() {
         advise(&look_and_undo(&changes, loss.is_none()));

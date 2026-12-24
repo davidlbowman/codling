@@ -16,7 +16,7 @@ Do not guess. Every change that could affect results or speed goes through this 
 For anything about `codling fix`:
 
 - `make fix REPO=...` runs a real agent and records every step. `make trace` shows where the time went.
-- `make eval-agent TASKS=... RESULTS=...` compares work orders with no work orders. Both cost the user's usage, so say what it will cost first.
+- `make eval-agent TASKS=... RESULTS=...` compares work orders with no work orders. Both use up the user's Claude subscription, and there is no API key. Say how many runs you need and ask first. Dollar figures are only what the same work would cost at API prices, so use them to compare runs and never call them a cost.
 - `evals/lab/run.sh` runs any command on a fresh copy of a repo with nobody there, such as `steer`. It keeps the output, the changes and the trace, and tries the new check on old code. The user wants you to use it to improve Codling without them. Use a few runs at a time, never a whole batch, and tell them how many you used.
 - Read what the agent changed, not only its summary, and check its claims against the code.
 - Only run them on throwaway clones, never on the user's own repos.

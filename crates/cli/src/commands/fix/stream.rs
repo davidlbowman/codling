@@ -14,7 +14,8 @@ pub struct Report {
 
 #[derive(Debug, PartialEq)]
 pub struct Usage {
-    /// What it would cost at API prices. Plans may already cover it.
+    /// What it would cost at API prices. Only good for comparing runs, because
+    /// a subscription does not pay this.
     pub cost: f64,
     pub turns: i64,
     pub tokens_out: i64,
