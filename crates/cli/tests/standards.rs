@@ -298,6 +298,11 @@ fn clippy_finds_and_fixes_what_its_lints_are_about() {
     assert_eq!(after.matches("a.clone()").count(), 2, "{after}");
     assert!(after.contains(tests), "tests are left alone: {after}");
 
+    repo.write("src/lib.rs", &before.replace('\n', "\r\n"));
+    run(&repo, &["standard", "move", "copies"]);
+    let moved = read(&repo, "src/lib.rs");
+    assert_eq!(moved, after.replace('\n', "\r\n"), "line ends stay");
+
     repo.write(
         "codling/copies.toml",
         "intent = \"i\"\nban = [\"clippy::nope\"]\n",
