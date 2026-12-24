@@ -111,8 +111,8 @@ fn an_agent_cannot_talk_its_way_to_a_win() {
             "It changed what Codling looks at",
         ),
         (
-            "mkdir standards; echo x > standards/a.toml",
-            "It changed what Codling looks at, in standards/a.toml",
+            "mkdir codling; echo x > codling/a.toml",
+            "It changed what Codling looks at, in codling/a.toml",
         ),
         ("cp simple.txt a.py; exit 3", "stopped with an error"),
     ] {

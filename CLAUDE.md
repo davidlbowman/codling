@@ -1,6 +1,6 @@
 # Working on Codling
 
-Read `docs/ARCHITECTURE.md` for where things are and the rules. `standards/` says how its code is organized, and `make check` fails when a change goes against that. Fix the code, not the standard. Commit straight to `main`. There are no outside contributors.
+Read `docs/ARCHITECTURE.md` for where things are and the rules. `codling/` says how its code is organized, and `make check` fails when a change goes against that. Fix the code, not the standard. Commit straight to `main`. There are no outside contributors.
 
 ## Improving it
 
@@ -28,7 +28,7 @@ The scores are noisy. Five repos is few, and a difference of 1 or 2 points in sk
 - **Released:** `make release-build`. It has no telemetry in it, and the release workflow checks that.
 - **Development:** `--features telemetry`, which `make fix` uses. Never hand someone that one.
 
-<!-- codling:standards. Change standards/ and run `codling standard sync`, not this -->
+<!-- codling:standards. Change codling/ and run `codling standard sync`, not this -->
 ## Standards
 
 Do each of these one way, even where older code does not.

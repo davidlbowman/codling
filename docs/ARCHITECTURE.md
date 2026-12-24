@@ -31,7 +31,7 @@ Everything in `crates/` ships. Nothing else does, and `make lint` checks that.
 | `crates/cli/skills` | The skill that `codling skill` adds to a repo |
 | `packaging/npm` | The npm package, which starts the right binary |
 | `action.yml` | The GitHub Action. GitHub needs it at the root |
-| `standards` | What this repo does one way |
+| `codling` | Our standards: what this repo does one way |
 | `dev/telemetry` | Scores and traces for development |
 | `dev/testing` | Throwaway repos for tests |
 | `dev/evals/ranking` | Checks the ranking against later bug fixes |
@@ -55,7 +55,7 @@ Inside `crates/cli/src`, commands sit on top and never use each other. What they
 - `agent` sends a coding agent, runs the tests, judges the work, tells agents about the standards, and moves old code that does not need an agent. There is one judge for every command.
 - `creature` draws what several commands show.
 
-`standards/` has rules like these as files, and `codling standard` shows them. `make check` and CI fail when a change goes against one, or adds debt.
+`codling/` has rules like these as files, and `codling standard` shows them. `make check` and CI fail when a change goes against one, or adds debt.
 
 ## Rules
 

@@ -41,7 +41,7 @@ fn read(repo: &TestRepo, path: &str) -> String {
 
 fn repo_with_mixed_clients() -> TestRepo {
     TestRepo::with_commit(&[
-        ("standards/client.toml", CLIENT),
+        ("codling/client.toml", CLIENT),
         ("a.py", "old_client()\nold_client()\nnew_client()\n"),
     ])
 }
@@ -65,7 +65,7 @@ fn it_goes_from_mixed_to_chosen_to_held_to_changed() {
     let chosen = run(&repo, &["standard", "use", "client", "new"]);
     assert!(chosen.contains("2 places left"), "{chosen}");
     assert!(chosen.contains("a.py:1") && !chosen.contains("a.py:3"));
-    let file = read(&repo, "standards/client.toml");
+    let file = read(&repo, "codling/client.toml");
     assert!(file.starts_with("# Ask the platform team.\njob = "));
     assert!(read(&repo, "CLAUDE.md").contains(
         "- **Calling other services:** Use new_client(). Not old_client(). One place handles"
@@ -98,7 +98,7 @@ fn others_standards_are_copied_with_their_origin() {
     let theirs = repo_with_mixed_clients();
     let ours = TestRepo::with_commit(&[("b.ts", "let a: any;\n")]);
     run(&ours, &["standard", "add", theirs.root().to_str().unwrap()]);
-    let copied = read(&ours, "standards/client.toml");
+    let copied = read(&ours, "codling/client.toml");
     let first = copied.lines().next().unwrap();
     assert!(
         first.starts_with("from = ") && first.contains('@'),
@@ -107,10 +107,7 @@ fn others_standards_are_copied_with_their_origin() {
     assert!(!first.contains('/'), "paths can be private: {first}");
 
     let text = run(&ours, &["standard", "add", "typescript"]);
-    assert!(
-        text.contains("Added standards/typescript-any.toml"),
-        "{text}"
-    );
+    assert!(text.contains("Added codling/typescript-any.toml"), "{text}");
     assert!(text.contains("b.ts:1"), "{text}");
     let again = run(&ours, &["standard", "add", "typescript-any"]);
     assert!(again.contains("Kept your own typescript-any"), "{again}");
@@ -124,7 +121,7 @@ fn a_broken_file_adds_nothing() {
     let theirs = TestRepo::with_files(&[("good.toml", CLIENT), ("worse.toml", "job = 1")]);
     let (worked, text) = codling(&repo, &["standard", "add", theirs.root().to_str().unwrap()]);
     assert!(!worked && text.contains("standard worse"), "{text}");
-    assert!(!repo.root().join("standards").exists());
+    assert!(!repo.root().join("codling").exists());
 }
 
 #[test]
@@ -132,11 +129,8 @@ fn strict_checks_want_agents_to_know() {
     let repo = repo_with_mixed_clients();
     run(&repo, &["standard", "use", "client", "new"]);
     assert!(codling(&repo, &["check", "--strict"]).0);
-    let file = read(&repo, "standards/client.toml");
-    repo.write(
-        "standards/client.toml",
-        &file.replace("Use new", "Call new"),
-    );
+    let file = read(&repo, "codling/client.toml");
+    repo.write("codling/client.toml", &file.replace("Use new", "Call new"));
     let (held, text) = codling(&repo, &["check", "--strict"]);
     assert!(!held && text.contains("codling standard sync"), "{text}");
     run(&repo, &["standard", "sync"]);
@@ -150,7 +144,7 @@ fn old_code_moves_without_an_agent() {
         "how = \"old_client()\"\nrewrite = \"new_client()\"",
     );
     let repo = TestRepo::with_commit(&[
-        ("standards/client.toml", &movable),
+        ("codling/client.toml", &movable),
         ("a.py", "old_client()\nold_client()\nnew_client()\n"),
     ]);
     let (worked, text) = codling(&repo, &["standard", "move", "client"]);

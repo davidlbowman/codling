@@ -11,7 +11,7 @@ fn found(repo: &TestRepo) -> Vec<String> {
 
 fn add_from_library(repo: &TestRepo, group: &str) {
     for (name, text) in LIBRARY.iter().filter(|(name, _)| name.starts_with(group)) {
-        repo.write(&format!("standards/{name}.toml"), text);
+        repo.write(&format!("codling/{name}.toml"), text);
     }
 }
 
@@ -93,7 +93,7 @@ query = '(call function: (identifier) @name (#eq? @name "print")) @here'
 #[test]
 fn every_way_is_counted_but_only_old_ones_count_against_it() {
     let repo = TestRepo::with_commit(&[
-        ("standards/output.toml", OUTPUT),
+        ("codling/output.toml", OUTPUT),
         ("a.py", "x = 1\nprint(x)\n# print(x)\nlog.info(x)\n"),
         ("scripts/b.py", "print(1)\n"),
     ]);
@@ -112,12 +112,12 @@ fn every_way_is_counted_but_only_old_ones_count_against_it() {
     repo.write("c.py", "log.info(1)\nlog.info(2)\nlog.info(3)\n");
     assert_eq!(compare(), Some((1, 0)));
     repo.write(
-        "standards/output.toml",
+        "codling/output.toml",
         &OUTPUT.replace("\"logger\"", "\"print\""),
     );
     assert_eq!(compare(), Some((1, 3)), "the other way is old now");
     repo.write(
-        "standards/output.toml",
+        "codling/output.toml",
         &OUTPUT.replace("use = \"logger\"", ""),
     );
     assert_eq!(compare(), None, "nothing is old until someone decides");
@@ -153,7 +153,7 @@ fn mistakes_in_a_standard_are_explained() {
 }
 
 fn rewritten(standard: &str, path: &str, source: &str) -> Option<(String, usize)> {
-    let repo = TestRepo::with_files(&[("standards/s.toml", standard), (path, source)]);
+    let repo = TestRepo::with_files(&[("codling/s.toml", standard), (path, source)]);
     let standards = Standards::read(repo.root()).unwrap();
     let settings = Settings::default();
     let mut files = standards.rewrite("s", repo.root(), &settings).unwrap();

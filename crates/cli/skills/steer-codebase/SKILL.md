@@ -1,6 +1,6 @@
 ---
 name: steer-codebase
-description: Find out what a codebase does in more than one way, help its owner choose one way for each, write that down as a file in standards/, and move the old code over. Use when asked to set up, find, choose, borrow, change or finish a standard, discover a repo's practices, recommend linters, or stop agents from copying old patterns.
+description: Find out what a codebase does in more than one way, help its owner choose one way for each, write that down as a file in codling/, and move the old code over. Use when asked to set up, find, choose, borrow, change or finish a standard, discover a repo's practices, recommend linters, or stop agents from copying old patterns.
 ---
 
 # Steering a codebase
@@ -37,10 +37,10 @@ How code looks comes last, or not at all.
 
 ## 2. Let Codling count, then let them choose
 
-Write a file in `standards/` for each of the first few, at most three, without `use`:
+Write a file in `codling/` for each of the first few, at most three, without `use`:
 
 ```toml
-# standards/http-client.toml
+# codling/http-client.toml
 job = "Calling other services"
 why = "Each fetch handles errors and retries differently"
 languages = ["typescript", "tsx"]
@@ -94,7 +94,7 @@ They can also borrow a standard. `codling standard add` copies one from a file, 
 
 `codling standard use http-client client` writes down the choice, and tells agents in `CLAUDE.md` or `AGENTS.md`. From then on `codling check --strict` fails when a change adds an old place, while the ones already there can stay for now. Make sure it runs in CI or before a commit.
 
-Never edit the block in `CLAUDE.md` by hand. Change the file in `standards/` and run `codling standard sync`.
+Never edit the block in `CLAUDE.md` by hand. Change the file in `codling/` and run `codling standard sync`.
 
 ## 4. Move the old code
 

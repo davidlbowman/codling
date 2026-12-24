@@ -133,7 +133,7 @@ fn write_prompt(args: &SteerArgs, test: Option<&str>, start: &str) -> String {
          where it says to ask, decide yourself.\n\n{job}\n\n"
     );
     if args.plan {
-        prompt += "Do steps 1 and 2 only. Write one file in standards/ for each of the three jobs \
+        prompt += "Do steps 1 and 2 only. Write one file in codling/ for each of the three jobs \
                    that matter most, or fewer, and leave out `use`, because a person decides. \
                    Run `codling standard` to see that each one works and its counts are right. \
                    Change no other files. End with one line for each job: which way you would \
@@ -145,7 +145,7 @@ fn write_prompt(args: &SteerArgs, test: Option<&str>, start: &str) -> String {
              one instead.\n\n\
              - Change only what the choice needs. Add no features, and change no behavior except \
              a bug that the choice is there to stop. Name each one you stopped.\n\
-             - The choice has to be in a file in standards/, and its old places have to go down. \
+             - The choice has to be in a file in codling/, and its old places have to go down. \
              Run `codling standard sync` so that agents know. If another tool checks it, prove \
              that once by breaking the rule, then undo that.\n\
              - Do not edit places by hand that a `rewrite` can move. Write one, and run \

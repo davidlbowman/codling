@@ -4,7 +4,7 @@
 use codling_testing::{TestRepo, tangled};
 use std::process::Command;
 
-const DECIDE: &str = "mkdir standards; cp logging.txt standards/logging.toml; ";
+const DECIDE: &str = "mkdir codling; cp logging.txt codling/logging.toml; ";
 const MOVE: &str = "sed -i.bak s/print/log/ a.py; rm a.py.bak; ";
 const LOGGING: &str = r#"job = "Logging"
 use = "log"
@@ -75,7 +75,7 @@ fn measurements_decide_whether_it_counts() {
     let decide_and = |rest: &str| format!("{DECIDE}{rest}");
     for (script, reason) in [
         ("true".into(), "changed nothing"),
-        ("echo x > b.txt".into(), "No file in standards/"),
+        ("echo x > b.txt".into(), "No file in codling/"),
         (decide_and("codling standard sync"), "no old code moved"),
         (decide_and(MOVE), "Agents are not told"),
         (decide_and("echo x > a.py"), "tests fail"),
@@ -101,7 +101,7 @@ fn measurements_decide_whether_it_counts() {
 
 #[test]
 fn a_plan_leaves_the_choice_to_a_person() {
-    let open = "mkdir standards; grep -v ^use logging.txt > standards/logging.toml; echo My advice";
+    let open = "mkdir codling; grep -v ^use logging.txt > codling/logging.toml; echo My advice";
     let options = ["--plan", "--job", "logging"];
     let (repo, counts, text) = steer(open, &options);
     assert!(counts && text.contains("My advice"), "{text}");
@@ -118,10 +118,7 @@ fn a_plan_leaves_the_choice_to_a_person() {
     for (script, reason) in [
         (DECIDE, "decided something"),
         ("echo x > CLAUDE.md", "changed other files"),
-        (
-            "mkdir standards; echo x > standards/a.toml",
-            "does not work",
-        ),
+        ("mkdir codling; echo x > codling/a.toml", "does not work"),
         ("true", "changed nothing"),
     ] {
         let (_, counts, text) = steer(script, &options);
@@ -140,10 +137,10 @@ fn an_agent_only_gets_what_cannot_move_without_one() {
     };
     let steer = |rewrite: &str, more: &[(&str, &str)]| {
         let standard = with_rewrite(rewrite);
-        let files = [&[("standards/logging.toml", standard.as_str())], more].concat();
+        let files = [&[("codling/logging.toml", standard.as_str())], more].concat();
         steer_with("codling standard sync", &[], &files)
     };
-    let told = "<!-- codling:standards. Change standards/ and run `codling standard sync`, not this -->\n## Standards\n\nDo each of these one way, even where older code does not.\n\n- **Logging:** Use log(). Not print(). w.\n<!-- /codling:standards -->\n";
+    let told = "<!-- codling:standards. Change codling/ and run `codling standard sync`, not this -->\n## Standards\n\nDo each of these one way, even where older code does not.\n\n- **Logging:** Use log(). Not print(). w.\n<!-- /codling:standards -->\n";
 
     let (repo, counts, text) = steer("log@all", &[("CLAUDE.md", told)]);
     assert!(counts && text.contains("No old code is left"), "{text}");

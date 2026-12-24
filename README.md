@@ -102,7 +102,7 @@ For that, a way says what replaces it, such as `rewrite = "request(@url)"`. The 
 Each standard is one file, so adding or deleting the file is all it takes:
 
 ```toml
-# standards/http-client.toml
+# codling/http-client.toml
 job = "Calling other services"
 use = "client"                     # leave this out until you decide
 why = "Each fetch handles errors and retries differently"
@@ -124,7 +124,7 @@ query = '''
 You can borrow standards too. They are copied, with a note of where they are from, so nobody can change them under you:
 
 ```sh
-codling standard add ../other-repo        # everything in its standards/
+codling standard add ../other-repo        # everything in its codling/
 codling standard add typescript           # a few that come with Codling
 codling standard remove typescript-any
 ```

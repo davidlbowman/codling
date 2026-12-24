@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub const STANDARDS_DIRECTORY: &str = "standards";
+pub const STANDARDS_DIRECTORY: &str = "codling";
 
 /// Every standard of a codebase, by name.
 #[derive(Debug, Default)]

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 /// Files that agents always read.
 const FILES: [&str; 3] = ["CLAUDE.md", "AGENTS.md", "GEMINI.md"];
 const START: &str =
-    "<!-- codling:standards. Change standards/ and run `codling standard sync`, not this -->";
+    "<!-- codling:standards. Change codling/ and run `codling standard sync`, not this -->";
 const END: &str = "<!-- /codling:standards -->";
 
 /// One line for each standard someone decided on.

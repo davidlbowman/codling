@@ -17,7 +17,7 @@ pub fn write(
         "Fix one piece of technical debt in this repo. Codling measured it and wrote this work \
          order:\n\n{}\n\
          - Stay within this work order. Add no features and change no behavior.\n\
-         - Do not get around the measurement. Leave codling.toml, standards/, ignore files and existing tests \
+         - Do not get around the measurement. Leave codling.toml, codling/, ignore files and existing tests \
          as they are.\n\
          - Run `codling check --base {start}` when you are done. The target should be better and \
          nothing worse.\n\
