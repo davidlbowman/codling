@@ -1,3 +1,4 @@
+# Enforced by deno, ruff and uv, each in their own way.
 intent = "Nothing but <home> reads and writes files, so everything else can be tested without any."
 except = ["<home>"]
 ban = ["std::fs", "tokio::fs"]

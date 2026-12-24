@@ -1,3 +1,4 @@
+# Enforced by deno and polkadot-sdk, each in their own way.
 intent = "Nothing but <home> reads the clock, so everything else can be tested at any time."
 except = ["<home>"]
 ban = [

@@ -7,4 +7,4 @@ mod off;
 #[cfg(feature = "telemetry")]
 pub use codling_telemetry::{Facts, claude_environment, in_span, join, record};
 #[cfg(not(feature = "telemetry"))]
-pub use off::{Facts, claude_environment, in_span, join, record};
+pub(crate) use off::{Facts, claude_environment, in_span, join, record};

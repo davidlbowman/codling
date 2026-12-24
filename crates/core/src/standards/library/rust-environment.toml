@@ -1,3 +1,4 @@
+# Enforced by cargo, deno and ruff, each in their own way.
 intent = "Nothing but <home> reads environment variables, so every setting can be found there."
 except = ["<home>"]
 ban = [

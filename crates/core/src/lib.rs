@@ -29,7 +29,9 @@ pub use debt::{
     NearCopy, find_cycles, health_by_package,
 };
 pub use format::{format_debt, format_power};
-pub use git::{History, Touch, branch_start, count_fixes, git, is_fix, snapshot, tracked_branch};
+pub use git::{
+    History, Touch, branch_start, check_out, count_fixes, git, is_fix, snapshot, tracked_branch,
+};
 pub use languages::{Import, Language, Reach};
 pub use paths::is_test;
 pub use scan::{
@@ -38,8 +40,9 @@ pub use scan::{
 pub use settings::{SETTINGS_FILE, Settings};
 pub use source::{FileMetrics, FunctionMetrics, measure};
 pub use standards::{
-    Fit, LIBRARY, Offer, Place, Rewritten, STANDARDS_DIRECTORY, Standard, StandardChange,
-    Standards, Way, needs_home, offers, standard_files, standard_path, with_homes, write_standard,
+    Fit, LIBRARY, LintFinding, Offer, Place, Rewritten, STANDARDS_DIRECTORY, Standard,
+    StandardChange, Standards, Way, needs_home, offers, standard_files, standard_path, with_homes,
+    write_standard,
 };
 pub use timeline::{Step, timeline};
 pub use work_orders::{Effort, Finding, RelatedCode, WorkOrder, WorkOrders, cost, heat, rank};

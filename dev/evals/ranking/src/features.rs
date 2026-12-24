@@ -14,7 +14,7 @@ const TODO_MARKERS: [&str; 4] = ["TODO", "FIXME", "HACK", "XXX"];
 /// A name and a value for each column.
 type Row = Vec<(String, String)>;
 
-pub fn table(hindsight: &Hindsight) -> Result<String> {
+pub(crate) fn table(hindsight: &Hindsight) -> Result<String> {
     let sources = Sources::read(hindsight)?;
     let copies = CopyIndex::new(&hindsight.scan);
     let mut table = String::new();

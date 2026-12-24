@@ -2,12 +2,14 @@
 
 mod branch;
 mod cache;
+mod checkout;
 mod history;
 mod patch;
 mod snapshot;
 
 pub use branch::{branch_start, tracked_branch};
 pub(crate) use cache::{cache_path, read_json_lines, write_json_lines};
+pub use checkout::check_out;
 pub use history::{History, Touch, count_fixes, is_fix};
 pub use snapshot::snapshot;
 

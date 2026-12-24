@@ -37,7 +37,7 @@ Everything in `crates/` ships. Nothing else does, and `make lint` checks that.
 | `dev/evals/ranking` | Checks the ranking against later bug fixes |
 | `dev/evals/agent` | Checks whether work orders help a coding agent. Uses your Claude subscription |
 | `dev/evals/lab` | Runs any command with a real agent on a fresh copy of a repo |
-| `dev/evals/ladder` | Races this version of a codebase against one with a single change, and says which is faster and smaller, or that nobody can tell |
+| `dev/evals/ladder` | Races this version of a codebase against one with a single change, and says which is faster and smaller, or that nobody can tell. `results.md` has every race |
 | `dev/compose.yaml`, `Makefile` | The development platform |
 
 Inside `crates/core/src`, data flows one way:
@@ -53,6 +53,7 @@ Inside `crates/core/src`, data flows one way:
 Inside `crates/cli/src`, commands sit on top and never use each other. What they share is below them:
 
 - `reports` works out what `check`, `next` and `standard` say, for people, agents and MCP.
+- `agent/lints.rs` runs clippy for standards that ban lints. To count or fix them in another version, it checks that out inside `.git`, so nobody's files change.
 - `agent` sends a coding agent, runs the tests, judges the work, tells agents about the standards, and moves old code that does not need an agent. There is one judge for every command.
 - `creature` draws what several commands show.
 
@@ -70,7 +71,7 @@ Inside `crates/cli/src`, commands sit on top and never use each other. What they
 
 ## Adding a standard to the library
 
-The library is in `crates/core/src/standards/library`, in the same format people write. List new ones in `library.rs`, and cover each in `crates/core/tests/standards.rs`. Every one needs an opinion that most codebases should share, and an `intent` that is true once nothing is banned anymore. A linter may check the same thing, because linters cannot let old code stay while they stop new code. Try each on real repos first, and read what it finds.
+The library is in `crates/core/src/standards/library`, in the same format people write. List new ones in `library.rs`, and cover each in `crates/core/tests/standards.rs`. Every one needs an opinion that most codebases should share, and an `intent` that is true once nothing is banned anymore. A linter may check the same thing, because linters cannot let old code stay while they stop new code. Say in a comment which respected codebases enforce it. Try each on real repos first, and read what it finds.
 
 `<home>` stands for the one place that may do a job. Onboarding fills it in, and its `intent` has to be true for any home. The name of a standard starts with a group, which the languages list in `library`.
 

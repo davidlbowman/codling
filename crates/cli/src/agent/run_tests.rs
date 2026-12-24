@@ -9,25 +9,25 @@ use std::time::{Duration, Instant};
 const LINES_SHOWN: usize = 30;
 
 /// Runs the team's tests, and keeps track of how long they take.
-pub struct Tests<'a> {
+pub(crate) struct Tests<'a> {
     command: Option<&'a str>,
     pub time: Duration,
 }
 
 impl<'a> Tests<'a> {
-    pub fn new(command: Option<&'a str>) -> Self {
+    pub(crate) fn new(command: Option<&'a str>) -> Self {
         Self {
             command,
             time: Duration::ZERO,
         }
     }
 
-    pub fn exist(&self) -> bool {
+    pub(crate) fn exist(&self) -> bool {
         self.command.is_some()
     }
 
     /// Do they pass? Also yes if there are none.
-    pub fn pass(&mut self, repo: &Repo) -> Result<bool> {
+    pub(crate) fn pass(&mut self, repo: &Repo) -> Result<bool> {
         let Some(command) = self.command else {
             return Ok(true);
         };

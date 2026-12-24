@@ -1,32 +1,32 @@
 //! Only runs what it is given.
 
-pub fn record<T>(_: &str, run: impl FnOnce() -> T) -> T {
+pub(crate) fn record<T>(_: &str, run: impl FnOnce() -> T) -> T {
     run()
 }
 
-pub fn in_span<T>(_: &str, run: impl FnOnce() -> T) -> T {
+pub(crate) fn in_span<T>(_: &str, run: impl FnOnce() -> T) -> T {
     run()
 }
 
-pub fn join<A: Send, B: Send>(
+pub(crate) fn join<A: Send, B: Send>(
     a: impl FnOnce() -> A + Send,
     b: impl FnOnce() -> B + Send,
 ) -> (A, B) {
     rayon::join(a, b)
 }
 
-pub struct Facts;
+pub(crate) struct Facts;
 
 impl Facts {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self
     }
 
-    pub fn add(&mut self, _: &'static str, _: impl Sized) {}
+    pub(crate) fn add(&mut self, _: &'static str, _: impl Sized) {}
 
-    pub fn send(self, _: &'static str) {}
+    pub(crate) fn send(self, _: &'static str) {}
 }
 
-pub fn claude_environment() -> Vec<(&'static str, String)> {
+pub(crate) fn claude_environment() -> Vec<(&'static str, String)> {
     Vec::new()
 }

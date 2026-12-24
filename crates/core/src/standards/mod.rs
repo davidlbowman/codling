@@ -5,6 +5,7 @@
 //! debt is not.
 
 mod library;
+mod lints;
 mod names;
 mod onboard;
 mod pattern;
@@ -13,6 +14,7 @@ mod standard;
 mod swap;
 
 pub use library::LIBRARY;
+pub use lints::LintFinding;
 pub use onboard::{Fit, Offer, needs_home, offers, with_homes, write_standard};
 pub use rewrite::Rewritten;
 pub use standard::{Standard, Way};
@@ -68,7 +70,7 @@ impl Standards {
         self.all.iter().find(|s| s.name == name)
     }
 
-    /// Places in the files on disk, in order.
+    /// Places in the files on disk, in order, without those that lints find.
     pub fn places(&self, root: &Path, settings: &Settings) -> io::Result<Vec<Place>> {
         if self.all.is_empty() {
             return Ok(Vec::new());

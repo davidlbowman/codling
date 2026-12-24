@@ -1,0 +1,3 @@
+# Enforced by axum, influxdb, ruff, rust-analyzer, rustls, uv and vello.
+intent = "What says pub is used from outside its crate, so everything else can change freely."
+ban = ["rust::unreachable_pub"]

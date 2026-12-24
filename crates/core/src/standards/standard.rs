@@ -1,5 +1,6 @@
 //! One standard: what is banned where, and what to use instead.
 
+use super::lints::is_lint_name;
 use super::names::Target;
 use super::onboard::needs_home;
 use super::pattern::{Pattern, PatternSource};
@@ -87,12 +88,14 @@ pub struct Way {
 pub(super) enum Finder {
     Name(Target),
     Query(Box<Pattern>, Option<Rewrite>),
+    /// Another tool finds it.
+    Lint,
 }
 
 impl Way {
     /// Can Codling move it by itself?
     pub fn is_movable(&self) -> bool {
-        self.swap.is_some() || matches!(self.finder, Finder::Query(_, Some(_)))
+        self.swap.is_some() || matches!(self.finder, Finder::Query(_, Some(_)) | Finder::Lint)
     }
 }
 
@@ -201,6 +204,7 @@ impl StandardSource {
     fn way(&self, name: &str) -> io::Result<Way> {
         let finder = match self.find.get(name) {
             Some(find) => find.finder(self.tests)?,
+            None if is_lint_name(name) => Finder::Lint,
             None => Finder::Name(target(name)?),
         };
         let swap = self.swap.get(name).map(|new| target(new));

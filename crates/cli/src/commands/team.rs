@@ -5,7 +5,7 @@ use codling_core::{Assessment, format_debt, format_power, health_by_package};
 use std::cmp::Reverse;
 
 /// Every package has its own strength.
-pub fn run(repo: &Repo, top: usize) -> Result<()> {
+pub(crate) fn run(repo: &Repo, top: usize) -> Result<()> {
     let scan = repo.scan()?;
     let assessment = Assessment::new(&scan, &repo.settings.limits);
     let mut packages: Vec<_> = health_by_package(&scan, &assessment)

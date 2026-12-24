@@ -6,13 +6,13 @@ use anyhow::Result;
 use codling_core::Standards;
 
 /// A standard that is not held, and what its command said.
-pub struct FailedCheck {
+pub(crate) struct FailedCheck {
     pub standard: String,
     pub output: String,
 }
 
 /// Runs the `check` of every standard.
-pub fn run_checks(repo: &Repo, standards: &Standards) -> Result<Vec<FailedCheck>> {
+pub(crate) fn run_checks(repo: &Repo, standards: &Standards) -> Result<Vec<FailedCheck>> {
     let mut failed = Vec::new();
     for standard in &standards.all {
         let Some(command) = &standard.check else {

@@ -1,5 +1,6 @@
 //! Which standards a codebase has, and how far along each one is.
 
+use crate::agent::places as find_places;
 use crate::output::{Out, places, write_first};
 use crate::repo::Repo;
 use anyhow::Result;
@@ -7,7 +8,7 @@ use codling_core::{Place, SCHEMA_VERSION, Standard, Standards, Way};
 use serde::Serialize;
 
 #[derive(Serialize)]
-pub struct StandardsReport {
+pub(crate) struct StandardsReport {
     schema_version: u32,
     standards: Vec<Progress>,
     /// Every place that does a job in a way that some standard knows.
@@ -35,12 +36,12 @@ struct WayCount {
 }
 
 /// Where a standard that comes with Codling is from.
-pub fn from_library() -> String {
+pub(crate) fn from_library() -> String {
     format!("codling {}", env!("CARGO_PKG_VERSION"))
 }
 
-pub fn measure(repo: &Repo, standards: &Standards) -> Result<StandardsReport> {
-    let places = standards.places(&repo.root, &repo.settings)?;
+pub(crate) fn measure(repo: &Repo, standards: &Standards) -> Result<StandardsReport> {
+    let places = find_places(repo, standards)?;
     let count = |standard: &Standard, way: &Way| {
         let is_here = |p: &&Place| p.standard == standard.name && p.way == way.name;
         WayCount {
@@ -88,7 +89,7 @@ impl Progress {
 impl StandardsReport {
     /// How to choose, if something is not decided. It names every way, because the
     /// most common one can be the problem.
-    pub fn how_to_decide(&self) -> Option<(&'static str, String)> {
+    pub(crate) fn how_to_decide(&self) -> Option<(&'static str, String)> {
         let standard = self.standards.iter().find(|s| s.open)?;
         let ways: Vec<&str> = standard.ways.iter().map(|w| w.name.as_str()).collect();
         let ways = ways.join(" or ");
@@ -97,7 +98,7 @@ impl StandardsReport {
     }
 
     /// The first standard with old code that can move without an agent.
-    pub fn movable(&self) -> Option<&str> {
+    pub(crate) fn movable(&self) -> Option<&str> {
         let is_movable = |s: &&Progress| {
             let mut old = s.ways.iter().filter(|w| !s.is_chosen(w));
             !s.open && old.any(|w| w.movable && w.places > 0)
@@ -107,17 +108,17 @@ impl StandardsReport {
     }
 
     /// How many old places a standard has.
-    pub fn places_left(&self, name: &str) -> usize {
+    pub(crate) fn places_left(&self, name: &str) -> usize {
         let mut standards = self.standards.iter();
         standards.find(|s| s.name == name).map_or(0, Progress::left)
     }
 
-    pub fn has_places_left(&self) -> bool {
+    pub(crate) fn has_places_left(&self) -> bool {
         self.standards.iter().any(|s| !s.open && s.left() > 0)
     }
 
     /// `top` is how many places to list for each standard.
-    pub fn write(&self, out: Out, top: usize) -> Result<()> {
+    pub(crate) fn write(&self, out: Out, top: usize) -> Result<()> {
         let width = self.standards.iter().map(|s| s.name.len()).max();
         for standard in &self.standards {
             self.write_one(out, standard, width.unwrap_or(0), top)?;

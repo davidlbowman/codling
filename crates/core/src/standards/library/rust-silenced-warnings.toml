@@ -1,3 +1,4 @@
+# Enforced by bevy, biome, datafusion, influxdb, oxc and rolldown, each in their own way.
 intent = "A silenced warning comes back when there is no reason for it anymore, because it uses expect."
 ban = ["allow"]
 

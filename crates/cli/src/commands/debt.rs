@@ -23,7 +23,7 @@ struct DebtItem {
 }
 
 /// Shows all debt by kind.
-pub fn run(repo: &Repo, json: bool, top: usize) -> Result<()> {
+pub(crate) fn run(repo: &Repo, json: bool, top: usize) -> Result<()> {
     let scan = repo.scan()?;
     let assessment = Assessment::new(&scan, &repo.settings.limits);
     let health = assessment.health();

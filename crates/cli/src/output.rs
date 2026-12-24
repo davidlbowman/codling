@@ -5,10 +5,10 @@ use serde::Serialize;
 use std::fmt::Display;
 use std::io::{self, BufWriter, Write};
 
-pub type Out<'a> = &'a mut dyn Write;
+pub(crate) type Out<'a> = &'a mut dyn Write;
 
 /// Collects what `write` writes and prints it in one go.
-pub fn print(write: impl FnOnce(Out) -> Result<()>) -> Result<()> {
+pub(crate) fn print(write: impl FnOnce(Out) -> Result<()>) -> Result<()> {
     let mut out = BufWriter::new(io::stdout().lock());
     write(&mut out)?;
     out.flush()?;
@@ -27,18 +27,18 @@ macro_rules! say {
 }
 pub(crate) use say;
 
-pub fn write_line(line: std::fmt::Arguments) {
+pub(crate) fn write_line(line: std::fmt::Arguments) {
     let _ = writeln!(io::stdout().lock(), "{line}");
 }
 
 /// Replaces the line that is on screen now.
-pub fn redraw_line(line: &str) {
+pub(crate) fn redraw_line(line: &str) {
     let mut out = io::stdout().lock();
     let _ = write!(out, "\r\x1b[K{line}").and_then(|()| out.flush());
 }
 
 /// Compact, for output that can be hundreds of megabytes.
-pub fn print_json_line(value: &impl Serialize) -> Result<()> {
+pub(crate) fn print_json_line(value: &impl Serialize) -> Result<()> {
     print(|out| {
         serde_json::to_writer(&mut *out, value).map_err(io::Error::from)?;
         writeln!(out)?;
@@ -46,7 +46,7 @@ pub fn print_json_line(value: &impl Serialize) -> Result<()> {
     })
 }
 
-pub fn print_json(value: &impl Serialize) -> Result<()> {
+pub(crate) fn print_json(value: &impl Serialize) -> Result<()> {
     print(|out| {
         serde_json::to_writer_pretty(&mut *out, value).map_err(io::Error::from)?;
         writeln!(out)?;
@@ -55,7 +55,7 @@ pub fn print_json(value: &impl Serialize) -> Result<()> {
 }
 
 /// Writes one line for each of the first `top` items, then how many are left.
-pub fn write_first<L: Display>(
+pub(crate) fn write_first<L: Display>(
     out: Out,
     top: usize,
     lines: impl ExactSizeIterator<Item = L>,
@@ -70,7 +70,7 @@ pub fn write_first<L: Display>(
     Ok(())
 }
 
-pub fn places(count: usize) -> String {
+pub(crate) fn places(count: usize) -> String {
     let noun = if count == 1 { "place" } else { "places" };
     format!("{count} {noun}")
 }

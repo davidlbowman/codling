@@ -5,7 +5,7 @@ use crate::rankings::Score;
 const JUDGED_FIRST: usize = 20;
 
 /// How well a ranking predicted later fixes.
-pub struct Judgement {
+pub(crate) struct Judgement {
     pub area: f64,
     /// Later fixes in the first [`JUDGED_FIRST`].
     pub caught: f64,
@@ -15,7 +15,7 @@ pub struct Judgement {
 
 /// Goes through functions in ranked order. The area is under the line that
 /// plots the share of later fixes found against the share of functions seen.
-pub fn judge(subjects: &[Subject], score: Score) -> Judgement {
+pub(crate) fn judge(subjects: &[Subject], score: Score) -> Judgement {
     let mut order: Vec<&Subject> = subjects.iter().collect();
     order.sort_by(|a, b| {
         score(b)

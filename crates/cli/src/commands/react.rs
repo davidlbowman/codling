@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 
 /// Shows how the codling feels about the last commit. Says nothing if the commit
 /// did not change any debt, or if there is no codling.
-pub fn run(repo: &Repo) -> Result<()> {
+pub(crate) fn run(repo: &Repo) -> Result<()> {
     if repo.settings.since.is_none() {
         return Ok(());
     }

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 const PACKAGES_SHOWN: usize = 10;
 
 /// Shows what was measured.
-pub fn run(repo: &Repo, json: bool, top: usize) -> Result<()> {
+pub(crate) fn run(repo: &Repo, json: bool, top: usize) -> Result<()> {
     let started = Instant::now();
     let scan = repo.scan()?;
     let elapsed = started.elapsed();

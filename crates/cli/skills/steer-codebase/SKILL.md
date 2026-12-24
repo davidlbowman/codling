@@ -91,7 +91,9 @@ Write the `intent` as what is true once the standard holds, not as a rule. The o
 
 Run `codling standard --top 20` and open a few of the places. If one should not count, fix the query. Never report a count that you did not check.
 
-If another tool knows more than names and queries can say, give its command as `check` and turn it on. Use the first of these that can: the compiler, a tool the repo already has, the tool made by the owners of the language or library, a well-known linter. Check in its docs or by running it that the rule exists. `codling check --strict` runs the command.
+In Rust, ban a lint by its full name where there is one, such as `clippy::redundant_clone` or `rust::unreachable_pub`. Codling runs clippy for it, counts each place, and `codling standard move` applies the fixes that clippy has. Prefer this to a query, because lints know types.
+
+If another tool knows more than that, give its command as `check` and turn it on. Use the first of these that can: the compiler, a tool the repo already has, the tool made by the owners of the language or library, a well-known linter. Check in its docs or by running it that the rule exists. `codling check --strict` runs the command.
 
 | Language | Look at first |
 | --- | --- |

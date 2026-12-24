@@ -2,9 +2,9 @@
 
 mod circular;
 mod copied;
+mod matching_tests;
 mod rank;
 mod tangled;
-mod test_files;
 mod unused;
 
 pub use rank::{Finding, cost, heat, rank};
@@ -12,8 +12,8 @@ pub use rank::{Finding, cost, heat, rank};
 use crate::{
     Assessment, CopyIndex, Coverage, DebtKind, History, Limits, Scan, Settings, Spot, Touch,
 };
+use matching_tests::TestFiles;
 use serde::Serialize;
-use test_files::TestFiles;
 
 const TESTS_PASS: &str = "All tests pass";
 const NO_NEW_DEBT: &str = "`codling check` shows no new debt";

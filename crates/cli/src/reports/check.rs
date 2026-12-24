@@ -1,6 +1,6 @@
 //! What changed in the debt and the standard since another commit.
 
-use crate::agent::is_outdated;
+use crate::agent::{is_outdated, places, places_in_commit};
 use crate::output::{Out, write_first};
 use crate::repo::Repo;
 use crate::trace::{in_span, join};
@@ -18,7 +18,7 @@ const OUTDATED: &str =
     "Your agents do not know your standards as they are now. Run `codling standard sync`.";
 
 #[derive(Serialize)]
-pub struct CheckReport {
+pub(crate) struct CheckReport {
     schema_version: u32,
     base: String,
     #[serde(flatten)]
@@ -30,7 +30,7 @@ pub struct CheckReport {
 }
 
 impl CheckReport {
-    pub fn got_worse(&self) -> bool {
+    pub(crate) fn got_worse(&self) -> bool {
         let slipped = |change: &StandardChange| change.after > change.before;
         !self.comparison.worse.is_empty()
             || self.standards.iter().any(slipped)
@@ -40,7 +40,7 @@ impl CheckReport {
 
 /// Compares the files on disk with a commit, or else with where the branch
 /// started.
-pub fn check(repo: &Repo, base: Option<&str>) -> Result<CheckReport> {
+pub(crate) fn check(repo: &Repo, base: Option<&str>) -> Result<CheckReport> {
     let (root, settings) = (&repo.root, &repo.settings);
     let base = match base {
         Some(base) => base.to_string(),
@@ -56,14 +56,10 @@ pub fn check(repo: &Repo, base: Option<&str>) -> Result<CheckReport> {
     );
     let (before, after) = (before?, after?);
     let standards = Standards::read(root)?;
-    let (places_before, places_after) = join(
-        || {
-            in_span("standards in commit", || {
-                standards.places_in_commit(root, &base, settings)
-            })
-        },
-        || in_span("standards on disk", || standards.places(root, settings)),
-    );
+    let now = in_span("standards on disk", || places(repo, &standards))?;
+    let then = in_span("standards in commit", || {
+        places_in_commit(repo, &standards, &base, &now)
+    })?;
     let comparison = compare(
         &Assessment::new(&before, &settings.limits),
         &Assessment::new(&after, &settings.limits),
@@ -72,7 +68,7 @@ pub fn check(repo: &Repo, base: Option<&str>) -> Result<CheckReport> {
         schema_version: SCHEMA_VERSION,
         base,
         comparison,
-        standards: standards.compare(&places_before?, &places_after?),
+        standards: standards.compare(&then, &now),
         instructions_outdated: is_outdated(root, &standards),
     })
 }
@@ -112,7 +108,7 @@ fn describe_standard(change: &StandardChange) -> String {
     )
 }
 
-pub fn write_text(out: Out, report: &CheckReport) -> Result<()> {
+pub(crate) fn write_text(out: Out, report: &CheckReport) -> Result<()> {
     let c = &report.comparison;
     writeln!(
         out,
@@ -146,7 +142,7 @@ pub fn write_text(out: Out, report: &CheckReport) -> Result<()> {
     Ok(())
 }
 
-pub fn write_markdown(out: Out, report: &CheckReport) -> Result<()> {
+pub(crate) fn write_markdown(out: Out, report: &CheckReport) -> Result<()> {
     let c = &report.comparison;
     writeln!(
         out,

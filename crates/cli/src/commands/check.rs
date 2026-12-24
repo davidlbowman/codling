@@ -8,7 +8,7 @@ use codling_core::Standards;
 use std::process::ExitCode;
 
 /// Shows what changed. Fails if anything got worse, but only if asked to.
-pub fn run(repo: &Repo, args: &CheckArgs) -> Result<ExitCode> {
+pub(crate) fn run(repo: &Repo, args: &CheckArgs) -> Result<ExitCode> {
     let report = check(repo, args.base.as_deref())?;
     if args.json {
         print_json(&report)?;

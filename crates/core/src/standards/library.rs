@@ -4,7 +4,7 @@
 //! `<home>` stands for the one place that may do a job. `onboard.rs` fills it in.
 
 /// Names and contents, by name.
-pub const LIBRARY: [(&str, &str); 22] = [
+pub const LIBRARY: [(&str, &str); 25] = [
     (
         "react-component-in-component",
         include_str!("library/react-component-in-component.toml"),
@@ -34,12 +34,24 @@ pub const LIBRARY: [(&str, &str); 22] = [
     ("rust-exit", include_str!("library/rust-exit.toml")),
     ("rust-files", include_str!("library/rust-files.toml")),
     ("rust-http", include_str!("library/rust-http.toml")),
+    (
+        "rust-needless-copies",
+        include_str!("library/rust-needless-copies.toml"),
+    ),
     ("rust-printing", include_str!("library/rust-printing.toml")),
+    (
+        "rust-private-by-default",
+        include_str!("library/rust-private-by-default.toml"),
+    ),
     (
         "rust-processes",
         include_str!("library/rust-processes.toml"),
     ),
     ("rust-random", include_str!("library/rust-random.toml")),
+    (
+        "rust-shared-data",
+        include_str!("library/rust-shared-data.toml"),
+    ),
     (
         "rust-silenced-warnings",
         include_str!("library/rust-silenced-warnings.toml"),

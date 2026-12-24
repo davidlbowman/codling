@@ -6,18 +6,20 @@ mod checks;
 mod codemod;
 mod instructions;
 mod judge;
+mod lints;
 mod program;
 mod run_tests;
 mod stream;
 
-pub use attempt::{Attempt, Task};
-pub use changes::Changes;
-pub use checks::run_checks;
-pub use codemod::Codemod;
-pub use instructions::{describe, is_outdated, sync};
-pub use judge::{Goal, Outcome};
-pub use program::Agent;
-pub use run_tests::Tests;
+pub(crate) use attempt::{Attempt, Task};
+pub(crate) use changes::Changes;
+pub(crate) use checks::run_checks;
+pub(crate) use codemod::Codemod;
+pub(crate) use instructions::{describe, is_outdated, sync};
+pub(crate) use judge::{Goal, Outcome};
+pub(crate) use lints::{lint_places, places, places_in_commit};
+pub(crate) use program::Agent;
+pub(crate) use run_tests::Tests;
 
 /// How to find and choose a codebase's standard.
-pub const SKILL: &str = include_str!("../../skills/steer-codebase/SKILL.md");
+pub(crate) const SKILL: &str = include_str!("../../skills/steer-codebase/SKILL.md");

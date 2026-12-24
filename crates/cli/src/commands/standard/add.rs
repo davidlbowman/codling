@@ -13,7 +13,7 @@ use std::fs;
 use std::path::Path;
 
 /// `source` is a name or group from the library, a file, or another repo.
-pub fn add(repo: &Repo, source: &str, homes: &[String]) -> Result<()> {
+pub(super) fn add(repo: &Repo, source: &str, homes: &[String]) -> Result<()> {
     let (found, from) = find(source)?;
     // All or nothing, so a mistake does not leave half of them behind.
     let mut new = Vec::new();
@@ -47,7 +47,7 @@ fn settle(repo: &Repo, name: &str, text: String, homes: &[String]) -> Result<Opt
     if !homes.is_empty() {
         return Ok(Some(with_homes(&text, homes)));
     }
-    let mut offers = offers(&repo.root, &repo.settings)?.into_iter();
+    let mut offers = offers(&repo.root, &repo.settings, |_| None)?.into_iter();
     Ok(match offers.find(|o| o.name == name).map(|o| o.fit) {
         Some(Fit::Fits { text, .. }) => Some(text),
         _ => None,

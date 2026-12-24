@@ -15,7 +15,7 @@ const MOST_ORDERS: u64 = 50;
 
 /// Serves the Model Context Protocol over stdin and stdout, so agents can ask
 /// for work and check it without parsing terminal output.
-pub fn run(repo: &Repo) -> Result<()> {
+pub(crate) fn run(repo: &Repo) -> Result<()> {
     let mut out = stdout().lock();
     for line in stdin().lock().lines() {
         let line = line?;

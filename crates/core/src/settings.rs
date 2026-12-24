@@ -59,7 +59,7 @@ impl Settings {
 pub(crate) struct PathPatterns(Gitignore);
 
 impl PathPatterns {
-    pub fn new(lines: &[String]) -> io::Result<Self> {
+    pub(crate) fn new(lines: &[String]) -> io::Result<Self> {
         let mut builder = GitignoreBuilder::new("");
         for line in lines {
             builder.add_line(None, line).map_err(io::Error::other)?;
@@ -67,7 +67,7 @@ impl PathPatterns {
         builder.build().map(Self).map_err(io::Error::other)
     }
 
-    pub fn matches(&self, path: &str) -> bool {
+    pub(crate) fn matches(&self, path: &str) -> bool {
         self.0.matched_path_or_any_parents(path, false).is_ignore()
     }
 }

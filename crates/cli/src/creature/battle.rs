@@ -4,7 +4,7 @@ use codling_pet::{draw_foe, foe_name};
 
 const FULL_HEALTH: u64 = 1000;
 
-pub fn draw_hit(hit: &Change, color: bool) -> Vec<String> {
+pub(crate) fn draw_hit(hit: &Change, color: bool) -> Vec<String> {
     let place = format!("{}  {}", hit.path, hit.name);
     let left = FULL_HEALTH * hit.after / hit.before.max(1);
     let ending = if hit.after == 0 {
@@ -22,7 +22,7 @@ pub fn draw_hit(hit: &Change, color: bool) -> Vec<String> {
     beside(&draw_foe(hit.kind), color, &text)
 }
 
-pub fn draw_next_foe(order: &WorkOrder, color: bool) -> Vec<String> {
+pub(crate) fn draw_next_foe(order: &WorkOrder, color: bool) -> Vec<String> {
     let mut text = vec![
         format!("{} blocks the way!", foe_name(order.kind)),
         format!("{}:{}  {}", order.path, order.line, order.name),

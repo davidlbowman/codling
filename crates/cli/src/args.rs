@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(version, about)]
-pub struct Cli {
+pub(crate) struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,
     /// The repo, or a directory in it
@@ -15,7 +15,7 @@ pub struct Cli {
 }
 
 #[derive(Subcommand)]
-pub enum Command {
+pub(crate) enum Command {
     /// Start here: write down the standards that fit this codebase
     Onboard {
         /// Only show what would be added
@@ -80,7 +80,7 @@ pub enum Command {
 }
 
 #[derive(Args)]
-pub struct NextArgs {
+pub(crate) struct NextArgs {
     #[command(flatten)]
     pub query: NextQuery,
     /// Print work orders as JSON, for agents
@@ -90,7 +90,7 @@ pub struct NextArgs {
 
 /// Which work orders to look for.
 #[derive(Args)]
-pub struct NextQuery {
+pub(crate) struct NextQuery {
     /// Only this kind of debt: tangled, copied, circular or unused
     #[arg(long)]
     pub kind: Option<DebtKind>,
@@ -103,7 +103,7 @@ pub struct NextQuery {
 }
 
 #[derive(Args)]
-pub struct FixArgs {
+pub(crate) struct FixArgs {
     /// Only this kind of debt: tangled, copied, circular or unused
     #[arg(long)]
     pub kind: Option<DebtKind>,
@@ -117,7 +117,7 @@ pub struct FixArgs {
 }
 
 #[derive(Args)]
-pub struct SteerArgs {
+pub(crate) struct SteerArgs {
     /// Only this job, such as "handling errors". The agent chooses if left out
     #[arg(long)]
     pub job: Option<String>,
@@ -138,7 +138,7 @@ pub struct SteerArgs {
 }
 
 #[derive(Args)]
-pub struct CheckArgs {
+pub(crate) struct CheckArgs {
     /// Commit to compare with [default: where your branch left the main one]
     #[arg(long)]
     pub base: Option<String>,
@@ -154,7 +154,7 @@ pub struct CheckArgs {
 }
 
 #[derive(Args)]
-pub struct StandardArgs {
+pub(crate) struct StandardArgs {
     #[command(subcommand)]
     pub action: Option<StandardAction>,
     /// Print every place as JSON
@@ -166,7 +166,7 @@ pub struct StandardArgs {
 }
 
 #[derive(Subcommand)]
-pub enum StandardAction {
+pub(crate) enum StandardAction {
     /// Copy a standard into this repo
     Add {
         /// A file, another repo, or a name such as rust or rust-clock

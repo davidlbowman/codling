@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 /// Makes git show the codling after each commit, on this computer only.
-pub fn run(repo: &Repo) -> Result<()> {
+pub(crate) fn run(repo: &Repo) -> Result<()> {
     let path = git(
         &repo.root,
         &["rev-parse", "--git-path", "hooks/post-commit"],

@@ -35,7 +35,7 @@ pub(super) struct PatternSource<'a> {
 }
 
 impl Pattern {
-    pub fn new(source: &PatternSource, languages: &[Language]) -> io::Result<Self> {
+    pub(super) fn new(source: &PatternSource, languages: &[Language]) -> io::Result<Self> {
         let mut queries = FxHashMap::default();
         for language in languages {
             let compile = |text: &str| compile(*language, text);
@@ -54,7 +54,12 @@ impl Pattern {
 
     /// Places that match. When some are allowed in each function, only the ones
     /// beyond that count.
-    pub fn find<'t>(&self, root: Node<'t>, language: Language, source: &[u8]) -> Vec<Match<'t>> {
+    pub(super) fn find<'t>(
+        &self,
+        root: Node<'t>,
+        language: Language,
+        source: &[u8],
+    ) -> Vec<Match<'t>> {
         let Some(queries) = self.queries.get(&language) else {
             return Vec::new();
         };
@@ -81,7 +86,7 @@ impl Pattern {
     }
 
     /// Does the query have a capture with this name?
-    pub fn has_capture(&self, name: &str) -> bool {
+    pub(super) fn has_capture(&self, name: &str) -> bool {
         let mut queries = self.queries.values();
         queries.all(|q| q.found.capture_index_for_name(name).is_some())
     }

@@ -88,7 +88,7 @@ pub(super) struct LookedUp<'a> {
 
 impl Target {
     /// None unless some language writes names like this and can follow them.
-    pub fn parse(text: &str) -> Option<Self> {
+    pub(super) fn parse(text: &str) -> Option<Self> {
         let rules = crate::Language::all_rules().filter_map(|r| r.names.as_ref());
         let mut separators = rules.map(|r| r.separator);
         let separator = separators.find(|s| text.contains(s))?;
@@ -113,17 +113,17 @@ impl Target {
         })
     }
 
-    pub fn last(&self) -> &str {
+    pub(super) fn last(&self) -> &str {
         self.parts.last().map_or("", String::as_str)
     }
 
-    pub fn text(&self) -> String {
+    pub(super) fn text(&self) -> String {
         self.parts.join("::")
     }
 
     /// What to import so that this can be written in so many parts, and the parts
     /// that come after that. All of it if this has fewer.
-    pub fn split_for(&self, written: usize) -> (Self, &[String]) {
+    pub(super) fn split_for(&self, written: usize) -> (Self, &[String]) {
         let after = written.saturating_sub(1);
         let end = self.parts.len().checked_sub(after).filter(|end| *end > 1);
         let (import, after) = self.parts.split_at(end.unwrap_or(self.parts.len()));
@@ -138,7 +138,7 @@ impl Target {
 impl<'f> LookedUp<'f> {
     /// Names that a target is about. Imports count too, because that is where a
     /// file starts to depend on something.
-    pub fn find(&self, target: &Target) -> Vec<Use<'f>> {
+    pub(super) fn find(&self, target: &Target) -> Vec<Use<'f>> {
         let meant = self.index.meanings_of_target(&self.position, target);
         let is_banned = |name: &Name, meaning: &Meaning, banned: &Path| {
             let is_everything_in = target.is_everything_in;
@@ -160,7 +160,7 @@ impl<'f> LookedUp<'f> {
 
 impl Index {
     /// `packages` has the directory and manifest of each.
-    pub fn new(files: &[NamedFile], packages: &BTreeMap<String, String>) -> Self {
+    pub(super) fn new(files: &[NamedFile], packages: &BTreeMap<String, String>) -> Self {
         let mut index = Self::default();
         for (directory, manifest) in packages {
             let mut all = files.iter().map(|f| f.rules);
@@ -218,7 +218,7 @@ impl Index {
 
     /// Finds out what every name in a file means, which takes far longer than
     /// comparing that with a target.
-    pub fn look_up<'f>(&'f self, file: &'f NamedFile) -> LookedUp<'f> {
+    pub(super) fn look_up<'f>(&'f self, file: &'f NamedFile) -> LookedUp<'f> {
         let position = Position {
             module: self.module_of(file),
             file,
@@ -493,7 +493,7 @@ impl Index {
 
     /// Can code at this name use `target` by its last part, and does anything
     /// have that name already?
-    pub fn binding(&self, file: &NamedFile, name: &Name, target: &Target) -> Binding {
+    pub(super) fn binding(&self, file: &NamedFile, name: &Name, target: &Target) -> Binding {
         let scopes = &file.outline.scopes;
         let last = target.last();
         let mut full = target.parts.clone();

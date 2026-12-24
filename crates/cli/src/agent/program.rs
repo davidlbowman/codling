@@ -16,7 +16,7 @@ const FRAME_TIME: Duration = Duration::from_millis(200);
 
 /// A coding agent that reads its task from standard input. It is never taken
 /// from the repo's settings, so cloning a repo cannot choose what runs.
-pub struct Agent {
+pub(crate) struct Agent {
     program: String,
     arguments: Vec<String>,
     /// Does it say what it is doing, in the way Claude Code does?
@@ -24,7 +24,7 @@ pub struct Agent {
 }
 
 impl Agent {
-    pub fn new(command: Option<&str>, test: Option<&str>) -> Result<Self> {
+    pub(crate) fn new(command: Option<&str>, test: Option<&str>) -> Result<Self> {
         let command = command.unwrap_or(DEFAULT);
         let mut words = command.split_whitespace().map(str::to_string);
         let program = words.next().context("the agent needs a command")?;
@@ -47,7 +47,7 @@ impl Agent {
     }
 
     /// Lets it run more commands without asking.
-    pub fn allow(mut self, commands: &[String]) -> Self {
+    pub(crate) fn allow(mut self, commands: &[String]) -> Self {
         if self.reports {
             let tools = commands.iter().map(|c| format!("Bash({c}:*)"));
             self.arguments.extend(tools);
@@ -55,12 +55,12 @@ impl Agent {
         self
     }
 
-    pub fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         &self.program
     }
 
     /// Shows what it is doing until it is done.
-    pub fn work(&self, root: &Path, prompt: &str) -> Result<Report> {
+    pub(crate) fn work(&self, root: &Path, prompt: &str) -> Result<Report> {
         let mut command = Command::new(&self.program);
         if self.reports {
             command.envs(claude_environment());
@@ -132,7 +132,7 @@ fn show_progress(elapsed: Duration, doing: &str) {
 }
 
 /// Such as `2:05`.
-pub fn clock(time: Duration) -> String {
+pub(super) fn clock(time: Duration) -> String {
     let seconds = time.as_secs();
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }

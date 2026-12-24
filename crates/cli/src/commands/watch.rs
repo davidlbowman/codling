@@ -15,7 +15,7 @@ const FRAME_TIME: Duration = Duration::from_millis(400);
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Keeps the codling on screen, and reacts when the code or the commit changes.
-pub fn run(repo: &Repo) -> Result<()> {
+pub(crate) fn run(repo: &Repo) -> Result<()> {
     // Fail in the normal terminal, where the message stays visible.
     let home = Home::read(repo)?;
     let updates = look_for_changes(repo.root.clone());

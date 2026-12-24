@@ -17,7 +17,7 @@ use show::{advice, show_outcome};
 use std::process::ExitCode;
 use std::time::Instant;
 
-pub fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
+pub(crate) fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
     let started = Instant::now();
     let query = NextQuery {
         kind: args.kind,

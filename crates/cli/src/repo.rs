@@ -6,13 +6,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The directory a command works on, with its settings.
-pub struct Repo {
+pub(crate) struct Repo {
     pub root: PathBuf,
     pub settings: Settings,
 }
 
 impl Repo {
-    pub fn open(path: &Path) -> Result<Self> {
+    pub(crate) fn open(path: &Path) -> Result<Self> {
         let root = path
             .canonicalize()
             .with_context(|| format!("cannot open {}", path.display()))?;
@@ -21,23 +21,23 @@ impl Repo {
         Ok(Self { root, settings })
     }
 
-    pub fn name(&self) -> String {
+    pub(crate) fn name(&self) -> String {
         let name = self.root.file_name().unwrap_or_default();
         name.to_string_lossy().into_owned()
     }
 
     /// Measures the files on disk.
-    pub fn scan(&self) -> Result<Scan> {
+    pub(crate) fn scan(&self) -> Result<Scan> {
         Ok(in_span("scan", || scan_with(&self.root, &self.settings))?)
     }
 
     /// The codling's story, unless it is still an egg.
-    pub fn story(&self) -> Result<Option<Story>> {
+    pub(crate) fn story(&self) -> Result<Option<Story>> {
         self.tell_story(|_| None)
     }
 
     /// The story as it would go on if the files on disk became the next commit.
-    pub fn story_if_landed(&self) -> Result<Option<Story>> {
+    pub(crate) fn story_if_landed(&self) -> Result<Option<Story>> {
         self.tell_story(|scan| {
             Some(Step {
                 commit: String::new(),

@@ -1,13 +1,13 @@
 use crate::Scan;
 use crate::paths::{is_demo, is_test, split, stem};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// Test files by what their name says they test.
-pub(super) struct TestFiles<'a>(HashMap<String, &'a str>);
+pub(super) struct TestFiles<'a>(FxHashMap<String, &'a str>);
 
 impl<'a> TestFiles<'a> {
-    pub fn new(scan: &'a Scan) -> Self {
-        let mut by_subject = HashMap::new();
+    pub(super) fn new(scan: &'a Scan) -> Self {
+        let mut by_subject = FxHashMap::default();
         let paths = scan.files.iter().map(|f| f.path.as_str());
         for path in paths.filter(|p| is_test(p) && !is_demo(p)) {
             by_subject.entry(tested_subject(path)).or_insert(path);
@@ -16,7 +16,7 @@ impl<'a> TestFiles<'a> {
     }
 
     /// A test file with a matching name. It may still not cover the file.
-    pub fn matching(&self, path: &str) -> Option<String> {
+    pub(super) fn matching(&self, path: &str) -> Option<String> {
         let test = self.0.get(&subject(path).to_lowercase());
         test.map(std::string::ToString::to_string)
     }

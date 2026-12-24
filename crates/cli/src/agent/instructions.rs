@@ -14,7 +14,7 @@ const END: &str = "<!-- /codling:standards -->";
 
 /// One line for each standard that holds: what people want, then what Codling
 /// enforces. The second part is made from the rule, so it cannot say anything else.
-pub fn describe(standards: &Standards) -> String {
+pub(crate) fn describe(standards: &Standards) -> String {
     let decided = standards.all.iter().filter(|s| !s.is_open);
     decided.map(describe_one).collect::<Vec<_>>().join("\n")
 }
@@ -35,7 +35,11 @@ fn describe_one(standard: &Standard) -> String {
     if !standard.except.is_empty() {
         let _ = write!(place, " except {}", paths(&standard.except));
     }
-    let banned: Vec<&str> = standard.old_ways().map(|w| w.name.as_str()).collect();
+    let old = |is_lint: bool| {
+        let old = standard.old_ways().filter(move |w| w.is_lint() == is_lint);
+        old.map(|w| w.name.as_str()).collect::<Vec<&str>>()
+    };
+    let (banned, lints) = (old(false), old(true));
     let mut rules = Vec::new();
     match (&standard.chosen, banned.as_slice()) {
         (Some(chosen), [_, ..]) => {
@@ -43,6 +47,9 @@ fn describe_one(standard: &Standard) -> String {
         }
         (None, [_, ..]) => rules.push(format!("do not use {}", list(&banned, " or "))),
         (_, []) => {}
+    }
+    if !lints.is_empty() {
+        rules.push(format!("{} finds nothing", list(&lints, " or ")));
     }
     if let Some(check) = &standard.check {
         rules.push(format!("`{check}` has to pass"));
@@ -57,7 +64,7 @@ fn describe_one(standard: &Standard) -> String {
 
 /// Writes the standards into every instruction file, and returns the names of
 /// the files that changed.
-pub fn sync(root: &Path, standards: &Standards) -> Result<Vec<String>> {
+pub(crate) fn sync(root: &Path, standards: &Standards) -> Result<Vec<String>> {
     let mut changed = Vec::new();
     for path in files(root) {
         let old = fs::read_to_string(&path).unwrap_or_default();
@@ -72,7 +79,7 @@ pub fn sync(root: &Path, standards: &Standards) -> Result<Vec<String>> {
 }
 
 /// Does a file say something else than the standards do now?
-pub fn is_outdated(root: &Path, standards: &Standards) -> bool {
+pub(crate) fn is_outdated(root: &Path, standards: &Standards) -> bool {
     files(root).iter().any(|path| {
         let text = fs::read_to_string(path).unwrap_or_default();
         with_block(&text, &describe(standards)) != text

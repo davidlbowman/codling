@@ -10,7 +10,7 @@ use anyhow::Result;
 use codling_core::{DebtKind, SETTINGS_FILE, WorkOrder};
 use codling_pet::{Feeling, Form, Story, draw_creature};
 
-pub fn show_outcome(repo: &Repo, order: &WorkOrder, outcome: &Outcome) -> Result<()> {
+pub(super) fn show_outcome(repo: &Repo, order: &WorkOrder, outcome: &Outcome) -> Result<()> {
     let story = repo.story()?;
     match outcome {
         Outcome::Won(report) => {
@@ -31,7 +31,7 @@ pub fn show_outcome(repo: &Repo, order: &WorkOrder, outcome: &Outcome) -> Result
 }
 
 /// What to do now, as a label and what to run or change.
-pub fn advice(
+pub(super) fn advice(
     repo: &Repo,
     order: &WorkOrder,
     attempt: &Attempt,

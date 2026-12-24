@@ -1,0 +1,3 @@
+# Enforced by biome, datafusion, oxc, rolldown, ruff, rust-analyzer, typst and uv.
+intent = "Shared data is behind one pointer and one kind of lock, not two."
+ban = ["clippy::rc_buffer", "clippy::rc_mutex"]

@@ -12,7 +12,7 @@ use codling_core::{Standards, snapshot};
 use std::process::ExitCode;
 use std::time::Instant;
 
-pub fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
+pub(crate) fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
     let started = Instant::now();
     let test = repo.settings.test.as_deref();
     let mut tests = Tests::new(test);

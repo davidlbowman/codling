@@ -2,7 +2,7 @@
 
 use super::library::LIBRARY;
 use super::standard::Standard;
-use super::{STANDARDS_DIRECTORY, Standards, standard_path};
+use super::{Place, STANDARDS_DIRECTORY, Standards, Way, standard_path};
 use crate::paths::{is_test, package_of, split, stem};
 use crate::{Language, Settings};
 use rustc_hash::FxHashSet;
@@ -28,35 +28,51 @@ pub enum Fit {
     Scattered { places: usize, files: usize },
     /// Nothing here does this job.
     Unused,
+    /// The tool that finds its places does not work here.
+    Unchecked,
 }
 
 /// Tries every standard that is for a language of this codebase, by name.
-pub fn offers(root: &Path, settings: &Settings) -> io::Result<Vec<Offer>> {
-    // Without exceptions, to find every place that does the job now.
-    let everywhere = |(name, text): &(&str, &str)| {
-        let text = text.replace(&format!("{HOME:?}"), "");
-        Standard::parse(name, &text.replace(HOME, "nothing"))
-    };
-    let all = LIBRARY.iter().map(everywhere);
-    let standards = Standards {
-        all: all.collect::<io::Result<_>>()?,
-    };
+///
+/// `lint` finds the places that need another tool, or nothing if that tool does
+/// not work here.
+pub fn offers(
+    root: &Path,
+    settings: &Settings,
+    lint: impl FnOnce(&Standards) -> Option<Vec<Place>>,
+) -> io::Result<Vec<Offer>> {
     let code = Code::read(root, settings)?;
-    let mut files: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
-    for place in standards.places(root, settings)? {
-        let counts = files.entry(place.standard).or_default();
-        *counts.entry(place.path).or_default() += 1;
-    }
-    let none = BTreeMap::new();
     let is_offered = |(name, _): &&(&str, &str)| {
         let group = name.split_once('-').map_or(*name, |(group, _)| group);
         code.groups.contains(group)
     };
-    let offer = |(name, text): &(&'static str, &str)| Offer {
-        name,
-        fit: code.fit(text, files.get(*name).unwrap_or(&none)),
+    let library: Vec<&(&str, &str)> = LIBRARY.iter().filter(is_offered).collect();
+    // Without exceptions, to find every place that does the job now.
+    let everywhere = |(name, text): &&(&str, &str)| {
+        let text = text.replace(&format!("{HOME:?}"), "");
+        Standard::parse(name, &text.replace(HOME, "nothing"))
     };
-    Ok(LIBRARY.iter().filter(is_offered).map(offer).collect())
+    let standards = Standards {
+        all: library.iter().map(everywhere).collect::<io::Result<_>>()?,
+    };
+    let mut places = standards.places(root, settings)?;
+    let linted = lint(&standards);
+    let is_linted = linted.is_some();
+    places.extend(linted.into_iter().flatten());
+    let mut files: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
+    for place in places {
+        let counts = files.entry(place.standard).or_default();
+        *counts.entry(place.path).or_default() += 1;
+    }
+    let none = BTreeMap::new();
+    let offer = |((name, text), standard): (&&(&'static str, &str), &Standard)| Offer {
+        name,
+        fit: match standard.ways.iter().any(Way::is_lint) && !is_linted {
+            true => Fit::Unchecked,
+            false => code.fit(text, files.get(*name).unwrap_or(&none)),
+        },
+    };
+    Ok(library.iter().zip(&standards.all).map(offer).collect())
 }
 
 /// Does this standard still have to know the one place that may do its job?

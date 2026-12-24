@@ -86,7 +86,7 @@ Codling tries every standard it has for your languages. It writes down the ones 
 codling standard add rust-clock --home crates/app/src/clock.rs
 ```
 
-Commit the ones you agree with, and remove or change the rest. Most of the library is for Rust so far.
+Commit the ones you agree with, and remove or change the rest. Most of the library is for Rust so far, and much of it is what codebases such as cargo, ruff, uv and rust-analyzer enforce. Each file says which.
 
 Then find what only your codebase needs:
 
@@ -126,6 +126,8 @@ in = ["crates/*/src"]
 use = "crate::clock::now"
 ban = ["std::time::Instant::now"]
 ```
+
+A Rust standard can also ban a lint by name, such as `clippy::redundant_clone`. Codling runs clippy, lets old findings stay, and stops new ones. `codling standard move` uses the fixes that clippy has.
 
 In Rust and Rattle, Codling follows imports, renames and re-exports to find every place that means a banned name. For other languages, describe the code with a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), or give the command of a tool that can `check` it. Codling refuses a standard that it cannot enforce. [The skill](crates/cli/skills/steer-codebase/SKILL.md) lists every field, and your agent can write these for you.
 

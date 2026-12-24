@@ -25,7 +25,7 @@ pub(super) struct ModuleIndex<'a> {
 }
 
 impl<'a> ModuleIndex<'a> {
-    pub fn new(scan: &'a Scan) -> Self {
+    pub(super) fn new(scan: &'a Scan) -> Self {
         let paths = scan.files.iter().map(|f| f.path.as_str());
         let files: FxHashMap<&str, usize> = paths.zip(0..).collect();
         let mut python = FxHashMap::default();
@@ -41,7 +41,7 @@ impl<'a> ModuleIndex<'a> {
     }
 
     /// One import can load several files, or none that we know.
-    pub fn targets(&self, file: &FileMetrics, import: &Import) -> Vec<Target> {
+    pub(super) fn targets(&self, file: &FileMetrics, import: &Import) -> Vec<Target> {
         match file.language.rules().map(|rules| rules.import_style) {
             Some(ImportStyle::Module) => {
                 let targets = self.python_targets(&file.path, import);

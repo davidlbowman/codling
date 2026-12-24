@@ -5,20 +5,20 @@ use codling_core::git;
 const SHORT_HASH: usize = 10;
 
 /// Snapshots from before and after the agent worked.
-pub struct Changes {
+pub(crate) struct Changes {
     pub start: String,
     pub end: String,
 }
 
 impl Changes {
-    pub fn paths(&self, repo: &Repo) -> Result<Vec<String>> {
+    pub(crate) fn paths(&self, repo: &Repo) -> Result<Vec<String>> {
         let range = ["diff", "--name-only", &self.start, &self.end];
         let paths = git(&repo.root, &range)?;
         Ok(paths.lines().map(str::to_string).collect())
     }
 
     /// What to do with them, as a label and what to run.
-    pub fn look_and_undo(&self, is_good: bool) -> Vec<(&'static str, String)> {
+    pub(crate) fn look_and_undo(&self, is_good: bool) -> Vec<(&'static str, String)> {
         let (start, end) = (&self.start[..SHORT_HASH], &self.end[..SHORT_HASH]);
         let look = format!("git diff {start} {end}");
         let undo = format!("git diff --binary {start} {end} | git apply -R");

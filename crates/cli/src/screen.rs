@@ -11,12 +11,12 @@ const BAR_WIDTH: u64 = 20;
 /// How many steps a sparkline shows.
 const SPARKLINE_STEPS: usize = 20;
 
-pub fn use_color() -> bool {
+pub(crate) fn use_color() -> bool {
     io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
 }
 
 /// Puts text next to a picture, centered from top to bottom.
-pub fn beside(sprite: &Sprite, color: bool, text: &[String]) -> Vec<String> {
+pub(crate) fn beside(sprite: &Sprite, color: bool, text: &[String]) -> Vec<String> {
     let picture = render_terminal(sprite, color);
     let blank = " ".repeat(SPRITE_SIZE);
     let above = picture.len().saturating_sub(text.len()) / 2;
@@ -31,7 +31,7 @@ pub fn beside(sprite: &Sprite, color: bool, text: &[String]) -> Vec<String> {
 }
 
 /// A bar for a value from 0 to 1000.
-pub fn bar(value: u64, color: bool) -> String {
+pub(crate) fn bar(value: u64, color: bool) -> String {
     let full = (value * BAR_WIDTH / 1000) as usize;
     let (on, off) = ("█".repeat(full), "░".repeat(BAR_WIDTH as usize - full));
     let value_text = format_power(value);
@@ -47,7 +47,7 @@ pub fn bar(value: u64, color: bool) -> String {
 }
 
 /// The last steps, stretched so small changes are visible.
-pub fn sparkline(powers: &[u64]) -> String {
+pub(crate) fn sparkline(powers: &[u64]) -> String {
     const LEVELS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
     let recent = &powers[powers.len().saturating_sub(SPARKLINE_STEPS)..];
     let (Some(min), Some(max)) = (recent.iter().min(), recent.iter().max()) else {
@@ -58,7 +58,7 @@ pub fn sparkline(powers: &[u64]) -> String {
 }
 
 /// The end of every screen: what someone can do about it, one step a line.
-pub fn what_now(steps: &[(&str, String)]) -> Vec<String> {
+pub(crate) fn what_now(steps: &[(&str, String)]) -> Vec<String> {
     let width = steps
         .iter()
         .map(|(label, _)| label.len())
@@ -72,7 +72,7 @@ pub fn what_now(steps: &[(&str, String)]) -> Vec<String> {
         .collect()
 }
 
-pub fn advise(advice: &[(&str, String)]) {
+pub(crate) fn advise(advice: &[(&str, String)]) {
     say!();
     for line in what_now(advice) {
         say!("{line}");
@@ -80,7 +80,7 @@ pub fn advise(advice: &[(&str, String)]) {
 }
 
 /// Prints a picture with space around it.
-pub fn show(lines: &[String]) -> Result<()> {
+pub(crate) fn show(lines: &[String]) -> Result<()> {
     print(|out| {
         writeln!(out)?;
         for line in lines {

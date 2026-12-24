@@ -18,7 +18,7 @@ struct Choice {
 
 /// Chooses a way. Everything else becomes banned. Only those lines change, so
 /// comments stay.
-pub fn choose(repo: &Repo, name: &str, way: &str) -> Result<()> {
+pub(super) fn choose(repo: &Repo, name: &str, way: &str) -> Result<()> {
     let path = standard_path(&repo.root, name);
     let text = fs::read_to_string(&path).with_context(|| format!("there is no standard {name}"))?;
     let old = Standard::parse(name, &text)?;

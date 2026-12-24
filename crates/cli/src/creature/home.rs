@@ -12,7 +12,7 @@ use codling_pet::{Feeling, Story};
 use std::cmp::Ordering;
 
 /// Everything on the screen except the animation.
-pub struct Home {
+pub(crate) struct Home {
     story: Option<Story>,
     work: NextReport,
     /// Missing if there is no commit to compare with.
@@ -20,7 +20,7 @@ pub struct Home {
 }
 
 impl Home {
-    pub fn read(repo: &Repo) -> Result<Self> {
+    pub(crate) fn read(repo: &Repo) -> Result<Self> {
         let query = NextQuery {
             kind: None,
             coverage: None,
@@ -38,7 +38,7 @@ impl Home {
     }
 
     /// `beat` moves the picture.
-    pub fn draw(&self, beat: usize, color: bool) -> Vec<String> {
+    pub(crate) fn draw(&self, beat: usize, color: bool) -> Vec<String> {
         let mut lines = match &self.story {
             Some(story) => draw_story(story, self.feeling(story), beat, color),
             None => draw_unhatched(self.work.power, color),

@@ -5,7 +5,7 @@ use codling_core::{Standards, WorkOrder};
 use std::fmt::Write;
 
 /// What the agent is asked to do. `start` is the commit it starts from.
-pub fn write(
+pub(super) fn write(
     order: &WorkOrder,
     standards: &Standards,
     test: Option<&str>,

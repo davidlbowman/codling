@@ -2,7 +2,7 @@ use crate::screen::{bar, beside, sparkline};
 use codling_core::format_debt;
 use codling_pet::{Feeling, Form, Mood, Story, draw_creature, draw_egg};
 
-pub fn draw_unhatched(power: u64, color: bool) -> Vec<String> {
+pub(super) fn draw_unhatched(power: u64, color: bool) -> Vec<String> {
     let text = [
         "An egg!".into(),
         String::new(),
@@ -11,7 +11,7 @@ pub fn draw_unhatched(power: u64, color: bool) -> Vec<String> {
     beside(&draw_egg(), color, &text)
 }
 
-pub fn draw_story(story: &Story, feeling: Feeling, beat: usize, color: bool) -> Vec<String> {
+pub(super) fn draw_story(story: &Story, feeling: Feeling, beat: usize, color: bool) -> Vec<String> {
     let state = match (story.mood, feeling) {
         (Mood::Corrupted, _) => "Feels corrupted. Fix some debt to bring it back",
         (Mood::Happy | Mood::Fine, Feeling::Hurt) => "Your uncommitted changes hurt it",
@@ -34,7 +34,7 @@ pub fn draw_story(story: &Story, feeling: Feeling, beat: usize, color: bool) -> 
     beside(&draw_creature(story, feeling, beat), color, &text)
 }
 
-pub fn progress(story: &Story) -> String {
+pub(crate) fn progress(story: &Story) -> String {
     let beaten = format_debt(story.beaten);
     if story.form == Form::Sproutling {
         let needed = format_debt(story.needed);

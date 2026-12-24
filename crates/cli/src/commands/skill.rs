@@ -7,7 +7,7 @@ use std::fs;
 const PATH: &str = ".claude/skills/steer-codebase/SKILL.md";
 
 /// Gives this repo a skill for finding and choosing its own standard.
-pub fn run(repo: &Repo) -> Result<()> {
+pub(crate) fn run(repo: &Repo) -> Result<()> {
     let path = repo.root.join(PATH);
     // Teams can change their copy, so it is never replaced.
     ensure!(

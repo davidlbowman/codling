@@ -9,7 +9,7 @@ use anyhow::Result;
 use codling_core::snapshot;
 use std::time::{Duration, Instant};
 
-pub struct Task<'a> {
+pub(crate) struct Task<'a> {
     pub goal: Goal,
     pub prompt: &'a str,
     /// A snapshot from right before.
@@ -17,7 +17,7 @@ pub struct Task<'a> {
 }
 
 /// What came of sending an agent.
-pub struct Attempt {
+pub(crate) struct Attempt {
     pub changes: Changes,
     pub outcome: Outcome,
     agent: String,
@@ -27,7 +27,7 @@ pub struct Attempt {
 
 impl Attempt {
     /// Leaves the changes uncommitted, so a person decides what to keep.
-    pub fn make(repo: &Repo, agent: &Agent, tests: &mut Tests, task: Task) -> Result<Self> {
+    pub(crate) fn make(repo: &Repo, agent: &Agent, tests: &mut Tests, task: Task) -> Result<Self> {
         say!("Sending in {}. It uses your own account.", agent.name());
         let started = Instant::now();
         let report = in_span("agent", || agent.work(&repo.root, task.prompt));
@@ -56,7 +56,7 @@ impl Attempt {
         })
     }
 
-    pub fn describe_time(&self, total: Duration, tests: &Tests) -> String {
+    pub(crate) fn describe_time(&self, total: Duration, tests: &Tests) -> String {
         format!(
             "Took {}: the agent {}, your tests {}.",
             clock(total),
@@ -65,7 +65,7 @@ impl Attempt {
         )
     }
 
-    pub fn facts(&self, repo: &Repo, total: Duration, tests: &Tests) -> Result<Facts> {
+    pub(crate) fn facts(&self, repo: &Repo, total: Duration, tests: &Tests) -> Result<Facts> {
         let mut facts = Facts::new();
         facts.add("codling.repo", repo.name());
         facts.add("codling.agent", self.agent.clone());

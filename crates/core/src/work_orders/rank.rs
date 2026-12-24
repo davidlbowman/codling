@@ -1,4 +1,4 @@
-use super::test_files::TestFiles;
+use super::matching_tests::TestFiles;
 use crate::{FunctionMetrics, History, Limits, Scan, Touch, count_fixes};
 use serde::Serialize;
 

@@ -1,7 +1,7 @@
 use crate::Subject;
 use codling_core::{Touch, cost, count_fixes};
 
-pub type Score = fn(&Subject) -> f64;
+pub(crate) type Score = fn(&Subject) -> f64;
 
 fn recent(touches: &[Touch], half_life: f64) -> f64 {
     touches
@@ -11,7 +11,7 @@ fn recent(touches: &[Touch], half_life: f64) -> f64 {
 }
 
 /// Codling, and simpler rankings it has to beat.
-pub fn rankings() -> Vec<(&'static str, Score)> {
+pub(crate) fn rankings() -> Vec<(&'static str, Score)> {
     vec![
         ("longest", |s| s.function.lines as f64),
         ("complexity", |s| s.function.complexity.into()),

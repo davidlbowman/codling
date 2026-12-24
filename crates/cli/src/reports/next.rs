@@ -15,7 +15,7 @@ const HISTORY_WINDOW: usize = 2000;
 const RELATED_SHOWN: usize = 6;
 
 #[derive(Serialize)]
-pub struct NextReport {
+pub(crate) struct NextReport {
     schema_version: u32,
     commits_considered: usize,
     #[serde(rename = "shallow_history")]
@@ -25,7 +25,7 @@ pub struct NextReport {
     pub work_orders: Vec<WorkOrder>,
 }
 
-pub fn find_work(repo: &Repo, query: &NextQuery) -> Result<NextReport> {
+pub(crate) fn find_work(repo: &Repo, query: &NextQuery) -> Result<NextReport> {
     let (history, scan) = join(
         || {
             in_span("read history", || {
@@ -69,7 +69,7 @@ pub fn find_work(repo: &Repo, query: &NextQuery) -> Result<NextReport> {
     })
 }
 
-pub fn write_report(out: Out, report: &NextReport) -> Result<()> {
+pub(crate) fn write_report(out: Out, report: &NextReport) -> Result<()> {
     if report.is_shallow {
         writeln!(
             out,
@@ -86,7 +86,7 @@ pub fn write_report(out: Out, report: &NextReport) -> Result<()> {
     Ok(())
 }
 
-pub fn write_order(out: Out, order: &WorkOrder) -> Result<()> {
+pub(crate) fn write_order(out: Out, order: &WorkOrder) -> Result<()> {
     let target = format!("{}:{}  {}", order.path, order.line, order.name);
     write_rows(out, "Target", &[target])?;
     write_rows(out, "Why", &order.why)?;

@@ -34,7 +34,7 @@ enum Piece<'a> {
 }
 
 impl Rewrite {
-    pub fn problem(&self, pattern: &Pattern) -> Option<String> {
+    pub(super) fn problem(&self, pattern: &Pattern) -> Option<String> {
         let unknown = self.pieces().into_iter().find_map(|piece| match piece {
             Piece::Capture(name) if !pattern.has_capture(name) => Some(name),
             _ => None,

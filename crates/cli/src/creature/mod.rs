@@ -4,6 +4,6 @@ mod battle;
 mod home;
 mod story;
 
-pub use battle::{draw_hit, draw_next_foe};
-pub use home::Home;
-pub use story::progress;
+pub(crate) use battle::{draw_hit, draw_next_foe};
+pub(crate) use home::Home;
+pub(crate) use story::progress;

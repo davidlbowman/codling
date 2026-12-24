@@ -6,7 +6,7 @@
 use crate::{Feeling, Form, Mood, Story};
 use codling_core::{DebtKind, Language};
 
-pub type Color = (u8, u8, u8);
+pub(crate) type Color = (u8, u8, u8);
 
 /// Rows of pixels from the top. `None` is see-through.
 #[derive(Clone, Debug, PartialEq, Eq)]

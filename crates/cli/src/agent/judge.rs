@@ -14,7 +14,7 @@ use std::process::ExitCode;
 
 /// What the agent was sent to do.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Goal {
+pub(crate) enum Goal {
     /// Get rid of some debt.
     LessDebt,
     /// Settle on one way to do something, and write it down.
@@ -23,7 +23,7 @@ pub enum Goal {
     Plan,
 }
 
-pub enum Outcome {
+pub(crate) enum Outcome {
     Won(CheckReport),
     /// It wrote down what there is to choose from.
     Planned,
@@ -32,7 +32,7 @@ pub enum Outcome {
 }
 
 /// Why a fix does not count.
-pub enum Loss {
+pub(crate) enum Loss {
     Unfinished,
     /// Hiding a file would look like fixing it. This one was changed.
     Dodged(String),
@@ -54,7 +54,7 @@ pub enum Loss {
 }
 
 impl Outcome {
-    pub fn exit_code(&self) -> ExitCode {
+    pub(crate) fn exit_code(&self) -> ExitCode {
         match self {
             Self::Won(_) | Self::Planned => ExitCode::SUCCESS,
             Self::Unchanged | Self::Lost(_) => ExitCode::FAILURE,
@@ -62,7 +62,7 @@ impl Outcome {
     }
 
     /// A short name, to count them by.
-    pub fn name(&self) -> &'static str {
+    pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Won(_) | Self::Planned => "won",
             Self::Unchanged => "unchanged",
@@ -88,7 +88,7 @@ impl Loss {
         }
     }
 
-    pub fn reason(&self) -> String {
+    pub(crate) fn reason(&self) -> String {
         match self {
             Self::Unfinished => "The agent did not finish.".into(),
             Self::Dodged(path) => format!("It changed what Codling looks at, in {path}."),
@@ -115,7 +115,12 @@ impl Loss {
 }
 
 /// `repo` has the settings from before the agent worked.
-pub fn judge(repo: &Repo, goal: Goal, changes: &Changes, tests: &mut Tests) -> Result<Outcome> {
+pub(super) fn judge(
+    repo: &Repo,
+    goal: Goal,
+    changes: &Changes,
+    tests: &mut Tests,
+) -> Result<Outcome> {
     let paths = changes.paths(repo)?;
     if paths.is_empty() {
         return Ok(Outcome::Unchanged);

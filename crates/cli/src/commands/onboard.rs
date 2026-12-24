@@ -1,4 +1,4 @@
-use crate::agent::sync;
+use crate::agent::{lint_places, sync};
 use crate::output::{places, print, say};
 use crate::repo::Repo;
 use crate::reports::standards::from_library;
@@ -8,9 +8,13 @@ use codling_core::{Fit, STANDARDS_DIRECTORY, Standard, Standards, offers, write_
 
 /// Writes down every standard of the library that fits. Whoever commits them
 /// agrees to them.
-pub fn run(repo: &Repo, dry_run: bool) -> Result<()> {
+pub(crate) fn run(repo: &Repo, dry_run: bool) -> Result<()> {
     let own = Standards::read(&repo.root)?;
-    let offers = offers(&repo.root, &repo.settings)?;
+    let mut problem = None;
+    let offers = offers(&repo.root, &repo.settings, |standards| {
+        let found = lint_places(repo, standards, &repo.root);
+        found.map_err(|error| problem = Some(error)).ok()
+    })?;
     ensure!(
         !offers.is_empty(),
         "Codling has no standards for these languages yet. `codling skill` helps your agent find some"
@@ -32,9 +36,13 @@ pub fn run(repo: &Repo, dry_run: bool) -> Result<()> {
             }
             Fit::Scattered { places, files } => plan.scattered.push((name, places, files)),
             Fit::Unused => plan.unused.push(name),
+            Fit::Unchecked => plan.unchecked.push(name),
         }
     }
     plan.show(dry_run)?;
+    if let Some(problem) = problem {
+        say!("{problem}");
+    }
     if !dry_run {
         for file in sync(&repo.root, &Standards::read(&repo.root)?)? {
             say!("Updated {file}, so agents know.");
@@ -51,6 +59,7 @@ struct Plan {
     /// Each with how many places are in how many files.
     scattered: Vec<(&'static str, usize, usize)>,
     unused: Vec<&'static str>,
+    unchecked: Vec<&'static str>,
     /// The codebase already has its own with this name.
     kept: Vec<&'static str>,
 }
@@ -91,6 +100,10 @@ impl Plan {
             }
             for (label, names) in [
                 ("Nothing here does this", &self.unused),
+                (
+                    "Skipped, because clippy does not work here",
+                    &self.unchecked,
+                ),
                 ("Kept your own", &self.kept),
             ] {
                 if !names.is_empty() {

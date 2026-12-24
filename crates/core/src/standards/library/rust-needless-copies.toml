@@ -1,0 +1,8 @@
+# Enforced by axum, biome, jj, nearcore, oxc, ruff, rustls, turso, typst and zed.
+intent = "Nothing is copied that could be moved or borrowed."
+ban = [
+    "clippy::cloned_instead_of_copied",
+    "clippy::implicit_clone",
+    "clippy::inefficient_to_string",
+    "clippy::redundant_clone",
+]

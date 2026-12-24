@@ -1,19 +1,19 @@
 //! One module for each command.
 
-pub mod badge;
-pub mod check;
-pub mod debt;
-pub mod fix;
-pub mod home;
-pub mod hook;
-pub mod init;
-pub mod mcp;
-pub mod next;
-pub mod onboard;
-pub mod react;
-pub mod scan;
-pub mod skill;
-pub mod standard;
-pub mod steer;
-pub mod team;
-pub mod watch;
+pub(crate) mod badge;
+pub(crate) mod check;
+pub(crate) mod debt;
+pub(crate) mod fix;
+pub(crate) mod home;
+pub(crate) mod hook;
+pub(crate) mod init;
+pub(crate) mod mcp;
+pub(crate) mod next;
+pub(crate) mod onboard;
+pub(crate) mod react;
+pub(crate) mod scan;
+pub(crate) mod skill;
+pub(crate) mod standard;
+pub(crate) mod steer;
+pub(crate) mod team;
+pub(crate) mod watch;

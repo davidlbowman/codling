@@ -6,7 +6,7 @@ use codling_core::{SETTINGS_FILE, format_power, git, tracked_branch};
 use codling_pet::{Feeling, draw_creature};
 
 /// Writes `codling.toml`, so that the whole team shares one codling.
-pub fn run(mut repo: Repo, name: Option<String>, back: usize) -> Result<()> {
+pub(crate) fn run(mut repo: Repo, name: Option<String>, back: usize) -> Result<()> {
     ensure!(
         repo.settings.since.is_none(),
         "it already hatched. Its story is in {SETTINGS_FILE}"

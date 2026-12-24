@@ -1,2 +1,3 @@
+# Enforced by axum, biome, cargo, influxdb, oxc, rolldown, ruff, rust-analyzer, uv, vello and zed, each in their own way.
 intent = "What is on the main branch is finished."
 ban = ["std::dbg!", "std::todo!", "std::unimplemented!"]

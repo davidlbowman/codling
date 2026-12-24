@@ -7,13 +7,13 @@ const COMMAND_SHOWN: usize = 50;
 
 /// What an agent did and said.
 #[derive(Debug, Default)]
-pub struct Report {
+pub(crate) struct Report {
     pub answer: String,
     pub usage: Option<Usage>,
 }
 
 #[derive(Debug, PartialEq)]
-pub struct Usage {
+pub(crate) struct Usage {
     /// What it would cost at API prices. Only good for comparing runs, because
     /// a subscription does not pay this.
     pub cost: f64,
@@ -23,7 +23,7 @@ pub struct Usage {
 
 impl Report {
     /// Takes in one line, and returns what the agent started doing, if anything.
-    pub fn read(&mut self, line: &str) -> Option<String> {
+    pub(crate) fn read(&mut self, line: &str) -> Option<String> {
         let line: Value = serde_json::from_str(line).ok()?;
         match line["type"].as_str()? {
             "assistant" => {

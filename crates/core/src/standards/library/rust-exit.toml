@@ -1,3 +1,4 @@
+# Enforced by axum, datafusion, firecracker, oxc, rolldown, ruff and uv, each in their own way.
 intent = "Nothing but <home> ends the program, so everything else can fail without taking it down."
 except = ["<home>"]
 ban = ["std::process::abort", "std::process::exit"]

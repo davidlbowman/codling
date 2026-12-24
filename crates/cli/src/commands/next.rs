@@ -5,7 +5,7 @@ use crate::reports::next::{find_work, write_report};
 use anyhow::Result;
 
 /// Shows the debt worth fixing next.
-pub fn run(repo: &Repo, args: &NextArgs) -> Result<()> {
+pub(crate) fn run(repo: &Repo, args: &NextArgs) -> Result<()> {
     let report = find_work(repo, &args.query)?;
     if args.json {
         print_json(&report)

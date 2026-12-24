@@ -129,7 +129,7 @@ fn clock_fit(files: &[&str]) -> String {
     for file in files {
         repo.write(file, "fn f() { std::time::Instant::now(); }\n");
     }
-    let mut offers = offers(repo.root(), &Settings::default())
+    let mut offers = offers(repo.root(), &Settings::default(), |_| None)
         .unwrap()
         .into_iter();
     match offers.find(|o| o.name == "rust-clock").unwrap().fit {
@@ -142,6 +142,7 @@ fn clock_fit(files: &[&str]) -> String {
         }
         Fit::Scattered { places, files } => format!("{places} in {files}"),
         Fit::Unused => "unused".into(),
+        Fit::Unchecked => "unchecked".into(),
     }
 }
 
@@ -168,7 +169,7 @@ fn a_whole_codebase_is_no_home() {
         ("src/main.rs", code),
         ("src/a.rs", code),
     ]);
-    let offers = offers(repo.root(), &Settings::default()).unwrap();
+    let offers = offers(repo.root(), &Settings::default(), |_| None).unwrap();
     let files = offers.iter().find(|o| o.name == "rust-files").unwrap();
     assert!(matches!(
         files.fit,

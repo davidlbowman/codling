@@ -248,3 +248,60 @@ fn onboarding_writes_down_what_fits() {
         "{again}"
     );
 }
+
+#[test]
+fn clippy_finds_and_fixes_what_its_lints_are_about() {
+    let copies = "intent = \"i\"\nban = [\"clippy::implicit_clone\", \"rust::unused_mut\"]\n";
+    let old = "pub fn f(a: &PathBuf) -> PathBuf {\n    a.to_path_buf()\n}\n";
+    let tests = "#[cfg(test)]\nmod tests {\n    use super::*;\n    fn g(a: &PathBuf) -> PathBuf {\n        a.to_path_buf()\n    }\n}\n";
+    let code = format!("use std::path::PathBuf;\n{old}{tests}");
+    let repo = TestRepo::with_commit(&[
+        (
+            "Cargo.toml",
+            "[package]\nname = \"a\"\nedition = \"2024\"\n",
+        ),
+        ("codling/copies.toml", copies),
+        (".gitignore", "target\nCargo.lock\nCLAUDE.md\n"),
+        ("src/lib.rs", &code),
+    ]);
+    run(&repo, &["standard", "sync"]);
+    assert!(
+        read(&repo, "CLAUDE.md")
+            .contains("`clippy::implicit_clone` or `rust::unused_mut` finds nothing")
+    );
+    let text = run(&repo, &["standard"]);
+    assert!(
+        text.contains("1 place left") && text.contains("src/lib.rs:3"),
+        "{text}"
+    );
+    run(&repo, &["check", "--strict"]);
+    repo.write(
+        "src/lib.rs",
+        &format!("{code}{}", old.replace("fn f", "fn h")),
+    );
+    let (held, text) = codling(&repo, &["check", "--strict"]);
+    assert!(
+        !held && text.contains("copies  1 -> 2 old places"),
+        "{text}"
+    );
+
+    let before = read(&repo, "src/lib.rs");
+    let text = run(&repo, &["standard", "move", "copies", "--dry-run"]);
+    assert!(text.contains("2 places would move"), "{text}");
+    assert_eq!(read(&repo, "src/lib.rs"), before);
+    let text = run(&repo, &["standard", "move", "copies"]);
+    assert!(
+        text.contains("Moved 2 places") && text.contains("done"),
+        "{text}"
+    );
+    let after = read(&repo, "src/lib.rs");
+    assert_eq!(after.matches("a.clone()").count(), 2, "{after}");
+    assert!(after.contains(tests), "tests are left alone: {after}");
+
+    repo.write(
+        "codling/copies.toml",
+        "intent = \"i\"\nban = [\"clippy::nope\"]\n",
+    );
+    let (worked, text) = codling(&repo, &["standard"]);
+    assert!(!worked && text.contains("clippy does not know"), "{text}");
+}

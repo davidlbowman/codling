@@ -63,12 +63,12 @@ pub(crate) struct Rules {
 }
 
 impl Rules {
-    pub fn is_decision(&self, kind: &str, parent: &str) -> bool {
+    pub(crate) fn is_decision(&self, kind: &str, parent: &str) -> bool {
         self.decisions.contains(&kind)
             || self.operators.contains(&kind) && self.operator_parents.contains(&parent)
     }
 
-    pub fn is_nesting(&self, kind: &str, parent: &str) -> bool {
+    pub(crate) fn is_nesting(&self, kind: &str, parent: &str) -> bool {
         self.nesting.contains(&kind)
             || self
                 .nesting_unless_in

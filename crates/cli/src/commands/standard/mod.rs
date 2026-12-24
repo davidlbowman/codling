@@ -15,7 +15,7 @@ use codling_core::{LIBRARY, STANDARDS_DIRECTORY, Standard, Standards, Way, stand
 use std::collections::BTreeSet;
 use std::fs;
 
-pub fn run(repo: &Repo, args: &StandardArgs) -> Result<()> {
+pub(crate) fn run(repo: &Repo, args: &StandardArgs) -> Result<()> {
     match &args.action {
         None => {}
         Some(StandardAction::Add { source, home }) => add::add(repo, source, home)?,
