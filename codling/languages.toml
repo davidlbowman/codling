@@ -1,16 +1,6 @@
-job = "Treating one language differently"
-use = "rules"
-why = "Adding a language should not mean searching for every place that treats one differently"
-languages = ["rust"]
-files = ["crates/core/src/", "crates/cli/src/"]
-
-[ways.rules]
-how = "Add a question to `Rules` in `crates/core/src/languages/rules.rs`, and answer it in each language's file"
-
-[ways.by-name]
-how = "naming a `Language` anywhere else"
-except = ["crates/core/src/languages/"]
-query = '''
-((scoped_identifier path: (_) @type name: (identifier) @variant) @here
-  (#match? @type "(^|::)Language$") (#match? @variant "^[A-Z]"))
-'''
+# Adding a language should not mean searching for every place that treats one
+# differently. Ask a question in `Rules`, and answer it in each language's file.
+# Only the creature may, for its colors.
+in = ["crates/core/src", "crates/cli/src"]
+except = ["crates/core/src/languages"]
+ban = ["codling_core::Language::*"]

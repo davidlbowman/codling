@@ -31,11 +31,12 @@ The scores are noisy. Five repos is few, and a difference of 1 or 2 points in sk
 <!-- codling:standards. Change codling/ and run `codling standard sync`, not this -->
 ## Standards
 
-Do each of these one way, even where older code does not.
+`codling check` measures these. Follow them even where older code does not.
 
-- **Depending on commands:** Let only `main.rs` use `commands`. Not a `use` of `crate::commands` anywhere else. Code that commands share cannot depend on one of them.
-- **Treating one language differently:** Add a question to `Rules` in `crates/core/src/languages/rules.rs`, and answer it in each language's file. Not naming a `Language` anywhere else. Adding a language should not mean searching for every place that treats one differently.
-- **Keeping core deterministic:** Core never reads the time, uses randomness or the network, or prints. The same commit has to give the same answer, and only the cli talks to people.
-- **Sharing code between commands:** Put it in `agent`, `reports` or `creature`, below the commands. Not a `use` of another command. When commands use each other, changing one can break another.
-- **Separating what ships from what does not:** Code in a release goes in `crates/`. Tools for working on Codling go in `dev/`, and `crates/` only uses them in tests or behind the `telemetry` feature. Anyone can see what a release contains by looking at the top directories.
+- In `crates/cli/src/commands`: do not use `crate::commands::*`. (`codling/commands-apart.toml`)
+- In `crates/cli/src` except `crates/cli/src/main.rs`, `crates/cli/src/commands`: do not use `crate::commands`. (`codling/commands-last.toml`)
+- In `crates/core/src`, `crates/cli/src` except `crates/core/src/languages`: do not use `codling_core::Language::*`. (`codling/languages.toml`)
+- In `crates/cli/src`: use `crate::output`, not `std::println!` or `std::print!`. (`codling/printing.toml`)
+- In `crates/core/src`: do not use `std::time::Instant` or `std::time::SystemTime` or `std::net` or `std::print!` or `std::println!` or `std::eprint!` or `std::eprintln!` or `std::dbg!`. (`codling/pure-core.toml`)
+- Everywhere: `dev/ships.sh` has to pass. (`codling/shipped-code.toml`)
 <!-- /codling:standards -->

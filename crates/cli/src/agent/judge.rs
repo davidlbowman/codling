@@ -1,15 +1,14 @@
 //! Decides whether an agent's work counts. It believes measurements and tests,
 //! not what the agent says.
 
+use super::checks::run_checks;
 use super::{Changes, Tests};
-use crate::output::print;
+use crate::output::{print, say};
 use crate::repo::Repo;
 use crate::reports::check::{CheckReport, check, write_text};
 use crate::trace::in_span;
 use anyhow::Result;
-use codling_core::{
-    SETTINGS_FILE, STANDARDS_DIRECTORY, Settings, Standard, Standards, standard_path,
-};
+use codling_core::{SETTINGS_FILE, STANDARDS_DIRECTORY, Settings, Standard, Standards, git};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -44,6 +43,8 @@ pub enum Loss {
     /// It was only asked for a plan.
     NotAsked,
     MoreDebt,
+    /// The `check` of a standard fails, with this output.
+    CheckFails(String, String),
     /// It went the way it was told not to go.
     OldCodeAdded,
     /// No standard has fewer old places.
@@ -80,6 +81,7 @@ impl Loss {
             Self::Broken(_) => "broken standard",
             Self::NotAsked => "not asked",
             Self::MoreDebt => "more debt",
+            Self::CheckFails(..) => "check fails",
             Self::OldCodeAdded => "old code added",
             Self::NothingMoved => "nothing moved",
             Self::NotWritten => "not written",
@@ -97,6 +99,9 @@ impl Loss {
                 "It was only asked for a plan, but decided something or changed other files.".into()
             }
             Self::MoreDebt => "There is more debt now.".into(),
+            Self::CheckFails(name, output) => {
+                format!("The check of the standard {name} fails.\n{output}")
+            }
             Self::OldCodeAdded => "There is more code that goes against a standard now.".into(),
             Self::NothingMoved => format!(
                 "No file in {STANDARDS_DIRECTORY}/ says what was decided, or no old code moved."
@@ -115,7 +120,7 @@ pub fn judge(repo: &Repo, goal: Goal, changes: &Changes, tests: &mut Tests) -> R
     if paths.is_empty() {
         return Ok(Outcome::Unchanged);
     }
-    if let Some(path) = dodge(repo, goal, &paths) {
+    if let Some(path) = dodge(repo, goal, &changes.start, &paths) {
         return Ok(Outcome::Lost(Loss::Dodged(path)));
     }
     let standards = match Standards::read(&repo.root) {
@@ -125,7 +130,7 @@ pub fn judge(repo: &Repo, goal: Goal, changes: &Changes, tests: &mut Tests) -> R
     if goal == Goal::Plan {
         let is_open = |path: &String| {
             let standard = standard_in(path).and_then(|name| standards.find(name));
-            standard.is_some_and(|s| s.chosen.is_none())
+            standard.is_some_and(|s| s.is_open)
         };
         return Ok(if paths.iter().all(is_open) {
             Outcome::Planned
@@ -135,9 +140,17 @@ pub fn judge(repo: &Repo, goal: Goal, changes: &Changes, tests: &mut Tests) -> R
     }
     let report = in_span("measure", || check(repo, Some(&changes.start)))?;
     print(|out| write_text(out, &report))?;
-    println!();
+    say!();
     if !tests.pass(repo)? {
         return Ok(Outcome::Lost(Loss::TestsFail));
+    }
+    if goal == Goal::OneWay
+        && let Some(failed) = run_checks(repo, &standards)?.into_iter().next()
+    {
+        return Ok(Outcome::Lost(Loss::CheckFails(
+            failed.standard,
+            failed.output,
+        )));
     }
     let loss = match goal {
         Goal::OneWay => why_not_one_way(&standards, &paths, &report),
@@ -160,8 +173,7 @@ fn why_not_one_way(standards: &Standards, paths: &[String], report: &CheckReport
     }
     // Codling cannot count what only another tool checks.
     let is_changed = |s: &Standard| paths.iter().any(|p| standard_in(p) == Some(&s.name));
-    let is_checked_elsewhere =
-        |s: &Standard| s.chosen.is_some() && s.checked_by.is_some() && is_changed(s);
+    let is_checked_elsewhere = |s: &Standard| s.check.is_some() && is_changed(s);
     let is_moved = report.standards.iter().any(|s| s.after < s.before);
     if !is_moved && !standards.all.iter().any(is_checked_elsewhere) {
         return Some(Loss::NothingMoved);
@@ -170,13 +182,12 @@ fn why_not_one_way(standards: &Standards, paths: &[String], report: &CheckReport
 }
 
 /// The file it changed to make Codling measure something else, if it did.
-fn dodge(repo: &Repo, goal: Goal, paths: &[String]) -> Option<String> {
+fn dodge(repo: &Repo, goal: Goal, start: &str, paths: &[String]) -> Option<String> {
     let is_ignore_file =
         |path: &str| matches!(path.rsplit('/').next(), Some(".gitignore" | ".ignore"));
-    // Deciding on standards is the job of only one goal, and dropping one is never.
+    // Deciding is the job of only some goals, and what was decided before stays.
     let is_dodged_standard = |path: &str| {
-        standard_in(path)
-            .is_some_and(|name| goal == Goal::LessDebt || !standard_path(&repo.root, name).exists())
+        standard_in(path).is_some_and(|_| goal == Goal::LessDebt || !keeps_rules(repo, start, path))
     };
     let is_dodge = |path: &&String| is_ignore_file(path) || is_dodged_standard(path);
     if let Some(path) = paths.iter().find(is_dodge) {
@@ -184,6 +195,23 @@ fn dodge(repo: &Repo, goal: Goal, paths: &[String]) -> Option<String> {
     }
     let is_same = Settings::read(&repo.root).is_ok_and(|after| after == repo.settings);
     (!is_same).then(|| SETTINGS_FILE.into())
+}
+
+/// Does a standard still enforce what it did before the agent worked?
+fn keeps_rules(repo: &Repo, start: &str, path: &str) -> bool {
+    let Ok(old) = git(&repo.root, &["show", &format!("{start}:{path}")]) else {
+        return true;
+    };
+    let is_open = |text: &str| Standard::parse("", text).is_ok_and(|s| s.is_open);
+    let new = std::fs::read_to_string(repo.root.join(path)).unwrap_or_default();
+    // One that nobody decided on may be decided, but not dropped.
+    if is_open(&old) {
+        return Standard::parse("", &new).is_ok();
+    }
+    match (Standard::rules(&old), Standard::rules(&new)) {
+        (Ok(old), Ok(new)) => old == new,
+        _ => false,
+    }
 }
 
 /// The standard that a path is the file of.

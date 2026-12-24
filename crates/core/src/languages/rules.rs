@@ -1,4 +1,5 @@
 use super::Reach;
+use super::names::NameRules;
 use std::borrow::Cow;
 use tree_sitter::Node;
 
@@ -51,6 +52,8 @@ pub(crate) struct Rules {
     pub is_shared_name: fn(Node, &Node) -> bool,
     /// Kinds of nodes that import something, at the top of a file.
     pub import_kinds: &'static [&'static str],
+    /// How to find out what a name refers to, if we can.
+    pub names: Option<NameRules>,
     /// Imports at the top of the file that could form a cycle.
     pub imports: fn(Node, &[u8]) -> Vec<Import>,
     pub import_style: ImportStyle,

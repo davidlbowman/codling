@@ -1,9 +1,7 @@
 //! Finds code that does something in one particular way.
 
 use crate::Language;
-use crate::settings::PathPatterns;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::io;
 use std::ops::Range;
 use tree_sitter::{Node, Query, QueryCursor, StreamingIterator};
 
@@ -15,7 +13,6 @@ const MARK: &str = "here";
 pub(super) struct Pattern {
     queries: HashMap<Language, Queries>,
     allowed_per_function: usize,
-    except: PathPatterns,
     include_tests: bool,
 }
 
@@ -31,15 +28,14 @@ pub(super) struct PatternSource<'a> {
     pub query: &'a str,
     pub inside: Option<&'a str>,
     pub allowed_per_function: usize,
-    pub except: &'a [String],
     pub include_tests: bool,
 }
 
 impl Pattern {
-    pub fn new(source: &PatternSource, languages: &[Language]) -> io::Result<Self> {
+    pub fn new(source: &PatternSource, languages: &[Language]) -> Result<Self, String> {
         let mut queries = HashMap::new();
         for language in languages {
-            let compile = |text: &str| compile(*language, text).map_err(io::Error::other);
+            let compile = |text: &str| compile(*language, text);
             let pair = Queries {
                 found: compile(source.query)?,
                 inside: source.inside.map(compile).transpose()?,
@@ -49,26 +45,16 @@ impl Pattern {
         Ok(Self {
             queries,
             allowed_per_function: source.allowed_per_function,
-            except: PathPatterns::new(source.except)?,
             include_tests: source.include_tests,
         })
     }
 
     /// Places that match. When some are allowed in each function, only the ones
     /// beyond that count.
-    pub fn find<'t>(
-        &self,
-        path: &str,
-        root: Node<'t>,
-        language: Language,
-        source: &[u8],
-    ) -> Vec<Match<'t>> {
+    pub fn find<'t>(&self, root: Node<'t>, language: Language, source: &[u8]) -> Vec<Match<'t>> {
         let Some(queries) = self.queries.get(&language) else {
             return Vec::new();
         };
-        if self.except.matches(path) {
-            return Vec::new();
-        }
         let is_function = |node| language.rules().is_some_and(|r| (r.is_function)(node));
         let mut found = matches(&queries.found, root, source);
         if let Some(inside) = &queries.inside {

@@ -1,13 +1,8 @@
-job = "Keeping state in components"
-use = "grouped"
-why = "More than 5 useState calls in one component usually change together and can disagree"
+# State that changes together can disagree. Group it in useReducer or a custom hook.
+ban = ["more-than-5-states"]
+
+[find.more-than-5-states]
 languages = ["javascript", "typescript", "tsx"]
-
-[ways.grouped]
-how = "Group state that changes together in useReducer or a custom hook, and compute what can be computed"
-
-[ways.many-states]
-how = "more than 5 `useState` in one component"
 allowed_per_function = 5
 query = '''
 (call_expression function: [

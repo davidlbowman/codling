@@ -1,24 +1,31 @@
 //! What a codebase decided to do one way. Each standard is a file in
-//! `standards/`, so adding or deleting that file adds or drops it.
+//! `codling/`, so adding or deleting that file adds or drops it.
 //!
 //! Going against one does not change power, because a standard is a choice and
 //! debt is not.
 
 mod library;
+mod names;
 mod pattern;
 mod rewrite;
 mod standard;
+mod swap;
 
 pub use library::LIBRARY;
 pub use rewrite::Rewritten;
 pub use standard::{Standard, Way};
 
+use crate::git::git;
+use crate::languages::first_line;
 use crate::paths::is_test;
 use crate::scan::{read_commit, read_disk};
 use crate::source::parse;
 use crate::{Language, Settings};
+use names::{Index, NamedFile};
+use rayon::prelude::*;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use standard::Finder;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -30,7 +37,7 @@ pub struct Standards {
     pub all: Vec<Standard>,
 }
 
-/// A place that does a job in one of the ways a standard knows.
+/// A place that uses something a standard knows.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Place {
     pub standard: String,
@@ -61,7 +68,15 @@ impl Standards {
 
     /// Places in the files on disk, in order.
     pub fn places(&self, root: &Path, settings: &Settings) -> io::Result<Vec<Place>> {
-        self.collect(|| read_disk(root, settings, |path, source| self.search(path, source)))
+        if self.all.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (files, packages) =
+            read_disk(root, settings, |path, source| self.search(path, source))?;
+        let manifests = manifests(&files, &packages, |path| {
+            std::fs::read_to_string(root.join(path)).ok()
+        });
+        Ok(self.combine(files, &manifests))
     }
 
     /// Places in a commit. The standards are still the current ones, so a new
@@ -72,11 +87,16 @@ impl Standards {
         commit: &str,
         settings: &Settings,
     ) -> io::Result<Vec<Place>> {
-        self.collect(|| {
-            read_commit(root, commit, settings, |path, source| {
-                self.search(path, source)
-            })
-        })
+        if self.all.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (files, packages) = read_commit(root, commit, settings, |path, source| {
+            self.search(path, source)
+        })?;
+        let manifests = manifests(&files, &packages, |path| {
+            git(root, &["show", &format!("{commit}:{path}")]).ok()
+        });
+        Ok(self.combine(files, &manifests))
     }
 
     /// Old code that can move to the chosen way without an agent, moved. Nothing
@@ -90,50 +110,108 @@ impl Standards {
         let Some(standard) = self.find(name) else {
             return Ok(Vec::new());
         };
-        let files = read_disk(root, settings, |path, source| {
-            let applies = standard.applies_to(path, is_test(path));
-            let source = std::str::from_utf8(source).ok().filter(|_| applies)?;
-            rewrite::rewrite(standard, path, source)
+        let (files, packages) = read_disk(root, settings, |path, source| {
+            let text = std::str::from_utf8(source).ok().map(str::to_string);
+            (self.search(path, source), text)
         })?;
-        Ok(files.into_iter().flatten().collect())
-    }
-
-    /// Nothing is read if there are no standards.
-    fn collect(
-        &self,
-        read: impl FnOnce() -> io::Result<Vec<Vec<Place>>>,
-    ) -> io::Result<Vec<Place>> {
-        if self.all.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut places = read()?.concat();
-        places.sort();
-        Ok(places)
-    }
-
-    fn search(&self, path: &str, source: &[u8]) -> Vec<Place> {
-        let Some(language) = Language::from_path(path) else {
-            return Vec::new();
+        let (found, texts): (Vec<Found>, Vec<Option<String>>) = files.into_iter().unzip();
+        let manifests = manifests(&found, &packages, |path| {
+            std::fs::read_to_string(root.join(path)).ok()
+        });
+        let (paths, named): (Vec<_>, Vec<_>) = found.into_iter().map(|f| (f.path, f.named)).unzip();
+        let named: Vec<NamedFile> = named.into_iter().flatten().collect();
+        let index = Index::new(&named, &manifests);
+        let move_file = |(path, text): (String, Option<String>)| {
+            let text = text.filter(|_| standard.applies_to(&path, is_test(&path)))?;
+            let file = named.iter().find(|f| f.path == path);
+            let swapped = file.and_then(|file| swap::swap(standard, &index, file, &text));
+            let (text, swapped) = swapped.unwrap_or((text, 0));
+            let rewritten = rewrite::rewrite(standard, Language::from_path(&path)?, &text);
+            let (text, rewritten) = rewritten.unwrap_or((text, 0));
+            let moved = swapped + rewritten;
+            (moved > 0).then_some(Rewritten { path, text, moved })
         };
+        Ok(paths.into_iter().zip(texts).filter_map(move_file).collect())
+    }
+
+    /// Everything that can be said about a file without knowing the others.
+    fn search(&self, path: &str, source: &[u8]) -> Found {
+        let mut found = Found {
+            path: path.to_string(),
+            places: Vec::new(),
+            named: None,
+        };
+        let Some(language) = Language::from_path(path) else {
+            return found;
+        };
+        let ways = self.all.iter().flat_map(|s| &s.ways);
+        let has_names = ways
+            .into_iter()
+            .any(|w| matches!(w.finder, Finder::Name(_)));
+        let names = language.rules().and_then(|r| r.names.as_ref());
+        let names = names.filter(|_| has_names);
         let in_tests = is_test(path);
         let applies = |standard: &&Standard| standard.applies_to(path, in_tests);
         let standards: Vec<&Standard> = self.all.iter().filter(applies).collect();
-        if standards.is_empty() {
-            return Vec::new();
+        if names.is_none() && standards.is_empty() {
+            return found;
         }
         let Some(tree) = parse(language, source) else {
-            return Vec::new();
+            return found;
         };
-        let places = standards.into_iter().flat_map(|standard| {
-            let found = standard.find(path, tree.root_node(), language, source);
-            found.into_iter().map(|(way, line)| Place {
-                standard: standard.name.clone(),
-                way: way.to_string(),
-                path: path.to_string(),
-                line,
-            })
+        for standard in standards {
+            for way in &standard.ways {
+                if let Finder::Query(pattern, _) = &way.finder {
+                    let matches = pattern.find(tree.root_node(), language, source);
+                    let lines = matches.iter().map(|m| first_line(m.node));
+                    found
+                        .places
+                        .extend(lines.map(|l| place(standard, way, path, l)));
+                }
+            }
+        }
+        // Names lead through any file, also those that no standard is about.
+        found.named = names.map(|rules| NamedFile {
+            path: path.to_string(),
+            rules,
+            outline: (rules.outline)(tree.root_node(), source),
         });
-        places.collect()
+        found
+    }
+
+    fn combine(&self, files: Vec<Found>, manifests: &BTreeMap<String, String>) -> Vec<Place> {
+        let mut places = Vec::new();
+        let mut named = Vec::new();
+        for file in files {
+            places.extend(file.places);
+            named.extend(file.named);
+        }
+        let index = Index::new(&named, manifests);
+        let find = |file: &NamedFile| self.search_names(&index, file);
+        let by_name: Vec<Vec<Place>> = named.par_iter().map(find).collect();
+        places.extend(by_name.into_iter().flatten());
+        places.sort();
+        places
+    }
+
+    fn search_names(&self, index: &Index, file: &NamedFile) -> Vec<Place> {
+        let in_tests = is_test(&file.path);
+        let mut places = Vec::new();
+        for standard in &self.all {
+            if !standard.applies_to(&file.path, in_tests) {
+                continue;
+            }
+            for way in &standard.ways {
+                let Finder::Name(target) = &way.finder else {
+                    continue;
+                };
+                let names = index.find(file, target).into_iter();
+                let names = names.map(|found| found.name);
+                let names = names.filter(|n| standard.includes_tests() || !n.in_test);
+                places.extend(names.map(|n| place(standard, way, &file.path, n.line)));
+            }
+        }
+        places
     }
 
     /// Standards with more or fewer old places than before. Counts, not places,
@@ -152,6 +230,47 @@ impl Standards {
         });
         changes.filter(|c| c.before != c.after).collect()
     }
+}
+
+/// What was found in one file.
+struct Found {
+    path: String,
+    places: Vec<Place>,
+    named: Option<NamedFile>,
+}
+
+fn place(standard: &Standard, way: &Way, path: &str, line: usize) -> Place {
+    Place {
+        standard: standard.name.clone(),
+        way: way.name.clone(),
+        path: path.to_string(),
+        line,
+    }
+}
+
+/// The manifest of each package, by directory. They say what packages are called
+/// in code, so nothing is read if no standard is about names.
+fn manifests(
+    files: &[Found],
+    packages: &[String],
+    read: impl Fn(&str) -> Option<String> + Sync,
+) -> BTreeMap<String, String> {
+    if files.iter().all(|f| f.named.is_none()) {
+        return BTreeMap::new();
+    }
+    let names: BTreeSet<&str> = Language::all_rules()
+        .filter(|rules| rules.names.is_some())
+        .flat_map(|rules| rules.manifests.iter().copied())
+        .collect();
+    let read = |directory: &String| {
+        let path = |name: &&str| match directory.as_str() {
+            "" => name.to_string(),
+            directory => format!("{directory}/{name}"),
+        };
+        let text = names.iter().map(path).find_map(|path| read(&path))?;
+        Some((directory.clone(), text))
+    };
+    packages.par_iter().filter_map(read).collect()
 }
 
 /// The file a standard is in.

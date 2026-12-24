@@ -1,13 +1,9 @@
-job = "Running effects in components"
-use = "few-effects"
-why = "More than 3 useEffect calls in one component are hard to follow, because each can trigger the others"
+# Many effects in one component can trigger each other. Move the ones that belong
+# together into a custom hook.
+ban = ["more-than-3-effects"]
+
+[find.more-than-3-effects]
 languages = ["javascript", "typescript", "tsx"]
-
-[ways.few-effects]
-how = "Move effects that belong together into a custom hook, and remove the ones that only compute values"
-
-[ways.many-effects]
-how = "more than 3 `useEffect` in one component"
 allowed_per_function = 3
 query = '''
 (call_expression function: [

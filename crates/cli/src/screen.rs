@@ -1,6 +1,6 @@
 //! Pieces of a picture made of text.
 
-use crate::output::print;
+use crate::output::{print, say};
 use anyhow::Result;
 use codling_core::format_power;
 use codling_pet::{SPRITE_SIZE, Sprite, render_terminal};
@@ -73,9 +73,9 @@ pub fn what_now(steps: &[(&str, String)]) -> Vec<String> {
 }
 
 pub fn advise(advice: &[(&str, String)]) {
-    println!();
+    say!();
     for line in what_now(advice) {
-        println!("{line}");
+        say!("{line}");
     }
 }
 

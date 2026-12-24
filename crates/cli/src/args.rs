@@ -174,7 +174,7 @@ pub enum StandardAction {
         way: String,
     },
     /// Move old code to the chosen way without an agent, as far as its
-    /// `rewrite` can
+    /// `swap` or `rewrite` can
     Move {
         /// The standard, such as http-client
         name: String,

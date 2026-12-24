@@ -1,7 +1,7 @@
 //! Tells agents about the standards, in the files they always read.
 
 use anyhow::Result;
-use codling_core::{Standard, Standards};
+use codling_core::{STANDARDS_DIRECTORY, Standard, Standards};
 use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,25 +12,43 @@ const START: &str =
     "<!-- codling:standards. Change codling/ and run `codling standard sync`, not this -->";
 const END: &str = "<!-- /codling:standards -->";
 
-/// One line for each standard someone decided on.
+/// One line for each standard that holds. It is made from what Codling enforces,
+/// so it cannot say anything else.
 pub fn describe(standards: &Standards) -> String {
-    let lines = standards.all.iter().filter_map(describe_one);
-    lines.collect::<Vec<_>>().join("\n")
+    let decided = standards.all.iter().filter(|s| !s.is_open);
+    decided.map(describe_one).collect::<Vec<_>>().join("\n")
 }
 
-fn describe_one(standard: &Standard) -> Option<String> {
-    let choice = standard.choice()?;
-    let mut line = format!("- **{}:** {}", standard.job, sentence(&choice.how));
-    let old: Vec<&str> = standard.old_ways().map(|way| way.how.as_str()).collect();
-    if !old.is_empty() {
-        let _ = write!(line, " Not {}.", old.join(", or ").trim_end_matches('.'));
+fn describe_one(standard: &Standard) -> String {
+    let list = |names: &[&str], last: &str| {
+        let quoted: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
+        quoted.join(last)
+    };
+    let paths = |paths: &[String]| {
+        let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+        list(&paths, ", ")
+    };
+    let mut place = match standard.within.as_slice() {
+        [] => "Everywhere".to_string(),
+        within => format!("In {}", paths(within)),
+    };
+    if !standard.except.is_empty() {
+        let _ = write!(place, " except {}", paths(&standard.except));
     }
-    let _ = write!(line, " {}", sentence(&standard.why));
-    Some(line)
-}
-
-fn sentence(text: &str) -> String {
-    format!("{}.", text.trim().trim_end_matches('.'))
+    let banned: Vec<&str> = standard.old_ways().map(|w| w.name.as_str()).collect();
+    let mut rules = Vec::new();
+    match (&standard.chosen, banned.as_slice()) {
+        (Some(chosen), [_, ..]) => {
+            rules.push(format!("use `{chosen}`, not {}", list(&banned, " or ")));
+        }
+        (None, [_, ..]) => rules.push(format!("do not use {}", list(&banned, " or "))),
+        (_, []) => {}
+    }
+    if let Some(check) = &standard.check {
+        rules.push(format!("`{check}` has to pass"));
+    }
+    let file = format!("{STANDARDS_DIRECTORY}/{}.toml", standard.name);
+    format!("- {place}: {}. (`{file}`)", rules.join(", and "))
 }
 
 /// Writes the standards into every instruction file, and returns the names of
@@ -88,7 +106,7 @@ fn with_block(text: &str, lines: &str) -> String {
         String::new()
     } else {
         format!(
-            "{START}\n## Standards\n\nDo each of these one way, even where older code does not.\n\n\
+            "{START}\n## Standards\n\n`codling check` measures these. Follow them even where older code does not.\n\n\
              {lines}\n{END}\n"
         )
     };

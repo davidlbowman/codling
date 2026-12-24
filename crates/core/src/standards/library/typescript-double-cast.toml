@@ -1,13 +1,8 @@
-job = "Changing the type of a value"
-use = "checked"
-why = "Casting through unknown can turn any type into any other, even when that is wrong"
+# It can turn any type into any other, even when that is wrong. Check the value instead.
+ban = ["as-unknown-as"]
+
+[find.as-unknown-as]
 languages = ["typescript", "tsx"]
-
-[ways.checked]
-how = "Check the value where it comes in, so the compiler knows its type"
-
-[ways.double-cast]
-how = "`as unknown as`"
 query = '''
 (as_expression (as_expression (_) (predefined_type) @type) (#eq? @type "unknown")) @here
 '''

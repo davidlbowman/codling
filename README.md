@@ -83,10 +83,10 @@ codling steer --plan
 
 ```sh
 codling standard                          # what is mixed, decided and left
-codling standard use http-client client   # choose one
+codling standard use http-client request  # choose one, and ban the rest
 ```
 
-**3. Hold it.** `codling check --strict` fails when a change adds old code. What is already there can stay for now. Your agents are told in `CLAUDE.md` or `AGENTS.md`.
+**3. Hold it.** `codling check --strict` fails when a change adds something that is banned. What is already there can stay for now. Your agents are told in `CLAUDE.md` or `AGENTS.md`.
 
 **4. Finish it.** Old code moves without an agent where it can:
 
@@ -95,31 +95,20 @@ codling standard move http-client --dry-run
 codling standard move http-client
 ```
 
-For that, a way says what replaces it, such as `rewrite = "request(@url)"`. The same code always gives the same result, and a file that would no longer parse is left alone. `codling steer` does this first, puts it back if your tests fail, and sends your agent only for what is left.
+For that, a standard says what goes in its place, with `swap` or `rewrite`. The same code always gives the same result, and a file that would no longer parse is left alone. `codling steer` does this first, puts it back if your tests fail, and sends your agent only for what is left.
 
 **5. Grow.** Add the next one. When you find a better way, choose it, and the old choice becomes the old code.
 
-Each standard is one file, so adding or deleting the file is all it takes:
+Each standard is one file, so adding or deleting the file is all it takes. It is data, not advice: the same code always gives the same answer, and no AI decides what counts.
 
 ```toml
-# codling/http-client.toml
-job = "Calling other services"
-use = "client"                     # leave this out until you decide
-why = "Each fetch handles errors and retries differently"
-languages = ["typescript", "tsx"]
-
-[ways.client]
-how = "Use a function from src/api"
-
-[ways.fetch]
-how = "calling `fetch`"
-except = ["src/api/"]
-query = '''
-(call_expression function: (identifier) @name (#eq? @name "fetch")) @here
-'''
+# codling/clock.toml
+in = ["crates/*/src"]
+use = "crate::clock::now"
+ban = ["std::time::Instant::now"]
 ```
 
-`query` is a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), and `@here` marks the place to count. Your agent can write these for you. If your compiler or linter checks it already, write `checked_by = "clippy"` in place of a query. [The skill](crates/cli/skills/steer-codebase/SKILL.md) lists every field.
+In Rust and Rattle, Codling follows imports, renames and re-exports to find every place that means a banned name. For other languages, describe the code with a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), or give the command of a tool that can `check` it. Codling refuses a standard that it cannot enforce. [The skill](crates/cli/skills/steer-codebase/SKILL.md) lists every field, and your agent can write these for you.
 
 You can borrow standards too. They are copied, with a note of where they are from, so nobody can change them under you:
 
@@ -138,7 +127,7 @@ codling steer --allow "cargo clippy"        # decide on one thing, and finish it
 codling steer --job "handling errors"       # say what it is about
 ```
 
-It only counts if your tests pass, there is no more debt than before, old code went away, and agents are told. Name each command the agent may run with `--allow`, such as your linter.
+It only counts if your tests pass, there is no more debt than before, old code went away, agents are told, and nobody loosened a standard. Codling measures all of that. The agent has no say in it. Name each command the agent may run with `--allow`, such as your linter.
 
 ## With any agent over MCP
 

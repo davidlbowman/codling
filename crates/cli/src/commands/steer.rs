@@ -3,7 +3,7 @@
 
 use crate::agent::{Agent, Attempt, Codemod, Goal, Outcome, SKILL, Task, Tests, is_outdated};
 use crate::args::SteerArgs;
-use crate::output::{places, print};
+use crate::output::{places, print, say};
 use crate::repo::Repo;
 use crate::reports::standards::measure;
 use crate::screen::advise;
@@ -17,7 +17,7 @@ pub fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
     let test = repo.settings.test.as_deref();
     let mut tests = Tests::new(test);
     if !args.plan && !args.dry_run && !tests.pass(repo)? {
-        println!("The tests already fail, so changes could not be checked.");
+        say!("The tests already fail, so changes could not be checked.");
         return Ok(ExitCode::FAILURE);
     }
     let start = snapshot(&repo.root)?;
@@ -33,7 +33,7 @@ pub fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
     }
     let prompt = moved.describe() + &write_prompt(args, test, &start);
     if args.dry_run {
-        print!("{prompt}");
+        print(|out| Ok(write!(out, "{prompt}")?))?;
         return Ok(ExitCode::SUCCESS);
     }
 
@@ -60,8 +60,8 @@ pub fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
 fn report(repo: &Repo, attempt: &Attempt, time: &str) -> Result<()> {
     let is_good = matches!(attempt.outcome, Outcome::Won(_) | Outcome::Planned);
     match &attempt.outcome {
-        Outcome::Unchanged => println!("This does not count. The agent changed nothing."),
-        Outcome::Lost(loss) => println!("This does not count. {}", loss.reason()),
+        Outcome::Unchanged => say!("This does not count. The agent changed nothing."),
+        Outcome::Lost(loss) => say!("This does not count. {}", loss.reason()),
         Outcome::Won(_) | Outcome::Planned => {}
     }
     let mut advice = Vec::new();
@@ -70,7 +70,7 @@ fn report(repo: &Repo, attempt: &Attempt, time: &str) -> Result<()> {
         print(|out| report.write(out, 0))?;
         advice.extend(report.how_to_decide());
     }
-    println!("{time}");
+    say!("{time}");
     if !attempt.changes.paths(repo)?.is_empty() {
         advice.extend(attempt.changes.look_and_undo(is_good));
         advise(&advice);
@@ -109,15 +109,15 @@ fn move_without_agent(repo: &Repo, tests: &mut Tests) -> Result<Moved> {
     }
     let moved = places(codemod.moved());
     if !codemod.write_if_tests_pass(repo, tests)? {
-        println!("Moving {moved} of {name} broke the tests, so Codling put them back.");
+        say!("Moving {moved} of {name} broke the tests, so Codling put them back.");
         return Ok(Moved::Nothing);
     }
-    println!("Moved {moved} of {name} without an agent.");
+    say!("Moved {moved} of {name} without an agent.");
     let left = measure(repo, &standards)?.places_left(name);
     if left > 0 || is_outdated(&repo.root, &standards) {
         return Ok(Moved::Partly(name.to_string()));
     }
-    println!("No old code is left. Look at it with git diff.");
+    say!("No old code is left. Look at it with git diff.");
     Ok(Moved::Finished)
 }
 
@@ -134,7 +134,8 @@ fn write_prompt(args: &SteerArgs, test: Option<&str>, start: &str) -> String {
     );
     if args.plan {
         prompt += "Do steps 1 and 2 only. Write one file in codling/ for each of the three jobs \
-                   that matter most, or fewer, and leave out `use`, because a person decides. \
+                   that matter most, or fewer, with `options` and not `use` or `ban`, because a \
+                   person decides. \
                    Run `codling standard` to see that each one works and its counts are right. \
                    Change no other files. End with one line for each job: which way you would \
                    choose, and why. Codling shows the counts itself.\n";
@@ -146,12 +147,12 @@ fn write_prompt(args: &SteerArgs, test: Option<&str>, start: &str) -> String {
              - Change only what the choice needs. Add no features, and change no behavior except \
              a bug that the choice is there to stop. Name each one you stopped.\n\
              - The choice has to be in a file in codling/, and its old places have to go down. \
-             Run `codling standard sync` so that agents know. If another tool checks it, prove \
-             that once by breaking the rule, then undo that.\n\
-             - Do not edit places by hand that a `rewrite` can move. Write one, and run \
-             `codling standard move`. Edit by hand only what differs from place to place.\n\
+             Run `codling standard sync` so that agents know. Prove once that it is held, by \
+             breaking the rule and running `codling check --strict`, then undo that.\n\
+             - Do not edit places by hand that a `swap` or `rewrite` can move. Write one, and \
+             run `codling standard move`. Edit by hand only what differs from place to place.\n\
              - Leave codling.toml, ignore files and the standards there already as they are, \
-             unless you finish one of those.\n\
+             unless you finish one of those. Then only add a `swap` or `rewrite`.\n\
              - Run `codling check --base {start}` when you are done. Debt should not be worse.\n\
              - Do not commit, stash or undo anything that was there before you.\n\
              - End with at most eight short lines: what you chose and why, how many places you \

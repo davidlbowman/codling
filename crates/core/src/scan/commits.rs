@@ -63,14 +63,15 @@ fn measure_batch(
         .collect())
 }
 
-/// Calls `read` with the path and contents of every file that people wrote.
+/// Calls `read` with the path and contents of every file that people wrote. Also
+/// returns the directories of packages.
 pub(crate) fn read_commit<T: Send>(
     root: &Path,
     commit: &str,
     settings: &Settings,
     read: impl Fn(&str, &[u8]) -> T + Sync,
-) -> io::Result<Vec<T>> {
-    let (files, _) = list_files(root, commit, settings)?;
+) -> io::Result<(Vec<T>, Vec<String>)> {
+    let (files, packages) = list_files(root, commit, settings)?;
     let batches: Vec<Vec<T>> = files
         .par_chunks(FILES_PER_PROCESS)
         .map(|batch| {
@@ -83,7 +84,7 @@ pub(crate) fn read_commit<T: Send>(
             Ok(results.collect())
         })
         .collect::<io::Result<_>>()?;
-    Ok(batches.into_iter().flatten().collect())
+    Ok((batches.into_iter().flatten().collect(), packages))
 }
 
 /// Source files in path order, and directories of packages.

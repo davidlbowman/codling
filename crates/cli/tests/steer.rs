@@ -6,18 +6,19 @@ use std::process::Command;
 
 const DECIDE: &str = "mkdir codling; cp logging.txt codling/logging.toml; ";
 const MOVE: &str = "sed -i.bak s/print/log/ a.py; rm a.py.bak; ";
-const LOGGING: &str = r#"job = "Logging"
-use = "log"
-why = "w"
+const LOGGING: &str = r#"use = "log"
+ban = ["print"]
+
+[find.log]
 languages = ["python"]
+query = '(call function: (identifier) @name (#eq? @name "log")) @here'
 
-[ways.log]
-how = "Use log()"
-
-[ways.print]
-how = "print()"
-query = '(call function: (identifier) @name (#eq? @name "print")) @here'
+[find.print]
+languages = ["python"]
+query = '(call function: (identifier) @name (#eq? @name "print") arguments: (_) @all) @here'
 "#;
+const OPEN: &str = "mkdir codling; grep -v ^ban logging.txt | \
+     sed 's/^use.*/options = [\"log\", \"print\"]/' > codling/logging.toml; ";
 
 /// Runs it with an agent that runs `script`.
 fn steer(script: &str, options: &[&str]) -> (TestRepo, bool, String) {
@@ -101,9 +102,9 @@ fn measurements_decide_whether_it_counts() {
 
 #[test]
 fn a_plan_leaves_the_choice_to_a_person() {
-    let open = "mkdir codling; grep -v ^use logging.txt > codling/logging.toml; echo My advice";
+    let open = format!("{OPEN}echo My advice");
     let options = ["--plan", "--job", "logging"];
-    let (repo, counts, text) = steer(open, &options);
+    let (repo, counts, text) = steer(&open, &options);
     assert!(counts && text.contains("My advice"), "{text}");
     assert!(
         text.contains("not decided") && text.contains("1  print"),
@@ -130,17 +131,13 @@ fn a_plan_leaves_the_choice_to_a_person() {
 #[test]
 fn an_agent_only_gets_what_cannot_move_without_one() {
     let read = |repo: &TestRepo, path: &str| std::fs::read_to_string(repo.root().join(path));
-    let with_rewrite = |rewrite: &str| {
-        let query = "how = \"print()\"\nquery = '(call function: (identifier) @name (#eq? @name \"print\") arguments: (_) @all) @here'";
-        let (start, _) = LOGGING.split_once("how = \"print()\"").unwrap();
-        format!("{start}{query}\nrewrite = {rewrite:?}\n")
-    };
+    let with_rewrite = |rewrite: &str| format!("{LOGGING}rewrite = {rewrite:?}\n");
     let steer = |rewrite: &str, more: &[(&str, &str)]| {
         let standard = with_rewrite(rewrite);
         let files = [&[("codling/logging.toml", standard.as_str())], more].concat();
         steer_with("codling standard sync", &[], &files)
     };
-    let told = "<!-- codling:standards. Change codling/ and run `codling standard sync`, not this -->\n## Standards\n\nDo each of these one way, even where older code does not.\n\n- **Logging:** Use log(). Not print(). w.\n<!-- /codling:standards -->\n";
+    let told = "<!-- codling:standards. Change codling/ and run `codling standard sync`, not this -->\n## Standards\n\n`codling check` measures these. Follow them even where older code does not.\n\n- Everywhere: use `log`, not `print`. (`codling/logging.toml`)\n<!-- /codling:standards -->\n";
 
     let (repo, counts, text) = steer("log@all", &[("CLAUDE.md", told)]);
     assert!(counts && text.contains("No old code is left"), "{text}");
@@ -156,4 +153,26 @@ fn an_agent_only_gets_what_cannot_move_without_one() {
     let (repo, _, text) = steer("log@all", &failing);
     assert!(text.contains("broke the tests"), "{text}");
     assert!(read(&repo, "a.py").unwrap().contains("print(1)"));
+}
+
+/// Fewer old places only means something if the rule stayed the same.
+#[test]
+fn an_agent_cannot_loosen_what_was_decided() {
+    let held = [("codling/logging.toml", LOGGING)];
+    let sync = "codling standard sync";
+    for loosen in [
+        "sed -i.bak 's/^ban/in = [\"b.py\"]\\nban/' codling/logging.toml; rm codling/*.bak; ",
+        "sed -i.bak 's/@name \"print\"/@name \"prin\"/' codling/logging.toml; rm codling/*.bak; ",
+        "rm codling/logging.toml; ",
+    ] {
+        let (_, counts, text) = steer_with(&format!("{loosen}{MOVE}{sync}"), &[], &held);
+        assert!(
+            !counts && text.contains("in codling/logging.toml"),
+            "{loosen}: {text}"
+        );
+    }
+    let helped =
+        "echo 'rewrite = \"log@all\"' >> codling/logging.toml; codling standard move logging";
+    let (_, counts, text) = steer_with(helped, &[], &held);
+    assert!(counts, "{text}");
 }

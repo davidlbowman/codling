@@ -15,6 +15,28 @@ pub fn print(write: impl FnOnce(Out) -> Result<()>) -> Result<()> {
     Ok(())
 }
 
+/// Prints a line. Unlike `println!`, it does not crash when nobody reads the
+/// output anymore, as in `codling | head`, so work that has started can finish.
+macro_rules! say {
+    () => {
+        $crate::output::write_line(format_args!(""))
+    };
+    ($($words:tt)*) => {
+        $crate::output::write_line(format_args!($($words)*))
+    };
+}
+pub(crate) use say;
+
+pub fn write_line(line: std::fmt::Arguments) {
+    let _ = writeln!(io::stdout().lock(), "{line}");
+}
+
+/// Replaces the line that is on screen now.
+pub fn redraw_line(line: &str) {
+    let mut out = io::stdout().lock();
+    let _ = write!(out, "\r\x1b[K{line}").and_then(|()| out.flush());
+}
+
 /// Compact, for output that can be hundreds of megabytes.
 pub fn print_json_line(value: &impl Serialize) -> Result<()> {
     print(|out| {

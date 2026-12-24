@@ -2,6 +2,7 @@ use super::judge::{Loss, judge};
 use super::program::clock;
 use super::stream::Usage;
 use super::{Agent, Changes, Goal, Outcome, Tests};
+use crate::output::say;
 use crate::repo::Repo;
 use crate::trace::{Facts, in_span};
 use anyhow::Result;
@@ -27,7 +28,7 @@ pub struct Attempt {
 impl Attempt {
     /// Leaves the changes uncommitted, so a person decides what to keep.
     pub fn make(repo: &Repo, agent: &Agent, tests: &mut Tests, task: Task) -> Result<Self> {
-        println!("Sending in {}. It uses your own account.", agent.name());
+        say!("Sending in {}. It uses your own account.", agent.name());
         let started = Instant::now();
         let report = in_span("agent", || agent.work(&repo.root, task.prompt));
         let agent_time = started.elapsed();
@@ -38,11 +39,11 @@ impl Attempt {
         };
         let (outcome, usage) = match report {
             Ok(report) => {
-                println!("{}\n", report.answer.trim_end());
+                say!("{}\n", report.answer.trim_end());
                 (judge(repo, task.goal, &changes, tests)?, report.usage)
             }
             Err(problem) => {
-                println!("{problem:#}\n");
+                say!("{problem:#}\n");
                 (Outcome::Lost(Loss::Unfinished), None)
             }
         };

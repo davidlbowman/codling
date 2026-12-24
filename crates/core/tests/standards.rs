@@ -37,12 +37,12 @@ function Fine() {{ const [a] = useState(0); fetch('/y'); return <Row />; }}
         assert_eq!(
             found(&repo),
             [
-                "react-component-in-component nested:2",
-                "react-component-in-component nested:3",
+                "react-component-in-component nested-component:2",
+                "react-component-in-component nested-component:3",
                 "react-fetch-in-effect fetch-in-effect:15",
-                "react-many-effects many-effects:15",
-                "react-many-states many-states:11",
-                "react-raw-html raw-html:16",
+                "react-many-effects more-than-3-effects:15",
+                "react-many-states more-than-5-states:11",
+                "react-raw-html dangerouslySetInnerHTML:16",
             ]
         );
     }
@@ -66,27 +66,25 @@ let d: Many = \"any\";
         found(&repo),
         [
             "typescript-any any:1",
-            "typescript-double-cast double-cast:2",
-            "typescript-silenced-error silenced:4",
-            "typescript-silenced-error silenced:7",
+            "typescript-double-cast as-unknown-as:2",
+            "typescript-silenced-error ts-ignore:4",
+            "typescript-silenced-error ts-ignore:7",
         ]
     );
 }
 
 const OUTPUT: &str = r#"
-job = "Writing output"
+in = ["*.py"]
+except = ["scripts/"]
 use = "logger"
-why = "Output belongs in the log"
-languages = ["python"]
-files = ["*.py"]
+ban = ["print"]
 
-[ways.logger]
-how = "Use log.info"
+[find.logger]
+languages = ["python"]
 query = '(call function: (attribute object: (identifier) @name (#eq? @name "log"))) @here'
 
-[ways.print]
-how = "print"
-except = ["scripts/"]
+[find.print]
+languages = ["python"]
 query = '(call function: (identifier) @name (#eq? @name "print")) @here'
 "#;
 
@@ -113,43 +111,59 @@ fn every_way_is_counted_but_only_old_ones_count_against_it() {
     assert_eq!(compare(), Some((1, 0)));
     repo.write(
         "codling/output.toml",
-        &OUTPUT.replace("\"logger\"", "\"print\""),
+        &OUTPUT
+            .replace("use = \"logger\"", "use = \"print\"")
+            .replace("ban = [\"print\"]", "ban = [\"logger\"]"),
     );
     assert_eq!(compare(), Some((1, 3)), "the other way is old now");
     repo.write(
         "codling/output.toml",
-        &OUTPUT.replace("use = \"logger\"", ""),
+        &OUTPUT
+            .replace("use = \"logger\"", "options = [\"logger\", \"print\"]")
+            .replace("ban = [\"print\"]", ""),
     );
     assert_eq!(compare(), None, "nothing is old until someone decides");
 }
 
 #[test]
-fn mistakes_in_a_standard_are_explained() {
-    let unheld = "job = \"a\"\nwhy = \"b\"\nuse = \"c\"\n[ways.c]\nhow = \"d\"\n";
+fn a_standard_that_cannot_be_enforced_is_refused() {
+    let query = |old: &str, new: &str| OUTPUT.replace(old, new);
     for (text, expected) in [
         (
-            OUTPUT.replace(
+            query(
                 "(identifier) @name (#eq? @name \"p",
                 "(idontexist) @name (#eq? @name \"p",
             ),
-            "standard x: way print: the query does not work for python",
+            "standard x: print: the query does not work for python",
         ),
-        (OUTPUT.replace("@here", "@there"), "the query has no @here"),
+        (query("@here", "@there"), "the query has no @here"),
+        (query("[\"python\"]", "[]"), "at least one of `languages`"),
+        (query("use = \"logger\"", ""), "nothing uses logger"),
+        ("in = [\"src\"]".into(), "it enforces nothing"),
+        ("use = \"std::fs\"".into(), "it enforces nothing"),
+        ("ban = [\"fetch\"]".into(), "only follow full names in Rust"),
         (
-            OUTPUT.replace("use = \"logger\"", "use = \"loger\""),
-            "`use` is loger, but the ways are logger, print",
+            "ban = [\"std::a b\"]".into(),
+            "only follow full names in Rust",
         ),
         (
-            OUTPUT.replace("[\"python\"]", "[]"),
-            "at least one of `languages`",
+            "ban = [\"a::b\"]\nuse = \"a::b\"".into(),
+            "a::b is there twice",
         ),
-        (unheld.into(), "nothing checks it"),
+        ("options = [\"a::b\"]".into(), "not a choice"),
+        (
+            "options = [\"a::b\", \"a::c\"]\nban = [\"a::d\"]".into(),
+            "before deciding",
+        ),
+        (
+            "ban = [\"a::b\"]\nwhy = \"x\"".into(),
+            "unknown field `why`",
+        ),
     ] {
         let message = Standard::parse("x", &text).unwrap_err().to_string();
         assert!(message.contains(expected), "{message}");
     }
-    let held = format!("checked_by = \"clippy\"\n{unheld}");
-    assert!(Standard::parse("x", &held).is_ok());
+    assert!(Standard::parse("x", "check = \"true\"").is_ok());
 }
 
 fn rewritten(standard: &str, path: &str, source: &str) -> Option<(String, usize)> {
@@ -161,16 +175,10 @@ fn rewritten(standard: &str, path: &str, source: &str) -> Option<(String, usize)
 }
 
 const FETCH: &str = r#"
-job = "Calling other services"
-use = "client"
-why = "w"
+ban = ["fetch"]
+
+[find.fetch]
 languages = ["typescript"]
-
-[ways.client]
-how = "h"
-
-[ways.fetch]
-how = "fetch()"
 query = '(call_expression function: (identifier) @f (#eq? @f "fetch") arguments: (arguments . (_) @url (_)* @rest)) @here'
 rewrite = "request(@url)"
 import = 'import { request } from "@/api";'
@@ -204,7 +212,7 @@ fn code_it_cannot_move_safely_is_left_alone() {
     );
     let endless = FETCH.replace("request(@url)", "fetch(@url)");
     assert_eq!(rewritten(&endless, "a.ts", source), None, "it stays old");
-    let undecided = FETCH.replace("use = \"client\"", "");
+    let undecided = FETCH.replace("ban = [\"fetch\"]", "options = [\"fetch\", \"a::b\"]");
     assert_eq!(rewritten(&undecided, "a.ts", source), None);
     let typo = FETCH.replace("(@url)", "(@uri)");
     let message = Standard::parse("s", &typo).unwrap_err().to_string();
@@ -214,14 +222,9 @@ fn code_it_cannot_move_safely_is_left_alone() {
 #[test]
 fn tests_next_to_the_code_are_left_out() {
     let standard = r#"
-job = "j"
-use = "good"
-why = "w"
+ban = ["old"]
+[find.old]
 languages = ["rust"]
-[ways.good]
-how = "h"
-[ways.bad]
-how = "h"
 query = '(call_expression function: (identifier) @f (#eq? @f "old")) @here'
 rewrite = "new()"
 "#;
@@ -229,6 +232,6 @@ rewrite = "new()"
     let (text, moved) = rewritten(standard, "src/a.rs", source).unwrap();
     assert_eq!(moved, 1);
     assert!(text.contains("fn a() { new() }") && text.contains("fn b() { old() }"));
-    let with_tests = format!("include_tests = true\n{standard}");
+    let with_tests = format!("tests = true\n{standard}");
     assert_eq!(rewritten(&with_tests, "src/a.rs", source).unwrap().1, 2);
 }

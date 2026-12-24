@@ -1,4 +1,5 @@
 use super::stream::Report;
+use crate::output::redraw_line;
 use crate::trace::claude_environment;
 use anyhow::{Context, Result, ensure};
 use std::env;
@@ -92,7 +93,7 @@ impl Agent {
             reading.join().expect("reading does not panic")
         })?;
         if stdout().is_terminal() {
-            print!("\r\x1b[K");
+            redraw_line("");
         }
         ensure!(
             child.wait()?.success(),
@@ -127,8 +128,7 @@ fn show_progress(elapsed: Duration, doing: &str) {
     }
     let moves = ["⚔    ", " ⚔   ", "  ⚔  ", "   ⚔ "];
     let shown = moves[(elapsed.as_millis() / FRAME_TIME.as_millis()) as usize % moves.len()];
-    print!("\r\x1b[K  {shown} {}  {doing}", clock(elapsed));
-    let _ = stdout().flush();
+    redraw_line(&format!("  {shown} {}  {doing}", clock(elapsed)));
 }
 
 /// Such as `2:05`.

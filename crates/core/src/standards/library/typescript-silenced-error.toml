@@ -1,13 +1,8 @@
-job = "Handling type errors"
-use = "fixed"
-why = "@ts-ignore hides every error on the next line, including ones added later"
+# It hides every error on the next line, including ones added later. Use @ts-expect-error.
+ban = ["ts-ignore"]
+
+[find.ts-ignore]
 languages = ["typescript", "tsx"]
-
-[ways.fixed]
-how = "Fix the error, or use @ts-expect-error with a reason"
-
-[ways.silenced]
-how = "`@ts-ignore` or `@ts-nocheck`"
 query = '''
 ((comment) @here (#match? @here "^(//|/\\*)\\s*@ts-(ignore|nocheck)"))
 '''

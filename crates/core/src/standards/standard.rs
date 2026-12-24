@@ -1,44 +1,46 @@
-//! One standard: a job, the ways to do it, and the one that was chosen.
+//! One standard: what is banned where, and what to use instead.
 
+use super::names::Target;
 use super::pattern::{Pattern, PatternSource};
 use super::rewrite::Rewrite;
 use crate::Language;
-use crate::languages::first_line;
 use crate::settings::PathPatterns;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::io;
-use tree_sitter::Node;
 
 /// A standard as people write it, in a file of its own.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StandardSource {
-    job: String,
+    from: Option<String>,
+    #[serde(rename = "in", default)]
+    within: Vec<String>,
+    #[serde(default)]
+    except: Vec<String>,
+    #[serde(default)]
+    tests: bool,
     #[serde(rename = "use")]
     chosen: Option<String>,
-    why: String,
-    from: Option<String>,
-    checked_by: Option<String>,
     #[serde(default)]
-    languages: Vec<Language>,
+    ban: Vec<String>,
     #[serde(default)]
-    files: Vec<String>,
+    options: Vec<String>,
+    check: Option<String>,
     #[serde(default)]
-    include_tests: bool,
-    ways: BTreeMap<String, WaySource>,
+    swap: BTreeMap<String, String>,
+    #[serde(default)]
+    find: BTreeMap<String, FindSource>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct WaySource {
-    how: String,
-    query: Option<String>,
+struct FindSource {
+    languages: Vec<Language>,
+    query: String,
     inside: Option<String>,
     #[serde(default)]
     allowed_per_function: usize,
-    #[serde(default)]
-    except: Vec<String>,
     rewrite: Option<String>,
     import: Option<String>,
 }
@@ -47,43 +49,45 @@ struct WaySource {
 pub struct Standard {
     /// The name of its file.
     pub name: String,
-    /// What the ways are for, such as "Calling other services".
-    pub job: String,
-    /// The way to do it. Missing while nobody has decided.
-    pub chosen: Option<String>,
-    pub why: String,
     /// Where it was copied from.
     pub from: Option<String>,
-    /// Another tool that fails when someone goes against it.
-    pub checked_by: Option<String>,
+    /// Paths it is about, written as in `.gitignore`. All of them if empty.
+    pub within: Vec<String>,
+    pub except: Vec<String>,
+    /// What to use. Missing if there is only something to avoid, or while nobody
+    /// has decided.
+    pub chosen: Option<String>,
+    /// Nobody has decided between the ways yet, so all of them are fine.
+    pub is_open: bool,
+    /// A command that has to succeed.
+    pub check: Option<String>,
     pub ways: Vec<Way>,
-    /// Only these paths, written as in `.gitignore`. All of them if missing.
-    files: Option<PathPatterns>,
+    within_patterns: PathPatterns,
+    except_patterns: PathPatterns,
     /// Tests, demos and benchmarks are left out unless this is set.
-    include_tests: bool,
+    tests: bool,
 }
 
-/// One way to do the job.
+/// Something that code can use.
 #[derive(Debug)]
 pub struct Way {
+    /// Either a full name such as `std::time::Instant`, or that of a query.
     pub name: String,
-    /// What to do, in words an agent can follow.
-    pub how: String,
-    /// Missing if Codling cannot find it by itself.
-    pub(super) pattern: Option<Pattern>,
-    /// Turns this way into the chosen one, without an agent.
-    pub(super) rewrite: Option<Rewrite>,
+    pub(super) finder: Finder,
+    /// Another name that can stand in its place everywhere.
+    pub(super) swap: Option<(String, Target)>,
+}
+
+#[derive(Debug)]
+pub(super) enum Finder {
+    Name(Target),
+    Query(Box<Pattern>, Option<Rewrite>),
 }
 
 impl Way {
-    /// Can Codling count where it is used?
-    pub fn is_counted(&self) -> bool {
-        self.pattern.is_some()
-    }
-
     /// Can Codling move it by itself?
     pub fn is_movable(&self) -> bool {
-        self.rewrite.is_some()
+        self.swap.is_some() || matches!(self.finder, Finder::Query(_, Some(_)))
     }
 }
 
@@ -91,106 +95,131 @@ impl Standard {
     pub fn parse(name: &str, text: &str) -> io::Result<Self> {
         let fail = |message: String| io::Error::other(format!("standard {name}: {message}"));
         let source: StandardSource = toml::from_str(text).map_err(|e| fail(e.to_string()))?;
-        let languages = &source.languages;
-        let include_tests = source.include_tests;
-        let mut ways = Vec::new();
-        for (way, source) in source.ways {
-            let pattern = source.query.as_deref().map(|query| PatternSource {
-                query,
-                inside: source.inside.as_deref(),
-                allowed_per_function: source.allowed_per_function,
-                except: &source.except,
-                include_tests,
-            });
-            if pattern.is_some() && languages.is_empty() {
-                return Err(fail("name at least one of `languages` to search".into()));
-            }
-            let pattern = pattern.map(|p| Pattern::new(&p, languages)).transpose();
-            let pattern = pattern.map_err(|e| fail(format!("way {way}: {e}")))?;
-            let rewrite = source.rewrite.map(|text| Rewrite {
-                text,
-                import: source.import,
-            });
-            if let Some(problem) = rewrite.as_ref().and_then(|r| r.problem(pattern.as_ref())) {
-                return Err(fail(format!("way {way}: {problem}")));
-            }
-            ways.push(Way {
-                pattern,
-                rewrite,
-                name: way,
-                how: source.how,
-            });
+        if let Some(problem) = source.problem() {
+            return Err(fail(problem));
         }
-        let standard = Self {
+        let names = source
+            .options
+            .iter()
+            .chain(&source.chosen)
+            .chain(&source.ban);
+        let ways = names.map(|way| source.way(way).map_err(|e| fail(format!("{way}: {e}"))));
+        Ok(Self {
             name: name.to_string(),
-            job: source.job,
-            chosen: source.chosen,
-            why: source.why,
+            ways: ways.collect::<io::Result<_>>()?,
+            is_open: !source.options.is_empty(),
+            within_patterns: PathPatterns::new(&source.within)?,
+            except_patterns: PathPatterns::new(&source.except)?,
             from: source.from,
-            checked_by: source.checked_by,
-            ways,
-            files: match source.files.as_slice() {
-                [] => None,
-                lines => Some(PathPatterns::new(lines)?),
-            },
-            include_tests: source.include_tests,
-        };
-        standard.problem().map_or(Ok(()), |p| Err(fail(p)))?;
-        Ok(standard)
-    }
-
-    /// A standard that nothing can hold is only a wish.
-    fn problem(&self) -> Option<String> {
-        let names: Vec<&str> = self.ways.iter().map(|w| w.name.as_str()).collect();
-        if let Some(chosen) = self.chosen.as_deref().filter(|c| !names.contains(c)) {
-            let names = names.join(", ");
-            return Some(format!("`use` is {chosen}, but the ways are {names}"));
-        }
-        let is_held = self.checked_by.is_some()
-            || self
-                .ways
-                .iter()
-                .any(|w| w.is_counted() && self.chosen.as_ref() != Some(&w.name));
-        (!is_held).then(|| {
-            "nothing checks it. Give a way that should go away a `query`, or name a tool in \
-             `checked_by`"
-                .into()
+            within: source.within,
+            except: source.except,
+            chosen: source.chosen,
+            check: source.check,
+            tests: source.tests,
         })
     }
 
-    /// The way that was chosen.
-    pub fn choice(&self) -> Option<&Way> {
-        let chosen = self.chosen.as_ref()?;
-        self.ways.iter().find(|w| w.name == *chosen)
+    /// Only what a standard enforces, to tell if someone changed that. How old
+    /// code moves does not matter.
+    pub fn rules(text: &str) -> io::Result<toml::Table> {
+        let mut table: toml::Table = toml::from_str(text).map_err(io::Error::other)?;
+        table.remove("from");
+        table.remove("swap");
+        if let Some(toml::Value::Table(found)) = table.get_mut("find") {
+            for query in found.iter_mut().filter_map(|(_, v)| v.as_table_mut()) {
+                query.remove("rewrite");
+                query.remove("import");
+            }
+        }
+        Ok(table)
     }
 
-    /// Ways that should go away, now that another one was chosen.
+    /// What must not be used, now that something else was chosen.
     pub fn old_ways(&self) -> impl Iterator<Item = &Way> {
-        let chosen = self.chosen.as_ref();
-        let ways = self.ways.iter().filter(move |_| chosen.is_some());
-        ways.filter(move |w| Some(&w.name) != chosen)
+        let is_old = |w: &&Way| !self.is_open && self.chosen.as_ref() != Some(&w.name);
+        self.ways.iter().filter(is_old)
     }
 
     pub(super) fn applies_to(&self, path: &str, is_test: bool) -> bool {
-        (self.include_tests || !is_test) && self.files.as_ref().is_none_or(|f| f.matches(path))
+        (self.tests || !is_test)
+            && (self.within.is_empty() || self.within_patterns.matches(path))
+            && !self.except_patterns.matches(path)
     }
 
-    /// The name of a way and a line, for each place that does this job.
-    pub(super) fn find(
-        &self,
-        path: &str,
-        root: Node,
-        language: Language,
-        source: &[u8],
-    ) -> Vec<(&str, usize)> {
-        let ways = self.ways.iter();
-        ways.filter_map(|way| Some((way, way.pattern.as_ref()?)))
-            .flat_map(|(way, pattern)| {
-                let found = pattern.find(path, root, language, source);
-                found
-                    .into_iter()
-                    .map(|m| (way.name.as_str(), first_line(m.node)))
-            })
-            .collect()
+    pub(super) fn includes_tests(&self) -> bool {
+        self.tests
+    }
+}
+
+impl StandardSource {
+    /// Every line has to do something.
+    fn problem(&self) -> Option<String> {
+        let is_decided = self.chosen.is_some() || !self.ban.is_empty();
+        if !self.options.is_empty() && is_decided {
+            return Some("`options` is for before deciding. Then it is `use` and `ban`".into());
+        }
+        if self.options.len() == 1 {
+            return Some("one of the `options` is not a choice".into());
+        }
+        if self.options.is_empty() && self.ban.is_empty() && self.check.is_none() {
+            return Some("it enforces nothing. Give it something to `ban`, or a `check`".into());
+        }
+        let mut names: Vec<&String> = self.options.iter().chain(&self.ban).collect();
+        names.extend(&self.chosen);
+        if let Some(twice) = names
+            .iter()
+            .enumerate()
+            .find(|(i, n)| names[..*i].contains(n))
+        {
+            return Some(format!("{} is there twice", twice.1));
+        }
+        let mut unused = self.swap.keys().chain(self.find.keys());
+        let unused = unused.find(|name| !names.contains(name))?;
+        Some(format!("nothing uses {unused}"))
+    }
+
+    fn way(&self, name: &str) -> Result<Way, String> {
+        let finder = match self.find.get(name) {
+            Some(find) => find.finder(self.tests)?,
+            None => Finder::Name(target(name)?),
+        };
+        let swap = self.swap.get(name);
+        let swap = swap.map(|new| Ok::<_, String>((new.clone(), target(new)?)));
+        Ok(Way {
+            name: name.to_string(),
+            finder,
+            swap: swap.transpose()?,
+        })
+    }
+}
+
+fn target(name: &str) -> Result<Target, String> {
+    Target::parse(name).ok_or_else(|| {
+        "Codling can only follow full names in Rust so far, such as std::time::Instant. For \
+         anything else, describe the code in [find.NAME], or let another tool `check` it"
+            .into()
+    })
+}
+
+impl FindSource {
+    fn finder(&self, include_tests: bool) -> Result<Finder, String> {
+        let source = PatternSource {
+            query: &self.query,
+            inside: self.inside.as_deref(),
+            allowed_per_function: self.allowed_per_function,
+            include_tests,
+        };
+        if self.languages.is_empty() {
+            return Err("name at least one of `languages` to search".into());
+        }
+        let pattern = Pattern::new(&source, &self.languages)?;
+        let rewrite = self.rewrite.clone().map(|text| Rewrite {
+            text,
+            import: self.import.clone(),
+        });
+        match rewrite.as_ref().and_then(|r| r.problem(&pattern)) {
+            Some(problem) => Err(problem),
+            None => Ok(Finder::Query(Box::new(pattern), rewrite)),
+        }
     }
 }

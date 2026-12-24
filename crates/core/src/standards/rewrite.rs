@@ -2,7 +2,7 @@
 //! the same result, and code that would no longer parse is left alone.
 
 use super::pattern::{Match, Pattern};
-use super::standard::{Standard, Way};
+use super::standard::{Finder, Standard, Way};
 use crate::Language;
 use crate::source::parse;
 use std::ops::Range;
@@ -34,10 +34,7 @@ enum Piece<'a> {
 }
 
 impl Rewrite {
-    pub fn problem(&self, pattern: Option<&Pattern>) -> Option<String> {
-        let Some(pattern) = pattern else {
-            return Some("a `rewrite` needs a `query`".into());
-        };
+    pub fn problem(&self, pattern: &Pattern) -> Option<String> {
         let unknown = self.pieces().into_iter().find_map(|piece| match piece {
             Piece::Capture(name) if !pattern.has_capture(name) => Some(name),
             _ => None,
@@ -80,28 +77,29 @@ impl Rewrite {
 }
 
 /// Moves what it can. Nothing if there was nothing to move.
-pub(super) fn rewrite(standard: &Standard, path: &str, source: &str) -> Option<Rewritten> {
-    let language = Language::from_path(path)?;
+pub(super) fn rewrite(
+    standard: &Standard,
+    language: Language,
+    source: &str,
+) -> Option<(String, usize)> {
     let mut text = source.to_string();
     let mut moved = 0;
     for way in standard.old_ways() {
-        let Some((new, count)) = rewrite_way(way, path, language, &text) else {
+        let Some((new, count)) = rewrite_way(way, language, &text) else {
             continue;
         };
         (text, moved) = (new, moved + count);
     }
-    (moved > 0).then(|| Rewritten {
-        path: path.to_string(),
-        text,
-        moved,
-    })
+    (moved > 0).then_some((text, moved))
 }
 
 /// Goes round until nothing is left, or a round does not help.
-fn rewrite_way(way: &Way, path: &str, language: Language, source: &str) -> Option<(String, usize)> {
-    let (pattern, rewrite) = (way.pattern.as_ref()?, way.rewrite.as_ref()?);
+fn rewrite_way(way: &Way, language: Language, source: &str) -> Option<(String, usize)> {
+    let Finder::Query(pattern, Some(rewrite)) = &way.finder else {
+        return None;
+    };
     let count = |tree: &Tree, text: &str| {
-        let found = pattern.find(path, tree.root_node(), language, text.as_bytes());
+        let found = pattern.find(tree.root_node(), language, text.as_bytes());
         found.len()
     };
     let mut text = source.to_string();
@@ -109,7 +107,7 @@ fn rewrite_way(way: &Way, path: &str, language: Language, source: &str) -> Optio
     let at_start = count(&tree, &text);
     let mut left = at_start;
     for _ in 0..MOST_ROUNDS {
-        let found = pattern.find(path, tree.root_node(), language, text.as_bytes());
+        let found = pattern.find(tree.root_node(), language, text.as_bytes());
         let mut new = replace_outermost(&text, &found, rewrite);
         if let Some(import) = &rewrite.import {
             new = with_import(new, import, language)?;
@@ -145,7 +143,7 @@ fn replace_outermost(source: &str, found: &[Match], rewrite: &Rewrite) -> String
 }
 
 /// Adds the line after the other imports, unless it is there.
-fn with_import(text: String, import: &str, language: Language) -> Option<String> {
+pub(super) fn with_import(text: String, import: &str, language: Language) -> Option<String> {
     let import = import.trim();
     if text.lines().any(|line| line.trim() == import) {
         return Some(text);

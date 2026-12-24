@@ -41,8 +41,7 @@ shell:
 lint:
 	$(RUN) sh -c 'cargo fmt --all --check \
 		&& cargo clippy --workspace --all-targets --locked -- -D warnings \
-		&& cargo clippy -p codling --features telemetry --locked -- -D warnings \
-		&& dev/ships.sh'
+		&& cargo clippy -p codling --features telemetry --locked -- -D warnings'
 
 # Codling checks itself: no more debt, and nothing against its own standards.
 self:

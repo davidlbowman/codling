@@ -1,5 +1,6 @@
 //! Copies standards into this repo, so nobody else can change them later.
 
+use crate::output::say;
 use crate::repo::Repo;
 use anyhow::{Context, Result, bail, ensure};
 use codling_core::{LIBRARY, STANDARDS_DIRECTORY, Standard, git, standard_files, standard_path};
@@ -16,7 +17,7 @@ pub fn add(repo: &Repo, source: &str) -> Result<()> {
         Standard::parse(name, text)?;
         let path = standard_path(&repo.root, name);
         if path.exists() {
-            println!("Kept your own {name}.");
+            say!("Kept your own {name}.");
         } else {
             new.push((path, with_origin(name, text, &from)?));
         }
@@ -25,7 +26,10 @@ pub fn add(repo: &Repo, source: &str) -> Result<()> {
     for (path, text) in &new {
         fs::write(path, text)?;
         let name = path.file_name().unwrap_or_default();
-        println!("Added {STANDARDS_DIRECTORY}/{}.", name.to_string_lossy());
+        say!("Added {STANDARDS_DIRECTORY}/{}.", name.to_string_lossy());
+        if let Some(check) = Standard::parse("", text)?.check {
+            say!("`codling check --strict` will run `{check}` for it. Read that first.");
+        }
     }
     Ok(())
 }

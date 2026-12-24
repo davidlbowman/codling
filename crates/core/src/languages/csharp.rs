@@ -42,6 +42,7 @@ pub(super) const RULES: Rules = Rules {
     reach,
     is_shared_name,
     import_kinds: &["using_directive"],
+    names: None,
     imports: no_cycles,
     import_style: ImportStyle::Path,
 };

@@ -6,7 +6,7 @@ mod choose;
 
 use crate::agent::{Codemod, is_outdated, sync};
 use crate::args::{StandardAction, StandardArgs};
-use crate::output::{places, print, print_json};
+use crate::output::{places, print, print_json, say};
 use crate::repo::Repo;
 use crate::reports::standards::{StandardsReport, measure};
 use crate::screen::advise;
@@ -32,16 +32,16 @@ pub fn run(repo: &Repo, args: &StandardArgs) -> Result<()> {
     let standards = Standards::read(&repo.root)?;
     if args.action.is_some() {
         for file in sync(&repo.root, &standards)? {
-            println!("Updated {file}, so agents know.");
+            say!("Updated {file}, so agents know.");
         }
-        println!();
+        say!();
     }
     let report = measure(repo, &standards)?;
     if args.json {
         return print_json(&report);
     }
     if standards.all.is_empty() {
-        println!("This codebase has no standards yet. Start with one.");
+        say!("This codebase has no standards yet. Start with one.");
     }
     print(|out| report.write(out, args.top))?;
     advise(&advice(repo, &standards, &report));
@@ -59,31 +59,31 @@ fn move_code(repo: &Repo, name: &str, dry_run: bool) -> Result<()> {
     let standards = Standards::read(&repo.root)?;
     let standard = find(&standards, name)?;
     ensure!(
-        standard.chosen.is_some(),
+        !standard.is_open,
         "choose a way first, with `codling standard use {name} WAY`"
     );
     ensure!(
         standard.old_ways().any(Way::is_movable),
-        "no old way of {name} has a `rewrite`, so an agent has to move it: codling steer"
+        "{name} does not say what to `swap` or `rewrite`, so an agent has to move it: codling steer"
     );
     let codemod = Codemod::plan(repo, &standards, name)?;
     for (path, moved) in codemod.files() {
-        println!("  {moved:>4}  {path}");
+        say!("  {moved:>4}  {path}");
     }
     let moved = places(codemod.moved());
     if dry_run {
-        println!("{moved} would move. Nothing changed.");
+        say!("{moved} would move. Nothing changed.");
         return Ok(());
     }
     codemod.write(repo)?;
-    println!("Moved {moved}. Look at them with git diff, and run your tests.");
+    say!("Moved {moved}. Look at them with git diff, and run your tests.");
     Ok(())
 }
 
 fn remove(repo: &Repo, name: &str) -> Result<()> {
     find(&Standards::read(&repo.root)?, name)?;
     fs::remove_file(standard_path(&repo.root, name))?;
-    println!("Removed {STANDARDS_DIRECTORY}/{name}.toml.");
+    say!("Removed {STANDARDS_DIRECTORY}/{name}.toml.");
     Ok(())
 }
 

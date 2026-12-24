@@ -1,4 +1,5 @@
 use crate::agent::SKILL;
+use crate::output::say;
 use crate::repo::Repo;
 use anyhow::{Context, Result, ensure};
 use std::fs;
@@ -15,7 +16,7 @@ pub fn run(repo: &Repo) -> Result<()> {
     );
     fs::create_dir_all(path.parent().context("the skill has a directory")?)?;
     fs::write(&path, SKILL)?;
-    println!(
+    say!(
         "Your agent can now help you choose a standard. The skill is in {PATH}.\n\n\
          What now?\n  \
          Start Claude Code here and type   /steer-codebase\n  \

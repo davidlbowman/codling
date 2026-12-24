@@ -5,7 +5,9 @@ description: Find out what a codebase does in more than one way, help its owner 
 
 # Steering a codebase
 
-Agents copy the code they find. So a codebase needs one way to do each thing, a line that says which, and a check that fails otherwise. The standard belongs to the owner. You find the facts and recommend, and they choose.
+Agents copy the code they find. So a codebase needs one way to do each thing, and a check that fails otherwise. The standard belongs to the owner. You find the facts and recommend, and they choose.
+
+Codling measures, and you never do. A standard is data that gives the same answer every time, not advice. If you cannot write it that way, it is not a standard yet, so say so and leave it out.
 
 Start small. One standard that is finished beats ten that are half done.
 
@@ -37,46 +39,56 @@ How code looks comes last, or not at all.
 
 ## 2. Let Codling count, then let them choose
 
-Write a file in `codling/` for each of the first few, at most three, without `use`:
+Write a file in `codling/` for each of the first few, at most three. List the ways there are now in `options`:
+
+```toml
+# codling/clock.toml
+# Tests cannot control the time when code reads it directly.
+in = ["crates/*/src"]
+options = ["std::time::Instant::now", "crate::clock::now"]
+```
+
+In Rust and Rattle, give the full path of a function, type, module or macro (`std::println!`). `a::b::*` is everything directly in `a::b`, but each thing in it can still use itself. Codling follows imports, renames and re-exports, so it finds every place that names it. It cannot see a method that is called with a dot, so ban its type, or let a compiler check it.
+
+For other languages, or for how code looks, describe it with a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), where `@here` marks the place to count:
 
 ```toml
 # codling/http-client.toml
-job = "Calling other services"
-why = "Each fetch handles errors and retries differently"
-languages = ["typescript", "tsx"]
+# Each fetch handles errors and retries differently.
+except = ["src/api"]
+options = ["request", "fetch"]
 
-[ways.client]
-how = "Use a function from src/api"
+[find.request]
+languages = ["typescript", "tsx"]
 query = '''
-(import_statement source: (string) @from (#match? @from "src/api")) @here
+(call_expression function: (identifier) @name (#eq? @name "request")) @here
 '''
 
-[ways.fetch]
-how = "calling `fetch`"
-except = ["src/api/"]
+[find.fetch]
+languages = ["typescript", "tsx"]
 query = '''
 (call_expression function: (identifier) @name (#eq? @name "fetch")) @here
 '''
 ```
 
-`query` is a tree-sitter query, and `@here` marks the place to count. For the way you would choose, write `how` as an instruction. For the others, name what people do now. `languages` can be `csharp`, `go`, `javascript`, `python`, `rattle`, `rust`, `typescript` and `tsx`.
-
 | Field | What it does |
 | --- | --- |
-| `files` | Only look in these paths, written as in `.gitignore` |
-| `include_tests` | Also look in tests, demos and benchmarks, also in Rust `#[cfg(test)]` |
-| `checked_by` | Another tool that fails when someone goes against it |
-| `except`, in a way | Paths where that way is fine |
-| `inside`, in a way | A second query. Only code within its `@here` counts |
-| `rewrite`, in a way | What to write in place of the `@here` code. `@name` stands for what the query captured, `@@` for a plain `@` |
-| `import`, in a way | A line the rewritten code needs at the top of the file |
-| `allowed_per_function`, in a way | How many are fine in one function |
+| `in`, `except` | Paths, written as in `.gitignore` |
+| `options` | The ways there are, while nobody has decided |
+| `use`, `ban` | What was decided. `use` can be left out |
+| `check` | A command that has to succeed, for what only another tool can see |
+| `tests` | `true` to also look in tests, demos and benchmarks |
+| `swap` | A name that can take the place of a banned one everywhere |
+| `find.NAME` | A query, with `languages`. These go in it: |
+| `inside` | A second query. Only code within its `@here` counts |
+| `allowed_per_function` | How many are fine in one function |
+| `rewrite`, `import` | What to write in place of the `@here` code, and a line that needs at the top of the file |
 
-Keep queries short. If one needs more than a few lines, count something simpler that finds most places. Tests are left out already, also ones in the same file. The way you would choose can go without a `query` when it is hard to count.
+There is no field for a description. A `#` comment can say why, but Codling only holds what the fields say. `languages` can be `csharp`, `go`, `javascript`, `python`, `rattle`, `rust`, `typescript` and `tsx`. Keep queries short. Tests are left out already, also ones in the same file.
 
 Run `codling standard --top 20` and open a few of the places. If one should not count, fix the query. Never report a count that you did not check.
 
-If a tool can check it better than a query, set `checked_by`, leave out `query`, and turn the tool on. Use the first of these that can: the compiler, a tool the repo already has, the tool made by the owners of the language or library, a well-known linter. Check in its docs or by running it that the rule exists.
+If another tool knows more than names and queries can say, give its command as `check` and turn it on. Use the first of these that can: the compiler, a tool the repo already has, the tool made by the owners of the language or library, a well-known linter. Check in its docs or by running it that the rule exists. `codling check --strict` runs the command.
 
 | Language | Look at first |
 | --- | --- |
@@ -92,18 +104,26 @@ They can also borrow a standard. `codling standard add` copies one from a file, 
 
 ## 3. Hold it
 
-`codling standard use http-client client` writes down the choice, and tells agents in `CLAUDE.md` or `AGENTS.md`. From then on `codling check --strict` fails when a change adds an old place, while the ones already there can stay for now. Make sure it runs in CI or before a commit.
+`codling standard use http-client request` puts it in `use`, and everything else in `ban`. It also tells agents in `CLAUDE.md` or `AGENTS.md`, in words made from the fields. From then on `codling check --strict` fails when a change adds an old place, while the ones already there can stay for now. Make sure it runs in CI or before a commit.
 
 Never edit the block in `CLAUDE.md` by hand. Change the file in `codling/` and run `codling standard sync`.
 
 ## 4. Move the old code
 
-If they want the old code moved, first build the one place that things should go through. Then let Codling move as much as it can. The same change in many places is a job for a `rewrite`, not for you:
+If they want the old code moved, first build the one place that things should go through. Then let Codling move as much as it can. The same change in many places is a job for a codemod, not for you.
+
+In Rust and Rattle, `swap` puts one name in the place of another, and fixes the imports:
 
 ```toml
-[ways.fetch]
-how = "calling `fetch`"
-except = ["src/api/"]
+[swap]
+"std::time::Instant::now" = "crate::clock::now"
+```
+
+With a query, `rewrite` says what to write. `@name` stands for what the query captured, and `@@` for a plain `@`:
+
+```toml
+[find.fetch]
+languages = ["typescript", "tsx"]
 query = '''
 (call_expression function: (identifier) @name (#eq? @name "fetch")
   arguments: (arguments . (_) @url .)) @here
@@ -112,7 +132,7 @@ rewrite = "request(@url)"
 import = 'import { request } from "@/api/client";'
 ```
 
-Only write one when the new code does the same as the old code everywhere the query matches. Capture less, or split a way in two, until that is true. Here, only calls with one argument match, so calls with options are another way, without a `rewrite`. Run `codling standard move http-client --dry-run`, then without `--dry-run`, then read the diff and run the tests.
+Only do this when the new code does the same as the old code everywhere it matches. Capture less, or split it in two, until that is true. Here, only calls with one argument match, so calls with options need a `find` of their own, without a `rewrite`. Run `codling standard move http-client --dry-run`, then without `--dry-run`, then read the diff and run the tests.
 
 Move by hand only what differs from place to place, in small batches that each pass the tests, starting with the code that changes most, because it is copied most. `codling standard` shows how many places are left.
 
@@ -120,4 +140,4 @@ Finish it. When the old way is gone, delete its helpers, its dependency and any 
 
 ## Changing direction
 
-Treat a change of mind as normal. To choose another way, run `codling standard use` again. For a better way that is not there yet, add it to `[ways]` first, then use it. The old choice becomes old code, and Codling counts down from there. Never add a second standard for the same job. To drop one, use `codling standard remove`.
+Treat a change of mind as normal. To choose another way, run `codling standard use` again. For a better way that is not there yet, put it in `use` and the old one in `ban`. The old choice becomes old code, and Codling counts down from there. Never add a second standard for the same job. To drop one, use `codling standard remove`.

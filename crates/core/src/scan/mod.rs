@@ -20,7 +20,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 /// Goes up whenever the shape or meaning of [`Scan`] changes.
-pub const SCHEMA_VERSION: u32 = 6;
+pub const SCHEMA_VERSION: u32 = 7;
 
 const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
 
@@ -109,19 +109,20 @@ fn discover_wanted(root: &Path, settings: &Settings) -> io::Result<Discovered> {
     Ok(found)
 }
 
-/// Calls `read` with the path and contents of every file that people wrote.
+/// Calls `read` with the path and contents of every file that people wrote. Also
+/// returns the directories of packages.
 pub(crate) fn read_disk<T: Send>(
     root: &Path,
     settings: &Settings,
     read: impl Fn(&str, &[u8]) -> T + Sync,
-) -> io::Result<Vec<T>> {
-    let sources = discover_wanted(root, settings)?.sources;
-    let results = sources.par_iter().filter_map(|source| {
+) -> io::Result<(Vec<T>, Vec<String>)> {
+    let found = discover_wanted(root, settings)?;
+    let results = found.sources.par_iter().filter_map(|source| {
         // A scan already reports files that cannot be read.
         let bytes = std::fs::read(&source.path).ok()?;
         is_handwritten(&source.relative, &bytes).then(|| read(&source.relative, &bytes))
     });
-    Ok(results.collect())
+    Ok((results.collect(), found.packages))
 }
 
 fn is_handwritten(path: &str, bytes: &[u8]) -> bool {

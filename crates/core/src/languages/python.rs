@@ -44,6 +44,7 @@ pub(super) const RULES: Rules = Rules {
         "import_from_statement",
         "future_import_statement",
     ],
+    names: None,
     imports,
     import_style: ImportStyle::Module,
 };

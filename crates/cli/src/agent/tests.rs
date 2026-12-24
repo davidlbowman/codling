@@ -32,7 +32,7 @@ impl<'a> Tests<'a> {
         };
         println!("Running `{command}`.");
         let started = Instant::now();
-        let failure = in_span("tests", || run_tests(repo, command))?;
+        let failure = in_span("tests", || run_command(repo, command))?;
         self.time += started.elapsed();
         if let Some(output) = &failure {
             println!("{output}\n");
@@ -41,19 +41,19 @@ impl<'a> Tests<'a> {
     }
 }
 
-/// The end of the output, if they fail.
-fn run_tests(repo: &Repo, test: &str) -> Result<Option<String>> {
+/// The end of the output, if the command fails.
+pub(super) fn run_command(repo: &Repo, command: &str) -> Result<Option<String>> {
     let (shell, flag) = if cfg!(windows) {
         ("cmd", "/C")
     } else {
         ("sh", "-c")
     };
     let output = Command::new(shell)
-        .args([flag, test])
+        .args([flag, command])
         .current_dir(&repo.root)
         .stdin(Stdio::null())
         .output()
-        .with_context(|| format!("cannot run `{test}`"))?;
+        .with_context(|| format!("cannot run `{command}`"))?;
     if output.status.success() {
         return Ok(None);
     }

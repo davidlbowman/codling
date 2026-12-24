@@ -1,3 +1,4 @@
+use crate::output::say;
 use crate::repo::Repo;
 use anyhow::{Context, Result, ensure};
 use codling_core::git;
@@ -24,7 +25,7 @@ pub fn run(repo: &Repo) -> Result<()> {
     }
     fs::write(&path, format!("#!/bin/sh\n{script}"))?;
     make_executable(&path)?;
-    println!(
+    say!(
         "Your codling now reacts to each commit you make here.\nDelete {} to stop.",
         path.display()
     );

@@ -5,16 +5,14 @@ use std::fs;
 use std::process::Command;
 
 const CLIENT: &str = r#"# Ask the platform team.
-job = "Calling other services"
-why = "One place handles errors"
-languages = ["python"]
+options = ["old", "new"]
 
-[ways.old]
-how = "old_client()"
+[find.old]
+languages = ["python"]
 query = '(call function: (identifier) @name (#eq? @name "old_client")) @here'
 
-[ways.new]
-how = "Use new_client()"
+[find.new]
+languages = ["python"]
 query = '(call function: (identifier) @name (#eq? @name "new_client")) @here'
 "#;
 
@@ -56,7 +54,7 @@ fn it_goes_from_mixed_to_chosen_to_held_to_changed() {
     let mixed = run(&repo, &["standard"]);
     assert!(mixed.contains("not decided"), "{mixed}");
     assert!(
-        mixed.contains("codling standard use client WAY    (new or old)"),
+        mixed.contains("codling standard use client WAY    (old or new)"),
         "{mixed}"
     );
     assert!(is_held("old_client()\nold_client()\nold_client()\n"));
@@ -66,10 +64,11 @@ fn it_goes_from_mixed_to_chosen_to_held_to_changed() {
     assert!(chosen.contains("2 places left"), "{chosen}");
     assert!(chosen.contains("a.py:1") && !chosen.contains("a.py:3"));
     let file = read(&repo, "codling/client.toml");
-    assert!(file.starts_with("# Ask the platform team.\njob = "));
-    assert!(read(&repo, "CLAUDE.md").contains(
-        "- **Calling other services:** Use new_client(). Not old_client(). One place handles"
-    ));
+    assert!(file.starts_with("# Ask the platform team.\nuse = \"new\"\nban = [\"old\"]\n"));
+    assert!(
+        read(&repo, "CLAUDE.md")
+            .contains("- Everywhere: use `new`, not `old`. (`codling/client.toml`)")
+    );
 
     assert!(is_held("old_client()\nnew_client()\nnew_client()\n"));
     assert!(!is_held("old_client()\nold_client()\nold_client()\n"));
@@ -85,7 +84,7 @@ fn dropping_one_leaves_nothing_behind() {
     let repo = repo_with_mixed_clients();
     repo.write("CLAUDE.md", "# Ours\n");
     run(&repo, &["standard", "use", "client", "new"]);
-    assert!(read(&repo, "CLAUDE.md").contains("new_client"));
+    assert!(read(&repo, "CLAUDE.md").contains("use `new`"));
     let text = run(&repo, &["standard", "remove", "client"]);
     assert!(text.contains("no standards yet"), "{text}");
     assert_eq!(read(&repo, "CLAUDE.md").trim(), "# Ours");
@@ -118,7 +117,7 @@ fn others_standards_are_copied_with_their_origin() {
 #[test]
 fn a_broken_file_adds_nothing() {
     let repo = TestRepo::with_commit(&[("a.py", "x = 1\n")]);
-    let theirs = TestRepo::with_files(&[("good.toml", CLIENT), ("worse.toml", "job = 1")]);
+    let theirs = TestRepo::with_files(&[("good.toml", CLIENT), ("worse.toml", "ban = 1")]);
     let (worked, text) = codling(&repo, &["standard", "add", theirs.root().to_str().unwrap()]);
     assert!(!worked && text.contains("standard worse"), "{text}");
     assert!(!repo.root().join("codling").exists());
@@ -130,7 +129,7 @@ fn strict_checks_want_agents_to_know() {
     run(&repo, &["standard", "use", "client", "new"]);
     assert!(codling(&repo, &["check", "--strict"]).0);
     let file = read(&repo, "codling/client.toml");
-    repo.write("codling/client.toml", &file.replace("Use new", "Call new"));
+    repo.write("codling/client.toml", &format!("in = [\"*.py\"]\n{file}"));
     let (held, text) = codling(&repo, &["check", "--strict"]);
     assert!(!held && text.contains("codling standard sync"), "{text}");
     run(&repo, &["standard", "sync"]);
@@ -140,8 +139,8 @@ fn strict_checks_want_agents_to_know() {
 #[test]
 fn old_code_moves_without_an_agent() {
     let movable = CLIENT.replace(
-        "how = \"old_client()\"",
-        "how = \"old_client()\"\nrewrite = \"new_client()\"",
+        "\n\n[find.new]",
+        "\nrewrite = \"new_client()\"\n\n[find.new]",
     );
     let repo = TestRepo::with_commit(&[
         ("codling/client.toml", &movable),
@@ -160,4 +159,31 @@ fn old_code_moves_without_an_agent() {
         "{text}"
     );
     assert_eq!(read(&repo, "a.py"), "new_client()\n".repeat(3));
+}
+
+#[test]
+fn another_tool_can_hold_a_standard() {
+    let check = "in = [\"*.py\"]\ncheck = \"grep -q new_client a.py\"\n";
+    let repo = TestRepo::with_commit(&[("codling/tool.toml", check), ("a.py", "new_client()\n")]);
+    run(&repo, &["standard", "sync"]);
+    assert!(read(&repo, "CLAUDE.md").contains("In `*.py`: `grep -q new_client a.py` has to pass."));
+    run(&repo, &["check", "--strict"]);
+    repo.write("a.py", "x = 1\n");
+    run(&repo, &["check"]);
+    let (held, text) = codling(&repo, &["check", "--strict"]);
+    assert!(!held && text.contains("tool is not held"), "{text}");
+}
+
+/// Nobody has to read all of the output.
+#[test]
+#[cfg(unix)]
+fn output_can_be_cut_off() {
+    let repo = repo_with_mixed_clients();
+    let script = "\"$0\" standard | true; test ${PIPESTATUS[0]} = 0";
+    let output = Command::new("bash")
+        .args(["-c", script, env!("CARGO_BIN_EXE_codling")])
+        .current_dir(repo.root())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
 }

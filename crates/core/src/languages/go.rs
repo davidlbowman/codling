@@ -37,6 +37,7 @@ pub(super) const RULES: Rules = Rules {
     reach,
     is_shared_name: grammar_says,
     import_kinds: &["import_declaration"],
+    names: None,
     // Go forbids import cycles.
     imports: no_cycles,
     import_style: ImportStyle::Path,

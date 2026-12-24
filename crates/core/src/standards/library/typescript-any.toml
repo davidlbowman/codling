@@ -1,13 +1,8 @@
-job = "Typing values TypeScript does not know"
-use = "real-types"
-why = "any turns off type checking for everything it touches"
+# It turns off type checking for everything it touches. Use unknown and check it.
+ban = ["any"]
+
+[find.any]
 languages = ["typescript", "tsx"]
-
-[ways.real-types]
-how = "Write the real type, or use unknown and check it"
-
-[ways.any]
-how = "`any`"
 query = '''
 ((predefined_type) @here (#eq? @here "any"))
 '''

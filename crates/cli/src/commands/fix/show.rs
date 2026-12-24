@@ -2,6 +2,7 @@
 
 use crate::agent::{Attempt, Outcome};
 use crate::creature::{draw_hit, progress};
+use crate::output::say;
 use crate::repo::Repo;
 use crate::reports::check::CheckReport;
 use crate::screen::{beside, show, use_color};
@@ -22,7 +23,7 @@ pub fn show_outcome(repo: &Repo, order: &WorkOrder, outcome: &Outcome) -> Result
             }
         }
         Outcome::Unchanged | Outcome::Planned => {
-            println!("The agent changed nothing. Its reason is above.");
+            say!("The agent changed nothing. Its reason is above.");
             Ok(())
         }
         Outcome::Lost(loss) => mourn(story.as_ref(), order, &loss.reason()),
@@ -97,6 +98,6 @@ fn mourn(story: Option<&Story>, order: &WorkOrder, reason: &str) -> Result<()> {
         let picture = draw_creature(story, Feeling::Hurt, 0);
         show(&beside(&picture, use_color(), &text))?;
     }
-    println!("{reason}");
+    say!("{reason}");
     Ok(())
 }

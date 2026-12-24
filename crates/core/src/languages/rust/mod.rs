@@ -1,3 +1,5 @@
+mod names;
+
 use super::Reach;
 use super::rules::{ImportStyle, Rules, as_written, grammar_says, no_cycles, no_field};
 use super::syntax::{bytes, has_child, is_comment, own_name, text};
@@ -34,6 +36,7 @@ pub(super) const RULES: Rules = Rules {
     reach,
     is_shared_name: grammar_says,
     import_kinds: &["use_declaration"],
+    names: Some(names::NAMES),
     // Modules in one crate are compiled together.
     imports: no_cycles,
     import_style: ImportStyle::Path,

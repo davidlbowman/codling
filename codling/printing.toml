@@ -1,0 +1,7 @@
+# `println!` crashes when nobody reads the output anymore, as in `codling | head`.
+in = ["crates/cli/src"]
+use = "crate::output"
+ban = ["std::println!", "std::print!"]
+
+[swap]
+"std::println!" = "crate::output::say"

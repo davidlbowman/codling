@@ -1,7 +1,2 @@
-job = "Separating what ships from what does not"
-use = "by-directory"
-why = "Anyone can see what a release contains by looking at the top directories"
-checked_by = "make lint, with dev/ships.sh"
-
-[ways.by-directory]
-how = "Code in a release goes in `crates/`. Tools for working on Codling go in `dev/`, and `crates/` only uses them in tests or behind the `telemetry` feature"
+# Everything in `crates/` ships, and nothing in `dev/` does.
+check = "dev/ships.sh"

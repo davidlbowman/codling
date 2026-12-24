@@ -6,6 +6,7 @@
 
 mod csharp;
 mod go;
+mod names;
 mod python;
 mod rattle;
 mod reach;
@@ -14,6 +15,7 @@ mod rust;
 mod script;
 mod syntax;
 
+pub(crate) use names::{Name, NameRules, Outline, Scope};
 pub use reach::Reach;
 pub use rules::Import;
 pub(crate) use rules::{ImportStyle, Rules};

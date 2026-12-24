@@ -1,5 +1,4 @@
 //! Times each stage of the analysis: `cargo run --release --example timing REPO`
-#![expect(clippy::disallowed_methods, clippy::disallowed_macros)]
 
 use codling_core::{Assessment, CopyIndex, Limits, find_cycles, scan};
 use std::path::Path;

@@ -1,0 +1,4 @@
+# When commands use each other, changing one can break another. What they share
+# goes in `agent`, `reports` or `creature`.
+in = ["crates/cli/src/commands"]
+ban = ["crate::commands::*"]

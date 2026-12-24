@@ -46,7 +46,7 @@ Inside `crates/core/src`, data flows one way:
 3. `scan` measures every file on disk or in a commit.
 4. `debt` finds the four kinds of debt and adds them up.
 5. `work_orders` ranks debt and says how to fix it, using `git` history.
-6. `standards` counts how each job is done, and what goes against what a team chose. It has no effect on debt.
+6. `standards` finds what a team banned, and moves it where it can. It has no effect on debt. `names.rs` finds out what a name refers to, and refuses to guess.
 7. `timeline` and `compare` look at debt over time and between versions.
 
 Inside `crates/cli/src`, commands sit on top and never use each other. What they share is below them:
@@ -55,12 +55,14 @@ Inside `crates/cli/src`, commands sit on top and never use each other. What they
 - `agent` sends a coding agent, runs the tests, judges the work, tells agents about the standards, and moves old code that does not need an agent. There is one judge for every command.
 - `creature` draws what several commands show.
 
-`codling/` has rules like these as files, and `codling standard` shows them. `make check` and CI fail when a change goes against one, or adds debt.
+`codling/` has rules like these, and `codling standard` shows them. `make check` and CI fail when a change goes against one, or adds debt.
 
 ## Rules
 
 - **[PHILOSOPHY.md](PHILOSOPHY.md) decides what counts as debt.** Its beliefs say what evidence they have, so keep that current.
 - **Same commit, same answer.** Core has no clock, network or randomness, and no model that scores code. Use whole numbers for anything that is compared.
+- **Agents change code, and Codling measures it.** Nothing an agent says has an effect on what counts.
+- **A standard is exact or it is refused.** Before changing how names are followed, ban the same names with clippy and compare every line.
 - **Being quiet beats being wrong.** Leave out a finding when it might be false.
 - **Test ideas on real repos.** Before and after changing `work_orders/rank.rs`, run `make eval`.
 - **Raise the version when results change:** `SCHEMA_VERSION` for JSON output, and the `CACHE_VERSION` next to each cache.
@@ -71,4 +73,4 @@ The library is in `crates/core/src/standards/library`, in the same format people
 
 ## Adding a language
 
-Write its file in `crates/core/src/languages`, and list it in `languages/mod.rs`. `Rules` has no defaults, so the compiler asks for everything Codling has to know. If most of it is another language, as Rattle is Rust, start from that one's rules and change what is different, as `rattle.rs` does. A new way to name imports also needs `debt/modules.rs`. Add its grammar to `Cargo.toml` and a case to `crates/core/tests/measure.rs`.
+Write its file in `crates/core/src/languages`, and list it in `languages/mod.rs`. `Rules` has no defaults, so the compiler asks for everything Codling has to know. If most of it is another language, as Rattle is Rust, start from that one's rules and change what is different, as `rattle.rs` does. A new way to name imports also needs `debt/modules.rs`. `names` can be `None` until the language can follow names exactly. Add its grammar to `Cargo.toml` and a case to `crates/core/tests/measure.rs`.

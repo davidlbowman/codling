@@ -17,41 +17,37 @@ pub struct StandardsReport {
 #[derive(Serialize)]
 struct Progress {
     name: String,
-    job: String,
-    why: String,
     #[serde(rename = "use")]
     chosen: Option<String>,
-    checked_by: Option<String>,
+    /// Nobody has decided yet.
+    open: bool,
+    check: Option<String>,
     ways: Vec<WayCount>,
 }
 
 #[derive(Serialize)]
 struct WayCount {
     name: String,
-    how: String,
-    /// Missing if Codling cannot count it.
-    places: Option<usize>,
+    places: usize,
     /// Codling can move it without an agent.
     movable: bool,
 }
 
 pub fn measure(repo: &Repo, standards: &Standards) -> Result<StandardsReport> {
     let places = standards.places(&repo.root, &repo.settings)?;
-    let count = |standard: &Standard, way: &Way| WayCount {
-        name: way.name.clone(),
-        how: way.how.clone(),
-        movable: way.is_movable(),
-        places: way.is_counted().then(|| {
-            let is_here = |p: &&Place| p.standard == standard.name && p.way == way.name;
-            places.iter().filter(is_here).count()
-        }),
+    let count = |standard: &Standard, way: &Way| {
+        let is_here = |p: &&Place| p.standard == standard.name && p.way == way.name;
+        WayCount {
+            name: way.name.clone(),
+            places: places.iter().filter(is_here).count(),
+            movable: way.is_movable(),
+        }
     };
     let measure = |standard: &Standard| Progress {
         name: standard.name.clone(),
-        job: standard.job.clone(),
-        why: standard.why.clone(),
         chosen: standard.chosen.clone(),
-        checked_by: standard.checked_by.clone(),
+        open: standard.is_open,
+        check: standard.check.clone(),
         ways: standard.ways.iter().map(|w| count(standard, w)).collect(),
     };
     Ok(StandardsReport {
@@ -66,21 +62,18 @@ impl Progress {
         self.chosen.as_ref() == Some(&way.name)
     }
 
-    /// Places that still use an old way.
+    /// Places that still use something that is banned.
     fn left(&self) -> usize {
         let old = self.ways.iter().filter(|w| !self.is_chosen(w));
-        old.filter_map(|w| w.places).sum()
+        old.map(|w| w.places).sum()
     }
 
     fn state(&self) -> String {
-        if self.chosen.is_none() {
-            return "not decided".into();
-        }
-        let is_counted = |w: &WayCount| !self.is_chosen(w) && w.places.is_some();
-        match (self.left(), &self.checked_by) {
-            (0, Some(tool)) if !self.ways.iter().any(is_counted) => format!("checked by {tool}"),
-            (0, _) => "done".into(),
-            (left, _) => format!("{} left", places(left)),
+        match (self.open, self.left(), &self.check) {
+            (true, ..) => "not decided".into(),
+            (_, 0, Some(check)) => format!("held by `{check}`"),
+            (_, 0, None) => "done".into(),
+            (_, left, _) => format!("{} left", places(left)),
         }
     }
 }
@@ -89,7 +82,7 @@ impl StandardsReport {
     /// How to choose, if something is not decided. It names every way, because the
     /// most common one can be the problem.
     pub fn how_to_decide(&self) -> Option<(&'static str, String)> {
-        let standard = self.standards.iter().find(|s| s.chosen.is_none())?;
+        let standard = self.standards.iter().find(|s| s.open)?;
         let ways: Vec<&str> = standard.ways.iter().map(|w| w.name.as_str()).collect();
         let ways = ways.join(" or ");
         let step = format!("codling standard use {} WAY    ({ways})", standard.name);
@@ -100,7 +93,7 @@ impl StandardsReport {
     pub fn movable(&self) -> Option<&str> {
         let is_movable = |s: &&Progress| {
             let mut old = s.ways.iter().filter(|w| !s.is_chosen(w));
-            s.chosen.is_some() && old.any(|w| w.movable && w.places > Some(0))
+            !s.open && old.any(|w| w.movable && w.places > 0)
         };
         let standard = self.standards.iter().find(is_movable)?;
         Some(&standard.name)
@@ -113,9 +106,7 @@ impl StandardsReport {
     }
 
     pub fn has_places_left(&self) -> bool {
-        self.standards
-            .iter()
-            .any(|s| s.chosen.is_some() && s.left() > 0)
+        self.standards.iter().any(|s| !s.open && s.left() > 0)
     }
 
     /// `top` is how many places to list for each standard.
@@ -128,27 +119,25 @@ impl StandardsReport {
     }
 
     fn write_one(&self, out: Out, standard: &Progress, width: usize, top: usize) -> Result<()> {
-        let mark = match (&standard.chosen, standard.left()) {
-            (None, _) => "?",
-            (Some(_), 0) => "✓",
-            (Some(_), _) => "✗",
+        let mark = match (standard.open, standard.left()) {
+            (true, _) => "?",
+            (false, 0) => "✓",
+            (false, _) => "✗",
         };
         let (name, state) = (&standard.name, standard.state());
-        writeln!(out, "{mark} {name:<width$}  {}: {state}", standard.job)?;
+        writeln!(out, "{mark} {name:<width$}  {state}")?;
         if mark == "✓" {
             return Ok(());
         }
-        writeln!(out, "    {}", standard.why)?;
         for way in &standard.ways {
-            let label = if standard.is_chosen(way) {
-                "use"
-            } else {
-                "   "
+            let label = match (standard.open, standard.is_chosen(way)) {
+                (true, _) => "   ",
+                (false, true) => "use",
+                (false, false) => "ban",
             };
-            let count = way.places.map_or("?".into(), |n| n.to_string());
-            writeln!(out, "    {label} {count:>5}  {}: {}", way.name, way.how)?;
+            writeln!(out, "    {label} {:>5}  {}", way.places, way.name)?;
         }
-        if standard.chosen.is_some() {
+        if !standard.open {
             let is_old = |p: &&Place| {
                 p.standard == standard.name && standard.chosen.as_ref() != Some(&p.way)
             };

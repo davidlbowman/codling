@@ -6,6 +6,7 @@ mod show;
 use crate::agent::{Agent, Attempt, Goal, Outcome, Task, Tests};
 use crate::args::{FixArgs, NextQuery};
 use crate::creature::draw_next_foe;
+use crate::output::{print, say};
 use crate::repo::Repo;
 use crate::reports::next::find_work;
 use crate::screen::{advise, show, use_color};
@@ -25,7 +26,7 @@ pub fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
     };
     let work = find_work(repo, &query)?;
     let Some(order) = work.work_orders.first() else {
-        println!("Nothing to fix here. Your codling is thriving.");
+        say!("Nothing to fix here. Your codling is thriving.");
         return Ok(ExitCode::SUCCESS);
     };
     let test = repo.settings.test.as_deref();
@@ -33,7 +34,7 @@ pub fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
     if !args.dry_run {
         show(&draw_next_foe(order, use_color()))?;
         if !tests.pass(repo)? {
-            println!("The tests already fail, so a fix could not be checked.");
+            say!("The tests already fail, so a fix could not be checked.");
             return Ok(ExitCode::FAILURE);
         }
     }
@@ -42,7 +43,7 @@ pub fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
     let standards = Standards::read(&repo.root)?;
     let prompt = prompt::write(order, &standards, test, &start)?;
     if args.dry_run {
-        print!("{prompt}");
+        print(|out| Ok(write!(out, "{prompt}")?))?;
         return Ok(ExitCode::SUCCESS);
     }
 
@@ -54,7 +55,7 @@ pub fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
     };
     let attempt = Attempt::make(repo, &agent, &mut tests, task)?;
     show_outcome(repo, order, &attempt.outcome)?;
-    println!("{}", attempt.describe_time(started.elapsed(), &tests));
+    say!("{}", attempt.describe_time(started.elapsed(), &tests));
     advise(&advice(repo, order, &attempt)?);
 
     let mut facts = attempt.facts(repo, started.elapsed(), &tests)?;
