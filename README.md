@@ -120,7 +120,7 @@ The script and tasks are in [`evals/agent`](evals/agent). Running them starts re
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how the code is organized.
+Codling is open source, but it does not take outside contributions. You are free to fork it. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the code is organized.
 
 ## License
 

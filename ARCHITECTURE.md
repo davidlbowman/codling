@@ -1,4 +1,4 @@
-# Contributing
+# How Codling is organized
 
 You need Rust and git. The toolchain version is in `rust-toolchain.toml`.
 
