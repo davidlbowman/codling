@@ -22,7 +22,7 @@ pub fn run(mut repo: Repo, name: Option<String>, back: usize) -> Result<()> {
         format!("It's {}!", story.title()),
         format!("Power {}", format_power(story.power)),
         String::new(),
-        format!("Commit {SETTINGS_FILE} so your team shares it."),
+        format!("It lives in {SETTINGS_FILE}. Commit that only if you want to share it."),
     ];
     print(|out| {
         writeln!(out, "\nThe egg cracks open...\n")?;
