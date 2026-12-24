@@ -1,5 +1,7 @@
 //! Pieces of a picture made of text.
 
+use crate::output::print;
+use anyhow::Result;
 use codling_core::format_power;
 use codling_pet::{SPRITE_SIZE, Sprite, render_terminal};
 use std::io::{self, IsTerminal};
@@ -68,4 +70,23 @@ pub fn what_now(steps: &[(&str, String)]) -> Vec<String> {
     std::iter::once("What now?".to_string())
         .chain(steps)
         .collect()
+}
+
+pub fn advise(advice: &[(&str, String)]) {
+    println!();
+    for line in what_now(advice) {
+        println!("{line}");
+    }
+}
+
+/// Prints a picture with space around it.
+pub fn show(lines: &[String]) -> Result<()> {
+    print(|out| {
+        writeln!(out)?;
+        for line in lines {
+            writeln!(out, "{line}")?;
+        }
+        writeln!(out)?;
+        Ok(())
+    })
 }

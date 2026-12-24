@@ -1,0 +1,18 @@
+# How Codling's own code is organized. `make lint` fails when a change breaks one.
+
+[[rules]]
+name = "commands-stay-apart"
+why = "When commands use each other, changing one can break another"
+fix = "Move what they share to agent, reports or creature"
+languages = ["rust"]
+files = ["crates/cli/src/commands/"]
+query = '((use_declaration) @here (#match? @here "super::[a-z{]|crate::commands"))'
+
+[[rules]]
+name = "commands-come-last"
+why = "Code that commands share cannot depend on one of them"
+fix = "Move what it needs out of commands"
+languages = ["rust"]
+files = ["crates/cli/src/"]
+except = ["crates/cli/src/commands/"]
+query = '((use_declaration) @here (#match? @here "crate::commands"))'

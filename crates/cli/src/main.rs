@@ -1,7 +1,10 @@
+mod agent;
 mod args;
 mod commands;
+mod creature;
 mod output;
 mod repo;
+mod reports;
 mod screen;
 
 use anyhow::Result;

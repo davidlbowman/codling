@@ -1,4 +1,4 @@
-use super::home::Home;
+use crate::creature::Home;
 use crate::repo::Repo;
 use anyhow::Result;
 use codling_core::git;

@@ -1,22 +1,19 @@
 //! Shows how a fix went, and what someone can do now.
 
-use super::judge::{Changes, Outcome};
-use crate::commands::check::CheckReport;
-use crate::commands::home::{best_hit, draw_hit, progress};
-use crate::output::print;
+use crate::agent::{Attempt, Outcome};
+use crate::creature::{draw_hit, progress};
 use crate::repo::Repo;
-use crate::screen::{beside, use_color, what_now};
+use crate::reports::check::CheckReport;
+use crate::screen::{beside, show, use_color};
 use anyhow::Result;
 use codling_core::{DebtKind, SETTINGS_FILE, WorkOrder};
 use codling_pet::{Feeling, Form, Story, draw_creature};
-
-const SHORT_HASH: usize = 10;
 
 pub fn show_outcome(repo: &Repo, order: &WorkOrder, outcome: &Outcome) -> Result<()> {
     let story = repo.story()?;
     match outcome {
         Outcome::Won(report) => {
-            if let Some(hit) = best_hit(&report.comparison) {
+            if let Some(hit) = report.comparison.best_hit() {
                 show(&draw_hit(hit, use_color()))?;
             }
             match &story {
@@ -24,7 +21,7 @@ pub fn show_outcome(repo: &Repo, order: &WorkOrder, outcome: &Outcome) -> Result
                 None => Ok(()),
             }
         }
-        Outcome::Unchanged => {
+        Outcome::Unchanged | Outcome::Planned => {
             println!("The agent changed nothing. Its reason is above.");
             Ok(())
         }
@@ -36,13 +33,15 @@ pub fn show_outcome(repo: &Repo, order: &WorkOrder, outcome: &Outcome) -> Result
 pub fn advice(
     repo: &Repo,
     order: &WorkOrder,
-    changes: &Changes,
-    outcome: &Outcome,
+    attempt: &Attempt,
 ) -> Result<Vec<(&'static str, String)>> {
+    let Attempt {
+        changes, outcome, ..
+    } = attempt;
     let mut advice = Vec::new();
     if !changes.paths(repo)?.is_empty() {
         let is_won = matches!(outcome, Outcome::Won(_));
-        advice.extend(look_and_undo(changes, is_won));
+        advice.extend(changes.look_and_undo(is_won));
     }
     match outcome {
         Outcome::Won(_) => {
@@ -53,7 +52,7 @@ pub fn advice(
             }
             advice.push(("Fight the next one", "codling fix".into()));
         }
-        Outcome::Unchanged | Outcome::Lost(_) => {
+        Outcome::Unchanged | Outcome::Planned | Outcome::Lost(_) => {
             let other = DebtKind::ALL.into_iter().find(|kind| *kind != order.kind);
             if let Some(kind) = other {
                 let command = format!("codling fix --kind {}", kind.name());
@@ -67,18 +66,6 @@ pub fn advice(
         }
     }
     Ok(advice)
-}
-
-pub fn look_and_undo(changes: &Changes, is_good: bool) -> Vec<(&'static str, String)> {
-    let (start, end) = (&changes.start[..SHORT_HASH], &changes.end[..SHORT_HASH]);
-    let look = format!("git diff {start} {end}");
-    let undo = format!("git diff --binary {start} {end} | git apply -R");
-    let mut advice = vec![("Look at the changes", look)];
-    if is_good {
-        advice.push(("Keep them", "commit them like your own".into()));
-    }
-    advice.push(("Or undo them", undo));
-    advice
 }
 
 fn celebrate(repo: &Repo, before: &Story, report: &CheckReport) -> Result<()> {
@@ -112,22 +99,4 @@ fn mourn(story: Option<&Story>, order: &WorkOrder, reason: &str) -> Result<()> {
     }
     println!("{reason}");
     Ok(())
-}
-
-pub fn advise(advice: &[(&str, String)]) {
-    println!();
-    for line in what_now(advice) {
-        println!("{line}");
-    }
-}
-
-pub fn show(lines: &[String]) -> Result<()> {
-    print(|out| {
-        writeln!(out)?;
-        for line in lines {
-            writeln!(out, "{line}")?;
-        }
-        writeln!(out)?;
-        Ok(())
-    })
 }

@@ -1,23 +1,14 @@
 //! Sends an agent to give the codebase one way to do something, with nobody
 //! there to answer questions.
 
-use super::fix::Times;
-use super::fix::agent::Agent;
-use super::fix::judge::{Changes, Loss, Tests};
-use super::fix::show::{advise, look_and_undo};
-use super::skill::SKILL;
+use crate::agent::{Agent, Attempt, Goal, Outcome, SKILL, Task, Tests};
 use crate::args::SteerArgs;
-use crate::commands::check::{check, write_text};
-use crate::output::print;
 use crate::repo::Repo;
+use crate::screen::advise;
 use anyhow::Result;
-use codling_core::{Settings, snapshot};
-use codling_telemetry::{Facts, in_span};
+use codling_core::snapshot;
 use std::process::ExitCode;
 use std::time::Instant;
-
-/// Files that agents always read.
-const INSTRUCTIONS: [&str; 3] = ["CLAUDE.md", "AGENTS.md", "GEMINI.md"];
 
 pub fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
     let started = Instant::now();
@@ -35,88 +26,32 @@ pub fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
     }
 
     let agent = Agent::new(args.agent.as_deref(), test)?.allow(&args.allow);
-    println!("Sending in {}. It uses your own account.", agent.name());
-    let agent_started = Instant::now();
-    let report = in_span("agent", || agent.work(&repo.root, &prompt));
-    let agent_time = agent_started.elapsed();
-    let end = snapshot(&repo.root)?;
-    let changes = Changes { start, end };
-    let (loss, usage) = match report {
-        Ok(report) => {
-            println!("{}\n", report.answer.trim_end());
-            (judge(repo, args, &changes, &mut tests)?, report.usage)
+    let task = Task {
+        goal: if args.plan { Goal::Plan } else { Goal::OneWay },
+        prompt: &prompt,
+        start,
+    };
+    let attempt = Attempt::make(repo, &agent, &mut tests, task)?;
+    let is_good = match &attempt.outcome {
+        Outcome::Won(_) | Outcome::Planned => true,
+        Outcome::Unchanged => {
+            println!("This does not count. The agent changed nothing.");
+            false
         }
-        Err(problem) => {
-            println!("{problem:#}\n");
-            (Some(Loss::Unfinished), None)
+        Outcome::Lost(loss) => {
+            println!("This does not count. {}", loss.reason());
+            false
         }
     };
-    if let Some(loss) = &loss {
-        println!("This does not count. {}", loss.reason());
-    }
-    let times = Times {
-        total: started.elapsed(),
-        agent: agent_time,
-        tests: tests.time,
-    };
-    println!("{}", times.describe());
-    let paths = changes.paths(repo)?;
-    if !paths.is_empty() {
-        advise(&look_and_undo(&changes, loss.is_none()));
+    println!("{}", attempt.describe_time(started.elapsed(), &tests));
+    if !attempt.changes.paths(repo)?.is_empty() {
+        advise(&attempt.changes.look_and_undo(is_good));
     }
 
-    let mut facts = Facts::new();
-    facts.add("codling.repo", repo.name());
+    let mut facts = attempt.facts(repo, started.elapsed(), &tests)?;
     facts.add("codling.mode", if args.plan { "plan" } else { "change" });
-    facts.add("codling.agent", agent.name().to_string());
-    facts.add("codling.files_changed", paths.len() as f64);
-    facts.add("codling.outcome", loss.as_ref().map_or("won", Loss::name));
-    times.add_to(&mut facts, usage.as_ref());
     facts.send("codling.steer");
-    Ok(match loss {
-        None => ExitCode::SUCCESS,
-        Some(_) => ExitCode::FAILURE,
-    })
-}
-
-/// Why the work does not count, if it does not.
-fn judge(
-    repo: &Repo,
-    args: &SteerArgs,
-    changes: &Changes,
-    tests: &mut Tests,
-) -> Result<Option<Loss>> {
-    let paths = changes.paths(repo)?;
-    if args.plan {
-        return Ok((!paths.is_empty()).then_some(Loss::NotAsked));
-    }
-    if paths.is_empty() {
-        return Ok(Some(Loss::NothingDone));
-    }
-    // It may add rules, but not change what is measured.
-    let settings = Settings::read(&repo.root)?;
-    let measures = |s: &Settings| (s.limits, s.ignore.clone(), s.test.clone());
-    if measures(&settings) != measures(&repo.settings) {
-        return Ok(Some(Loss::Dodged("codling.toml".into())));
-    }
-    let is_ignore_file = |p: &&String| p.ends_with(".gitignore") || p.ends_with(".ignore");
-    if let Some(path) = paths.iter().find(is_ignore_file) {
-        return Ok(Some(Loss::Dodged(path.clone())));
-    }
-    let repo = Repo::open(&repo.root)?;
-    let report = in_span("measure", || check(&repo, Some(&changes.start)))?;
-    print(|out| write_text(out, &report))?;
-    println!();
-    if !tests.pass(&repo)? {
-        return Ok(Some(Loss::TestsFail));
-    }
-    if report.comparison.debt_after.total() > report.comparison.debt_before.total() {
-        return Ok(Some(Loss::MoreDebt));
-    }
-    let is_written = paths
-        .iter()
-        .any(|p| INSTRUCTIONS.iter().any(|name| p.ends_with(name)));
-    Ok((!is_written).then_some(Loss::NotWritten))
+    Ok(attempt.outcome.exit_code())
 }
 
 /// The skill, and how to follow it when nobody can answer.

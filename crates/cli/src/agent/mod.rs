@@ -1,0 +1,17 @@
+//! Sends a coding agent to change a codebase, and finds out whether it worked.
+
+mod attempt;
+mod changes;
+mod judge;
+mod program;
+mod stream;
+mod tests;
+
+pub use attempt::{Attempt, Task};
+pub use changes::Changes;
+pub use judge::{Goal, Outcome};
+pub use program::Agent;
+pub use tests::Tests;
+
+/// How to find and choose a codebase's standard.
+pub const SKILL: &str = include_str!("../../../../skills/steer-codebase/SKILL.md");

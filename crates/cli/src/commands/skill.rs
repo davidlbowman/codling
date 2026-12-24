@@ -1,8 +1,8 @@
+use crate::agent::SKILL;
 use crate::repo::Repo;
 use anyhow::{Context, Result, ensure};
 use std::fs;
 
-pub const SKILL: &str = include_str!("../../../../skills/steer-codebase/SKILL.md");
 const PATH: &str = ".claude/skills/steer-codebase/SKILL.md";
 
 /// Gives this repo a skill for finding and choosing its own standard.

@@ -28,6 +28,14 @@ pub struct Comparison {
     pub better: Vec<Change>,
 }
 
+impl Comparison {
+    /// The largest improvement, unless it was undone elsewhere.
+    pub fn best_hit(&self) -> Option<&Change> {
+        let landed = self.debt_after.total() < self.debt_before.total();
+        self.better.first().filter(|_| landed)
+    }
+}
+
 pub fn compare(before: &Assessment, after: &Assessment) -> Comparison {
     let mut changes = without_moves(changes(before, after));
     changes.sort_by_key(|c| Reverse(c.before.abs_diff(c.after)));

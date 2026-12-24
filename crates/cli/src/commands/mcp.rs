@@ -1,7 +1,7 @@
-use super::check::check;
-use super::next::find_work;
 use crate::args::NextQuery;
 use crate::repo::Repo;
+use crate::reports::check::check;
+use crate::reports::next::find_work;
 use anyhow::{Error, Result, bail};
 use codling_core::DebtKind;
 use serde_json::{Value, json};

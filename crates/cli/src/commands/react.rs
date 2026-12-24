@@ -1,7 +1,5 @@
-use super::home::best_hit;
-use crate::output::print;
 use crate::repo::Repo;
-use crate::screen::{beside, use_color};
+use crate::screen::{beside, show, use_color};
 use anyhow::Result;
 use codling_core::{
     Assessment, Change, CommitScanner, Comparison, compare, format_debt, format_power, git,
@@ -21,7 +19,7 @@ pub fn run(repo: &Repo) -> Result<()> {
     };
     let changes = compare_commits(repo, &parent, "HEAD")?;
     let (feeling, change) = match changes.debt_after.total().cmp(&changes.debt_before.total()) {
-        Ordering::Less => (Feeling::Proud, best_hit(&changes)),
+        Ordering::Less => (Feeling::Proud, changes.best_hit()),
         Ordering::Greater => (Feeling::Hurt, changes.worse.first()),
         Ordering::Equal => return Ok(()),
     };
@@ -40,14 +38,8 @@ pub fn run(repo: &Repo) -> Result<()> {
         ),
     ];
     text.extend(change.map(describe));
-    print(|out| {
-        writeln!(out)?;
-        for line in beside(&draw_creature(&story, feeling, 0), use_color(), &text) {
-            writeln!(out, "{line}")?;
-        }
-        writeln!(out)?;
-        Ok(())
-    })
+    let picture = draw_creature(&story, feeling, 0);
+    show(&beside(&picture, use_color(), &text))
 }
 
 fn compare_commits(repo: &Repo, before: &str, after: &str) -> Result<Comparison> {

@@ -45,6 +45,14 @@ Inside `crates/core/src`, data flows one way:
 5. `standard` checks the rules a team chose. It has no effect on debt.
 6. `timeline` and `compare` look at debt over time and between versions.
 
+Inside `crates/cli/src`, commands sit on top and never use each other. What they share is below them:
+
+- `reports` works out what `check` and `next` say, for people, agents and MCP.
+- `agent` sends a coding agent, runs the tests and judges the work. There is one judge for every command.
+- `creature` draws what several commands show.
+
+`standard/codling.toml` holds these as rules, so `codling standard` shows what breaks them.
+
 ## Rules
 
 - **[PHILOSOPHY.md](PHILOSOPHY.md) decides what counts as debt.** Its beliefs say what evidence they have, so keep that current.
