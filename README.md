@@ -36,7 +36,7 @@ It analyzes Go, JavaScript, Python, Rust and TypeScript.
 | Longest first | 37 | 31 |
 | Most complex first | 38 | 17 |
 
-The repos kept aside were scrapy, etcd, clap and webpack, checked once after the formula was chosen. A commit counts as a fix if its message says so, which is only approximate.
+These scores are from commit `6a38075`. The repos kept aside were scrapy, etcd, clap and webpack, checked once after the formula was chosen. A commit counts as a fix if its message says so, which is only approximate.
 
 ```sh
 cargo run --release -p codling-eval -- path/to/repo
