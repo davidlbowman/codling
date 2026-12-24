@@ -1,5 +1,5 @@
 {
-  "name": "codling",
+  "name": "@codling/cli",
   "version": "0.0.1",
   "description": "Finds the technical debt that costs you most, with a creature that evolves as you fix it. Early development.",
   "keywords": [
@@ -27,5 +27,8 @@
   "homepage": "https://github.com/davidlbowman/codling#readme",
   "bugs": {
     "url": "https://github.com/davidlbowman/codling/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

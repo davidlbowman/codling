@@ -15,7 +15,7 @@ Codling finds the technical debt that costs you most, tells you or your coding a
 ## Try it
 
 ```sh
-npx codling
+npx @codling/cli
 ```
 
 ## License
