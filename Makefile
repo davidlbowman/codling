@@ -10,7 +10,7 @@ OTLP_PORT ?= 4418
 GRAFANA_PORT ?= 3400
 PLATFORM := CODLING_OTLP_ENDPOINT=http://127.0.0.1:$(OTLP_PORT)
 
-.PHONY: help up down shell lint test check eval eval-agent fix scores trace release-build
+.PHONY: help up down shell lint test check eval eval-agent fix lab scores trace telemetry-build release-build
 
 help:
 	@echo "make up           start Grafana at http://127.0.0.1:$(GRAFANA_PORT)"
@@ -20,6 +20,7 @@ help:
 	@echo "make eval         score the ranking and the speed on real repos. Free"
 	@echo "make eval-agent   score work orders with real agents. Costs money, needs TASKS and RESULTS"
 	@echo "make fix REPO=..  codling fix on any repo, with a trace of every step. Uses your agent"
+	@echo "make lab REPO=.. DO=\"steer --plan\"  any command on a fresh copy of a repo. See evals/lab/run.sh"
 	@echo "make scores       compare every version of Codling on all of the above"
 	@echo "make trace        where the time of the last fix went. ID=... for another"
 	@echo
@@ -52,6 +53,12 @@ eval-agent: up release-build
 
 fix: up
 	$(PLATFORM) cargo run -q --release --locked -p codling --features telemetry --target-dir target/telemetry -- fix $(REPO)
+
+telemetry-build:
+	cargo build -q --release --locked -p codling --features telemetry --target-dir target/telemetry
+
+lab: up telemetry-build
+	$(PLATFORM) SETUP="$(SETUP)" TEST="$(TEST)" CHECK="$(CHECK)" evals/lab/run.sh $(REPO) $(DO)
 
 scores:
 	@python3 evals/scores.py

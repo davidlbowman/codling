@@ -17,6 +17,8 @@ For anything about `codling fix`:
 
 - `make fix REPO=...` runs a real agent and records every step. `make trace` shows where the time went.
 - `make eval-agent TASKS=... RESULTS=...` compares work orders with no work orders. Both cost the user's usage, so say what it will cost first.
+- `evals/lab/run.sh` runs any command on a fresh copy of a repo with nobody there, such as `steer`. It keeps the output, the changes and the trace, and tries the new check on old code. The user wants you to use it to improve Codling without them. Use a few runs at a time, never a whole batch, and tell them how many you used.
+- Read what the agent changed, not only its summary, and check its claims against the code.
 - Only run them on throwaway clones, never on the user's own repos.
 
 The scores are noisy. Five repos is few, and a difference of 1 or 2 points in skill means nothing.

@@ -31,6 +31,7 @@ CI checks every push to `main`. Releases are separate: `release.yml` only runs f
 | `skills` | The skill that `codling skill` adds to a repo |
 | `evals/ranking` | Checks the ranking against later bug fixes |
 | `evals/agent` | Checks whether work orders help a coding agent. Uses your Claude subscription |
+| `evals/lab` | Runs any command with a real agent on a fresh copy of a repo |
 | `compose.yaml`, `deploy`, `Makefile` | The development platform |
 | `bin`, `package.json` | The npm package, which starts the right binary |
 | `action.yml` | The GitHub Action |

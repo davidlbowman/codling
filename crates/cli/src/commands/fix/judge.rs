@@ -40,6 +40,12 @@ pub enum Loss {
     Dodged(String),
     TestsFail,
     DebtRemains,
+    NothingDone,
+    /// It was only asked for a plan.
+    NotAsked,
+    MoreDebt,
+    /// The next agent would not know about the choice.
+    NotWritten,
 }
 
 impl Outcome {
@@ -48,21 +54,38 @@ impl Outcome {
         match self {
             Self::Won(_) => "won",
             Self::Unchanged => "unchanged",
-            Self::Lost(Loss::Unfinished) => "unfinished",
-            Self::Lost(Loss::Dodged(_)) => "dodged",
-            Self::Lost(Loss::TestsFail) => "tests fail",
-            Self::Lost(Loss::DebtRemains) => "debt remains",
+            Self::Lost(loss) => loss.name(),
         }
     }
 }
 
 impl Loss {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Unfinished => "unfinished",
+            Self::Dodged(_) => "dodged",
+            Self::TestsFail => "tests fail",
+            Self::DebtRemains => "debt remains",
+            Self::NothingDone => "unchanged",
+            Self::NotAsked => "not asked",
+            Self::MoreDebt => "more debt",
+            Self::NotWritten => "not written",
+        }
+    }
+
     pub fn reason(&self) -> String {
         match self {
             Self::Unfinished => "The agent did not finish.".into(),
             Self::Dodged(path) => format!("It changed what Codling looks at, in {path}."),
             Self::TestsFail => "The tests fail now.".into(),
             Self::DebtRemains => "The debt is still there.".into(),
+            Self::NothingDone => "The agent changed nothing.".into(),
+            Self::NotAsked => "It changed files, but was only asked for a plan.".into(),
+            Self::MoreDebt => "There is more debt now.".into(),
+            Self::NotWritten => {
+                "The choice is not in CLAUDE.md or AGENTS.md, so the next agent will not know it."
+                    .into()
+            }
         }
     }
 }

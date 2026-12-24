@@ -18,6 +18,7 @@ codling hook    # let it react to each commit you make
 | Command | What it does |
 | --- | --- |
 | `codling fix` | Sends your coding agent to fix the worst debt, then runs your tests and measures the result |
+| `codling steer` | Sends your coding agent to settle on one way to do something, enforce it and move the old code over. `--plan` only recommends |
 | `codling next` | The debt worth fixing next, as a work order. Add `--json` for agents, `--kind` for one kind of debt |
 | `codling check` | What your changes did to the debt, compared with where your branch started |
 | `codling standard` | The rules your codebase follows, and where it breaks them |
@@ -71,6 +72,16 @@ Your agent sends code to its own provider, as it always does. It can edit files 
 ## Your own standard
 
 Agents copy the code they find, so a codebase should do each thing one way. [PHILOSOPHY.md](PHILOSOPHY.md) says why. Run `codling skill`, then `/steer-codebase` in Claude Code. It finds how your code does things today, recommends one way and a tool to enforce it, and writes down what you choose.
+
+`codling steer` does the same without asking you anything, so it also works in a script:
+
+```sh
+codling steer --plan                        # only recommend
+codling steer --allow "cargo clippy"        # make one choice, and finish it
+codling steer --job "handling errors"       # say what it is about
+```
+
+It only counts if your tests pass, there is no more debt than before, and the choice is in `CLAUDE.md` or `AGENTS.md`. Name each command the agent may run with `--allow`, such as your linter.
 
 A standard is the set of best practices your codebase follows. It is separate from health, so breaking a rule does not change power. You choose the rules, as in a `tsconfig.json`:
 

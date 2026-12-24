@@ -8,7 +8,8 @@ use anyhow::Result;
 use args::{Cli, Command};
 use clap::{CommandFactory, FromArgMatches};
 use commands::{
-    badge, check, debt, fix, home, hook, init, mcp, next, react, scan, skill, standard, team, watch,
+    badge, check, debt, fix, home, hook, init, mcp, next, react, scan, skill, standard, steer,
+    team, watch,
 };
 use repo::Repo;
 use std::io::{self, ErrorKind};
@@ -41,6 +42,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Some(Command::React) => react::run(&repo)?,
         Some(Command::Hook) => hook::run(&repo)?,
         Some(Command::Fix(args)) => return fix::run(&repo, &args),
+        Some(Command::Steer(args)) => return steer::run(&repo, &args),
         Some(Command::Check(args)) => return check::run(&repo, &args),
         Some(Command::Mcp) => mcp::run(&repo)?,
     }

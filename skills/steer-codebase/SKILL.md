@@ -37,7 +37,13 @@ If `codling` is installed, `codling debt` lists tangled, copied, circular and un
 
 ## 2. Recommend
 
-Show one table: the job, the ways found with counts, the one you would keep, and what would enforce it. Put the job with the most disagreement in the busiest code first. Say how sure you are.
+Show one table: the job, the ways found with counts, the one you would keep, and what would enforce it. Say how sure you are. Put them in this order:
+
+1. Disagreements that cause bugs: errors that get lost or shown to users, input that is not checked, data that can go stale.
+2. Jobs where one change means editing many places.
+3. Other jobs with two ways in the code that changes most.
+
+How code looks comes last, or not at all.
 
 - Keep the way that is already most common, unless it causes real problems. Being consistent matters more than being best.
 - Give each choice the first of these that can enforce it:
@@ -47,7 +53,6 @@ Show one table: the job, the ways found with counts, the one you would keep, and
   4. a well-known linter
   5. a Codling rule, for what only this codebase knows
 - Do not add a tool for one rule if a tool they have can do it. Check that a tool or rule exists, in its docs or by running it, before you recommend it.
-- Leave taste out unless they ask for it.
 
 | Language | Look at first |
 | --- | --- |

@@ -41,14 +41,8 @@ pub fn advice(
 ) -> Result<Vec<(&'static str, String)>> {
     let mut advice = Vec::new();
     if !changes.paths(repo)?.is_empty() {
-        let (start, end) = (&changes.start[..SHORT_HASH], &changes.end[..SHORT_HASH]);
-        let look = format!("git diff {start} {end}");
-        let undo = format!("git diff --binary {start} {end} | git apply -R");
-        advice.push(("Look at the changes", look));
-        if matches!(outcome, Outcome::Won(_)) {
-            advice.push(("Keep them", "commit them like your own".into()));
-        }
-        advice.push(("Or undo them", undo));
+        let is_won = matches!(outcome, Outcome::Won(_));
+        advice.extend(look_and_undo(changes, is_won));
     }
     match outcome {
         Outcome::Won(_) => {
@@ -73,6 +67,18 @@ pub fn advice(
         }
     }
     Ok(advice)
+}
+
+pub fn look_and_undo(changes: &Changes, is_good: bool) -> Vec<(&'static str, String)> {
+    let (start, end) = (&changes.start[..SHORT_HASH], &changes.end[..SHORT_HASH]);
+    let look = format!("git diff {start} {end}");
+    let undo = format!("git diff --binary {start} {end} | git apply -R");
+    let mut advice = vec![("Look at the changes", look)];
+    if is_good {
+        advice.push(("Keep them", "commit them like your own".into()));
+    }
+    advice.push(("Or undo them", undo));
+    advice
 }
 
 fn celebrate(repo: &Repo, before: &Story, report: &CheckReport) -> Result<()> {

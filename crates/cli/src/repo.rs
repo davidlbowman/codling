@@ -21,6 +21,11 @@ impl Repo {
         Ok(Self { root, settings })
     }
 
+    pub fn name(&self) -> String {
+        let name = self.root.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned()
+    }
+
     /// Measures the files on disk.
     pub fn scan(&self) -> Result<Scan> {
         Ok(in_span("scan", || scan_with(&self.root, &self.settings))?)

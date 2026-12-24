@@ -141,6 +141,25 @@ def fix_scores():
               f"{row['codling_target']}, trace {row['trace_id']}")
 
 
+def steer_scores():
+    rows = []
+    runs = events("codling.steer")
+    for (name, mode), group_rows in group(runs, lambda r: (version(r), r["codling_mode"])).items():
+        won = sum(row["codling_outcome"] == "won" for row in group_rows)
+        rows.append((f"{name} {mode}", [
+            f"{won}/{len(group_rows)}",
+            f"{mean(group_rows, 'codling_agent_seconds'):.0f}s",
+            f"{mean(group_rows, 'codling_agent_turns'):.0f}",
+            f"{mean(group_rows, 'codling_agent_tokens_out'):.0f}",
+            f"{mean(group_rows, 'codling_files_changed'):.0f}",
+        ]))
+    table("Steering (make lab DO=steer)", "  Averages for each run.",
+          ["counted", "agent", "turns", "tokens", "files"], rows)
+    for row in [row for row in runs if row["codling_outcome"] != "won"][-5:]:
+        print(f"    did not count: {row['codling_outcome']}, {row['codling_repo']}, "
+              f"trace {row['trace_id']}")
+
+
 def spans_of(trace):
     for batch in trace.get("batches") or trace["trace"]["resourceSpans"]:
         for scope in batch.get("scopeSpans", []):
@@ -160,10 +179,10 @@ def seconds(span):
 
 def show_trace(identifier):
     if identifier is None:
-        fixes = events("codling.fix")
-        if not fixes:
-            raise SystemExit("There are no fixes yet. Run `make fix REPO=...`.")
-        identifier = fixes[-1]["trace_id"]
+        runs = events("codling.steer") or events("codling.fix")
+        if not runs:
+            raise SystemExit("There are no runs yet. Run `make lab` or `make fix`.")
+        identifier = runs[-1]["trace_id"]
     spans = list(spans_of(get(f"tempo/api/traces/{identifier}")))
     known = {span["spanId"] for span in spans}
     children = group(spans, lambda s: s.get("parentSpanId") if s.get("parentSpanId") in known else None)
@@ -186,6 +205,7 @@ def main():
     speed_scores()
     agent_scores()
     fix_scores()
+    steer_scores()
 
 
 if __name__ == "__main__":

@@ -57,6 +57,8 @@ pub enum Command {
     Next(NextArgs),
     /// Send your coding agent to fix the worst debt, and check what it did
     Fix(FixArgs),
+    /// Send your coding agent to settle on one way to do something, everywhere
+    Steer(SteerArgs),
     /// Show what your changes did to the debt
     Check(CheckArgs),
     /// Show the rules this codebase follows, and where it breaks them
@@ -106,6 +108,27 @@ pub struct FixArgs {
     /// Only this kind of debt: tangled, copied, circular or unused
     #[arg(long)]
     pub kind: Option<DebtKind>,
+    /// A command that reads its task from standard input, such as "codex exec".
+    /// Claude Code if left out
+    #[arg(long, env = "CODLING_AGENT")]
+    pub agent: Option<String>,
+    /// Print what the agent would be asked, without starting it
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+#[derive(Args)]
+pub struct SteerArgs {
+    /// Only this job, such as "handling errors". The agent chooses if left out
+    #[arg(long)]
+    pub job: Option<String>,
+    /// Only recommend, and change nothing
+    #[arg(long)]
+    pub plan: bool,
+    /// A command the agent may run without asking, such as "cargo clippy".
+    /// Can be repeated
+    #[arg(long)]
+    pub allow: Vec<String>,
     /// A command that reads its task from standard input, such as "codex exec".
     /// Claude Code if left out
     #[arg(long, env = "CODLING_AGENT")]

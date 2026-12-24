@@ -1,9 +1,9 @@
 //! Sends an agent to fix the worst debt, and checks what it did.
 
-mod agent;
-mod judge;
+pub mod agent;
+pub mod judge;
 mod prompt;
-mod show;
+pub mod show;
 mod stream;
 
 use super::home::draw_next_foe;
@@ -92,14 +92,14 @@ pub fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
     })
 }
 
-struct Times {
-    total: Duration,
-    agent: Duration,
-    tests: Duration,
+pub struct Times {
+    pub total: Duration,
+    pub agent: Duration,
+    pub tests: Duration,
 }
 
 impl Times {
-    fn describe(&self, usage: Option<&Usage>) -> String {
+    pub fn describe(&self, usage: Option<&Usage>) -> String {
         let mut text = format!(
             "Took {}: the agent {}, your tests {}.",
             clock(self.total),
@@ -112,7 +112,7 @@ impl Times {
         text
     }
 
-    fn add_to(&self, facts: &mut Facts, usage: Option<&Usage>) {
+    pub fn add_to(&self, facts: &mut Facts, usage: Option<&Usage>) {
         facts.add("codling.seconds", self.total.as_secs_f64());
         facts.add("codling.agent.seconds", self.agent.as_secs_f64());
         facts.add("codling.tests.seconds", self.tests.as_secs_f64());
@@ -125,8 +125,7 @@ impl Times {
 }
 
 fn add_order(facts: &mut Facts, repo: &Repo, order: &WorkOrder) {
-    let name = repo.root.file_name().unwrap_or_default();
-    facts.add("codling.repo", name.to_string_lossy().into_owned());
+    facts.add("codling.repo", repo.name());
     facts.add("codling.kind", order.kind.name());
     facts.add("codling.effort", format!("{:?}", order.effort));
     facts.add("codling.target", format!("{} {}", order.path, order.name));

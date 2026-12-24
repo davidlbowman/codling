@@ -45,6 +45,15 @@ impl Agent {
         })
     }
 
+    /// Lets it run more commands without asking.
+    pub fn allow(mut self, commands: &[String]) -> Self {
+        if self.reports {
+            let tools = commands.iter().map(|c| format!("Bash({c}:*)"));
+            self.arguments.extend(tools);
+        }
+        self
+    }
+
     pub fn name(&self) -> &str {
         &self.program
     }

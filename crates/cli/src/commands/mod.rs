@@ -13,5 +13,6 @@ pub mod react;
 pub mod scan;
 pub mod skill;
 pub mod standard;
+pub mod steer;
 pub mod team;
 pub mod watch;
