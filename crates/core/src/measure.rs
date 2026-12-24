@@ -1,9 +1,10 @@
 use crate::Language;
 use crate::copies::fingerprint;
+use crate::links::{Import, Reach, imports, mentions, reach, words};
 use serde::Serialize;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use tree_sitter::{Node, Parser};
+use tree_sitter::{Node, Parser, Tree};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct FunctionMetrics {
@@ -24,6 +25,27 @@ pub struct FunctionMetrics {
     /// Hashes that near copies of this function share.
     #[serde(skip)]
     pub fingerprint: Vec<u64>,
+    /// A test, or a helper only tests can see.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_test: bool,
+    #[serde(skip)]
+    pub reach: Reach,
+    /// How often its own code mentions its name. Once unless it calls itself.
+    #[serde(skip)]
+    pub own_mentions: u32,
+}
+
+impl FunctionMetrics {
+    /// The complexity that counts as debt. A plain `switch` has a path for every
+    /// case but reads like a table, so the kinder of the two measures decides.
+    pub fn tangle(&self) -> u32 {
+        self.complexity.min(self.cognitive)
+    }
+
+    /// The name without its class.
+    pub fn short_name(&self) -> &str {
+        self.name.rsplit('.').next().unwrap_or(&self.name)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -35,6 +57,11 @@ pub struct FileMetrics {
     /// The parser had to skip something, so results may be incomplete.
     pub syntax_errors: bool,
     pub functions: Vec<FunctionMetrics>,
+    #[serde(skip)]
+    pub imports: Vec<Import>,
+    /// Hashes of all words in the file, and how often each appears.
+    #[serde(skip)]
+    pub words: Vec<(u64, u32)>,
 }
 
 /// What a node inherits from the code around it.
@@ -59,10 +86,26 @@ pub fn measure(path: String, language: Language, source: &[u8]) -> FileMetrics {
             .count(),
         syntax_errors: false,
         functions: Vec::new(),
+        imports: Vec::new(),
+        words: words(source),
     };
-    let Some(grammar) = language.grammar() else {
-        return file;
-    };
+    if let Some(tree) = parse(language, source) {
+        file.syntax_errors = tree.root_node().has_error();
+        file.functions = functions(tree.root_node(), language, source);
+        file.imports = imports(tree.root_node(), language, source);
+    }
+    file
+}
+
+/// Only the functions, for reading history quickly.
+pub(crate) fn functions_in(language: Language, source: &[u8]) -> Vec<FunctionMetrics> {
+    parse(language, source).map_or_else(Vec::new, |tree| {
+        functions(tree.root_node(), language, source)
+    })
+}
+
+fn parse(language: Language, source: &[u8]) -> Option<Tree> {
+    let grammar = language.grammar()?;
     let tree = PARSERS.with_borrow_mut(|parsers| {
         parsers
             .entry(language)
@@ -76,9 +119,7 @@ pub fn measure(path: String, language: Language, source: &[u8]) -> FileMetrics {
             .parse(source, None)
             .expect("a language is set and parsing has no time limit")
     });
-    file.syntax_errors = tree.root_node().has_error();
-    file.functions = functions(tree.root_node(), language, source);
-    file
+    Some(tree)
 }
 
 /// Walks the tree with an explicit stack, because generated code can nest
@@ -105,8 +146,14 @@ fn functions(root: Node, language: Language, source: &[u8]) -> Vec<FunctionMetri
             let lines = node.end_position().row - node.start_position().row + 1;
             tokens.push(Vec::new());
             next_row.push(0);
+            let name = function_name(node, &ancestors, scope, language, source);
+            let short = name.rsplit('.').next().unwrap_or(&name);
+            let above = ancestors.iter().rev().map(|(n, _)| *n);
             found.push(FunctionMetrics {
-                name: function_name(node, &ancestors, scope, language, source),
+                is_test: language == Language::Rust && is_rust_test(node, above.clone(), source),
+                reach: reach(node, short, above, language, source),
+                own_mentions: mentions(&source[node.byte_range()], short),
+                name,
                 line: node.start_position().row + 1,
                 lines,
                 own_lines: 0,
@@ -156,6 +203,25 @@ fn functions(root: Node, language: Language, source: &[u8]) -> Vec<FunctionMetri
             ancestors.pop();
         }
     }
+}
+
+/// Rust keeps unit tests next to the code, under `#[cfg(test)]`.
+fn is_rust_test<'a>(
+    function: Node<'a>,
+    above: impl Iterator<Item = Node<'a>>,
+    source: &[u8],
+) -> bool {
+    std::iter::once(function)
+        .chain(above.filter(|n| n.kind() == "mod_item"))
+        .any(|node| {
+            std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
+                .take_while(|n| n.kind() == "attribute_item" || n.kind().contains("comment"))
+                .filter(|n| n.kind() == "attribute_item")
+                .any(|n| {
+                    let attribute = String::from_utf8_lossy(&source[n.byte_range()]);
+                    attribute.contains("test") && !attribute.contains("not(test")
+                })
+        })
 }
 
 /// Is this part of a comment or docstring?

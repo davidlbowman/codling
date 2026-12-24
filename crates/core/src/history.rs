@@ -1,7 +1,7 @@
 use crate::cache::Cache;
-use crate::measure::hash as hash_bytes;
+use crate::measure::{functions_in, hash as hash_bytes};
 use crate::scan::is_generated;
-use crate::{FunctionMetrics, Language, measure};
+use crate::{FunctionMetrics, Language};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -183,7 +183,7 @@ fn changed_file(edit: Edit, blobs: &HashMap<String, Vec<u8>>) -> ChangedFile {
     let language = Language::from_path(Path::new(&edit.path));
     let functions = match (language, blobs.get(&edit.blob)) {
         (Some(language), Some(source)) if !is_generated(&edit.path, source) => {
-            let measured = measure(String::new(), language, source).functions;
+            let measured = functions_in(language, source);
             touched(&measured, &edit.ranges)
         }
         _ => Vec::new(),
@@ -315,7 +315,7 @@ fn touched(functions: &[FunctionMetrics], ranges: &[Span]) -> Vec<String> {
     names
 }
 
-fn read_blobs(root: &Path, hashes: &[&str]) -> io::Result<HashMap<String, Vec<u8>>> {
+pub(crate) fn read_blobs(root: &Path, hashes: &[&str]) -> io::Result<HashMap<String, Vec<u8>>> {
     let output = git(root, &["cat-file", "--batch"], hashes.join("\n").as_bytes())?;
     let mut blobs = HashMap::new();
     let mut rest = output.as_slice();
@@ -349,6 +349,11 @@ pub fn is_fix(subject: &str) -> bool {
 }
 
 pub(crate) fn git(root: &Path, args: &[&str], input: &[u8]) -> io::Result<Vec<u8>> {
+    git_or(root, args, input, 0)
+}
+
+/// Runs git, and accepts one more exit code besides 0.
+pub(crate) fn git_or(root: &Path, args: &[&str], input: &[u8], ok: i32) -> io::Result<Vec<u8>> {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -363,9 +368,15 @@ pub(crate) fn git(root: &Path, args: &[&str], input: &[u8]) -> io::Result<Vec<u8
         scope.spawn(move || stdin.write_all(input));
         child.wait_with_output()
     })?;
-    if !output.status.success() {
+    if !output.status.success() && output.status.code() != Some(ok) {
         let message = String::from_utf8_lossy(&output.stderr);
         return Err(io::Error::other(format!("git: {}", message.trim())));
     }
     Ok(output.stdout)
+}
+
+/// Runs git in `root` and returns what it prints, without surrounding space.
+pub fn run_git(root: &Path, args: &[&str]) -> io::Result<String> {
+    let output = git(root, args, b"")?;
+    Ok(String::from_utf8_lossy(&output).trim().to_string())
 }

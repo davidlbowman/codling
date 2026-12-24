@@ -19,7 +19,7 @@ pub(crate) struct Cache {
 
 impl Cache {
     pub fn open(root: &Path) -> Self {
-        let path = path(root);
+        let path = path(root, &format!("history-v{VERSION}"));
         let mut commits = HashMap::new();
         if let Some(file) = path.as_ref().and_then(|p| fs::File::open(p).ok()) {
             // A line cut short by a crash is skipped and read from git again.
@@ -45,7 +45,7 @@ impl Cache {
 
 /// Inside `.git`, so it is never committed. Results depend on the scanned
 /// directory, because paths are relative to it.
-fn path(root: &Path) -> Option<PathBuf> {
+pub(crate) fn path(root: &Path, kind: &str) -> Option<PathBuf> {
     let output = git(
         root,
         &["rev-parse", "--git-common-dir", "--show-prefix"],
@@ -61,11 +61,7 @@ fn path(root: &Path) -> Option<PathBuf> {
     } else {
         prefix.replace('%', "%25").replace('/', "%2F")
     };
-    Some(
-        git_dir
-            .join("codling")
-            .join(format!("history-v{VERSION}-{name}.jsonl")),
-    )
+    Some(git_dir.join("codling").join(format!("{kind}-{name}.jsonl")))
 }
 
 /// Writes to a new file and swaps it in, so two runs at once cannot mix.

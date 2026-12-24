@@ -1,0 +1,10 @@
+[package]
+name = "codling-pet"
+description = "The creature that shows how a repo is doing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+codling-core = { path = "../core" }

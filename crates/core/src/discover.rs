@@ -10,7 +10,6 @@ pub(crate) struct Source {
     pub path: PathBuf,
     /// Relative to the scanned directory, with `/` on every platform.
     pub relative: String,
-    pub language: Language,
 }
 
 #[derive(Default)]
@@ -47,14 +46,13 @@ pub(crate) fn discover(root: &Path) -> Discovered {
                     return WalkState::Continue;
                 }
                 let path = entry.path();
-                if MANIFESTS.iter().any(|m| entry.file_name() == *m) {
+                if entry.file_name().to_str().is_some_and(is_manifest) {
                     let directory = relative(root, path.parent().unwrap_or(root));
                     found.lock().unwrap().packages.push(directory);
-                } else if let Some(language) = Language::from_path(path) {
+                } else if Language::from_path(path).is_some() {
                     let source = Source {
                         relative: relative(root, path),
                         path: path.to_path_buf(),
-                        language,
                     };
                     found.lock().unwrap().sources.push(source);
                 }
@@ -68,6 +66,17 @@ pub(crate) fn discover(root: &Path) -> Discovered {
     found.packages.dedup();
     found.errors.sort();
     found
+}
+
+pub(crate) fn is_manifest(name: &str) -> bool {
+    MANIFESTS.contains(&name)
+}
+
+/// Is any part of this path hidden, or a directory of code from elsewhere?
+pub(crate) fn is_left_out(path: &str) -> bool {
+    let (directories, _) = path.rsplit_once('/').unwrap_or(("", path));
+    path.split('/').any(|part| part.starts_with('.'))
+        || directories.split('/').any(|d| VENDORED.contains(&d))
 }
 
 fn relative(root: &Path, path: &Path) -> String {

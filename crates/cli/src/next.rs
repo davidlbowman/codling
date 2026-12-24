@@ -1,149 +1,128 @@
+use crate::{open, print_json, stdout};
 use anyhow::{Context, Result};
-use codling_core::{Copies, Copy, Finding, History, Limits, rank, scan};
+use codling_core::{
+    Assessment, Coverage, Debts, History, Kind, Order, Orders, SCHEMA_VERSION, Settings, power,
+    scan_with,
+};
 use serde::Serialize;
-use std::io::{BufWriter, Write};
+use std::io::Write;
 use std::path::Path;
 
 /// How many commits of history count as recent. Chosen with `codling-eval`.
 const WINDOW: usize = 2000;
 
 #[derive(Serialize)]
-struct Output<'a> {
+pub struct Output {
     schema_version: u32,
-    limits: Limits,
     commits_considered: usize,
-    shallow_history: bool,
-    functions_with_debt: usize,
-    work_orders: Vec<WorkOrder<'a>>,
+    pub shallow_history: bool,
+    pub power: u64,
+    pub debt: Debts,
+    pub work_orders: Vec<Order>,
 }
 
-#[derive(Serialize)]
-struct WorkOrder<'a> {
-    #[serde(flatten)]
-    finding: &'a Finding,
-    copies: Vec<Copy>,
-    plan: Vec<String>,
-    done: Vec<String>,
-}
-
-pub fn run(root: &Path, json: bool, count: usize) -> Result<()> {
-    let history = History::read(root, "HEAD", WINDOW)
-        .context("`codling next` needs a git repo with at least one commit")?;
-    let limits = Limits::default();
-    let scan = scan(root);
-    let findings = rank(&scan, &history, &limits);
-    let copies = Copies::new(&scan);
-    let output = Output {
-        schema_version: codling_core::SCHEMA_VERSION,
-        limits,
+pub fn find(
+    path: &Path,
+    kind: Option<Kind>,
+    count: usize,
+    coverage: Option<&Path>,
+) -> Result<Output> {
+    let root = open(path)?;
+    let settings = Settings::read(&root)?;
+    let (history, scan) = rayon::join(
+        || History::read(&root, "HEAD", WINDOW),
+        || scan_with(&root, &settings),
+    );
+    let history = history.context("work orders need a git repo with at least one commit")?;
+    let scan = scan?;
+    let coverage = match coverage {
+        Some(report) => Some(
+            Coverage::read(report, &scan)
+                .with_context(|| format!("cannot use {}", report.display()))?,
+        ),
+        None => None,
+    };
+    let found = Assessment::new(&scan, &settings.limits);
+    let orders = Orders::new(&scan, &found, &history, coverage.as_ref(), &settings);
+    let debt = found.debts();
+    let work_orders = match kind {
+        Some(kind) => orders.of(kind).iter().take(count).cloned().collect(),
+        None => orders.in_turns().into_iter().take(count).cloned().collect(),
+    };
+    Ok(Output {
+        schema_version: SCHEMA_VERSION,
         commits_considered: history.commits,
         shallow_history: history.shallow,
-        functions_with_debt: findings.len(),
-        work_orders: findings
-            .iter()
-            .take(count)
-            .map(|f| work_order(f, copies.of(&f.path, f.function.line), &limits))
-            .collect(),
-    };
+        power: power(&debt, found.lines),
+        debt,
+        work_orders,
+    })
+}
 
-    let mut out = BufWriter::new(std::io::stdout().lock());
+pub fn run(output: &Output, json: bool) -> Result<()> {
     if json {
-        serde_json::to_writer_pretty(&mut out, &output).map_err(std::io::Error::from)?;
-        writeln!(out)?;
-    } else {
-        print(&mut out, &output)?;
+        return print_json(output);
     }
+    let mut out = stdout();
+    write(&mut out, output)?;
     out.flush()?;
     Ok(())
 }
 
-fn work_order<'a>(finding: &'a Finding, copies: Vec<Copy>, limits: &Limits) -> WorkOrder<'a> {
-    let worst = &finding.function;
-    let mut plan = vec![match &finding.test {
-        Some(test) => format!(
-            "Check whether {test} covers {}, and add what is missing",
-            worst.name
-        ),
-        None => format!("Add tests that pin what {} does today", worst.name),
-    }];
-    if worst.nesting > limits.nesting {
-        plan.push("Flatten the nesting, for example with early returns".into());
-    }
-    if worst.complexity > limits.complexity || worst.own_lines > limits.lines {
-        plan.push("Extract steps that make sense on their own, not arbitrary pieces".into());
-    }
-    if !copies.is_empty() {
-        plan.push("Share the logic with its near copies, if they mean the same thing".into());
-    }
-    plan.push("Keep behavior the same and add no features".into());
-    WorkOrder {
-        finding,
-        copies,
-        plan,
-        done: vec![
-            "All tests pass".into(),
-            format!(
-                "{} has complexity of at most {}, at most {} lines of code and nesting of at most {}",
-                worst.name, limits.complexity, limits.lines, limits.nesting
-            ),
-            "No other function goes over those limits".into(),
-        ],
-    }
-}
-
-fn print(out: &mut impl Write, output: &Output) -> Result<()> {
+pub fn write(out: &mut impl Write, output: &Output) -> Result<()> {
     if output.shallow_history {
         writeln!(
             out,
             "Warning: this is a shallow clone, so the ranking may be wrong.\n"
         )?;
     }
-    if output.functions_with_debt == 0 {
-        writeln!(out, "Nothing is over its limits. Your codling is thriving.")?;
+    if output.work_orders.is_empty() {
+        writeln!(out, "Nothing to fix here. Your codling is thriving.")?;
     }
-    let limits = &output.limits;
     for order in &output.work_orders {
-        let f = order.finding;
-        let worst = &f.function;
-        writeln!(out, "Target  {}:{}  {}", f.path, worst.line, worst.name)?;
-        let over: Vec<String> = [
-            (
-                "complexity",
-                worst.complexity as usize,
-                limits.complexity as usize,
-            ),
-            ("lines of code", worst.own_lines, limits.lines),
-            ("nesting", worst.nesting as usize, limits.nesting as usize),
-        ]
-        .into_iter()
-        .filter(|(_, value, limit)| value > limit)
-        .map(|(what, value, limit)| format!("{what} {value} (limit {limit})"))
-        .collect();
-        writeln!(out, "Why     {}", over.join(", "))?;
+        writeln!(out, "Target  {}:{}  {}", order.path, order.line, order.name)?;
+        rows(out, "Why", &order.why)?;
         writeln!(
             out,
-            "        changed in {} of the last {} commits, {} of them fixes",
-            f.changes, output.commits_considered, f.fixes
+            "Kind    {}, effort {:?}",
+            order.kind.name(),
+            order.effort
         )?;
-        for (i, copy) in order.copies.iter().take(3).enumerate() {
-            let label = if i == 0 { "Copies" } else { "" };
-            writeln!(
-                out,
-                "{label:<7} {}:{}  {} ({}% alike)",
-                copy.path, copy.line, copy.name, copy.similarity
-            )?;
+        let related: Vec<String> = order
+            .related
+            .iter()
+            .take(6)
+            .map(|p| format!("{}:{}  {}", p.path, p.line, p.what))
+            .collect();
+        rows(out, "Related", &related)?;
+        if order.related.len() > related.len() {
+            let more = order.related.len() - related.len();
+            writeln!(out, "        and {more} more")?;
         }
-        match &f.test {
-            Some(test) => writeln!(out, "Tests   maybe {test}")?,
-            None => writeln!(out, "Risk    no test file with a matching name")?,
+        match (&order.test, order.coverage) {
+            (_, Some(share)) => writeln!(out, "Tests   cover {share}% of it")?,
+            (Some(test), None) => writeln!(out, "Tests   maybe {test}")?,
+            (None, None) if order.kind == Kind::Tangled => {
+                writeln!(out, "Risk    no test file with a matching name")?;
+            }
+            (None, None) => {}
         }
         for (label, steps) in [("Plan", &order.plan), ("Done", &order.done)] {
-            for (i, step) in steps.iter().enumerate() {
-                let label = if i == 0 { label } else { "" };
-                writeln!(out, "{label:<7} {}. {step}", i + 1)?;
-            }
+            let steps: Vec<String> = steps
+                .iter()
+                .enumerate()
+                .map(|(i, step)| format!("{}. {step}", i + 1))
+                .collect();
+            rows(out, label, &steps)?;
         }
         writeln!(out)?;
+    }
+    Ok(())
+}
+
+fn rows(out: &mut impl Write, label: &str, rows: &[String]) -> Result<()> {
+    for (i, row) in rows.iter().enumerate() {
+        writeln!(out, "{:<7} {row}", if i == 0 { label } else { "" })?;
     }
     Ok(())
 }

@@ -1,0 +1,109 @@
+//! Keeps the codling on screen, and reacts when the code or the commit changes.
+
+use crate::home::Home;
+use anyhow::Result;
+use codling_core::run_git;
+use crossterm::event::{self, Event, KeyCode, KeyModifiers};
+use crossterm::terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen};
+use crossterm::{cursor, execute, queue, style::Print};
+use std::io::{Write, stdout};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
+
+const FRAME: Duration = Duration::from_millis(400);
+const LOOK: Duration = Duration::from_secs(2);
+
+pub fn run(root: &Path) -> Result<()> {
+    // Fail in the normal terminal, where the message stays visible.
+    let home = Home::read(root)?;
+    let updates = look_for_changes(root.to_path_buf());
+    terminal::enable_raw_mode()?;
+    let result = execute!(stdout(), EnterAlternateScreen, cursor::Hide)
+        .map_err(Into::into)
+        .and_then(|()| animate(home, &updates));
+    let _ = execute!(stdout(), cursor::Show, LeaveAlternateScreen);
+    let _ = terminal::disable_raw_mode();
+    result
+}
+
+fn animate(mut home: Home, updates: &Receiver<Result<Home>>) -> Result<()> {
+    let mut problem = None;
+    for frame in 0.. {
+        match updates.try_iter().last() {
+            Some(Ok(new)) => (home, problem) = (new, None),
+            // Such as a settings file that is only half typed.
+            Some(Err(e)) => problem = Some(format!("{e:#}")),
+            None => {}
+        }
+        // It blinks now and then, and bobs up and down.
+        let mut lines = home.draw(usize::from(frame % 9 == 8), true);
+        if frame % 4 < 2 {
+            lines.insert(0, String::new());
+        }
+        let footer = problem.as_deref().unwrap_or("q to leave");
+        draw(&lines, footer)?;
+        if event::poll(FRAME)?
+            && let Event::Key(key) = event::read()?
+        {
+            let stop = key.code == KeyCode::Char('c') && key.modifiers == KeyModifiers::CONTROL;
+            if stop || matches!(key.code, KeyCode::Char('q') | KeyCode::Esc) {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn draw(lines: &[String], footer: &str) -> Result<()> {
+    let mut out = stdout().lock();
+    let (_, height) = terminal::size()?;
+    let shown = usize::from(height.saturating_sub(2));
+    // Long lines are cut off by the terminal instead of wrapping.
+    queue!(out, terminal::DisableLineWrap, cursor::MoveTo(0, 0))?;
+    for line in lines.iter().take(shown) {
+        queue!(
+            out,
+            Print(line),
+            Clear(ClearType::UntilNewLine),
+            Print("\r\n")
+        )?;
+    }
+    queue!(
+        out,
+        Clear(ClearType::FromCursorDown),
+        cursor::MoveTo(0, height.saturating_sub(1)),
+        Print(format!("  {footer}")),
+        terminal::EnableLineWrap
+    )?;
+    out.flush()?;
+    Ok(())
+}
+
+fn look_for_changes(root: PathBuf) -> Receiver<Result<Home>> {
+    let (send, updates) = channel();
+    std::thread::spawn(move || {
+        let state = || {
+            let ask = |args: &[&str]| run_git(&root, args).unwrap_or_default();
+            // Optional locks would get in the way of the person using git.
+            let status = ["--no-optional-locks", "status", "--porcelain", "-b"];
+            (
+                ask(&["rev-parse", "HEAD"]),
+                ask(&status),
+                ask(&["--no-optional-locks", "diff", "HEAD"]),
+            )
+        };
+        let mut last = state();
+        loop {
+            std::thread::sleep(LOOK);
+            let now = state();
+            if now != last {
+                last = now;
+                if send.send(Home::read(&root)).is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    updates
+}

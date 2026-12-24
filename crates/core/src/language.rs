@@ -29,7 +29,7 @@ impl Language {
             "tsx" => Self::Tsx,
             "c" | "h" | "cc" | "cpp" | "cxx" | "hh" | "hpp" | "cs" | "java" | "kt" | "kts"
             | "rb" | "php" | "swift" | "scala" | "dart" | "ex" | "exs" | "erl" | "hs" | "lua"
-            | "ml" | "zig" | "sh" | "vue" | "svelte" => Self::Other,
+            | "ml" | "zig" | "sh" | "vue" | "svelte" | "s" | "S" | "pyx" | "pxd" => Self::Other,
             _ => return None,
         })
     }

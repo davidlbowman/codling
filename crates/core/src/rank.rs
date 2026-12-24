@@ -1,9 +1,10 @@
 use crate::{FunctionMetrics, History, Scan, Touch};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// What a function may reach before it counts as debt.
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Limits {
     pub complexity: u32,
     /// Lines of code. Only counts against functions that also branch.
@@ -30,12 +31,12 @@ impl Limits {
     /// Whole numbers keep results identical on every machine.
     pub fn debt(&self, f: &FunctionMetrics) -> u64 {
         let over = |value: u64, limit: u64| (value * 1000 / limit.max(1)).saturating_sub(1000);
-        let length = if f.complexity > PLAIN {
+        let length = if f.tangle() > PLAIN {
             over(f.own_lines as u64, self.lines as u64)
         } else {
             0
         };
-        over(f.complexity.into(), self.complexity.into())
+        over(f.tangle().into(), self.complexity.into())
             + length
             + over(f.nesting.into(), self.nesting.into())
     }
@@ -85,7 +86,7 @@ pub fn rank(scan: &Scan, history: &History, limits: &Limits) -> Vec<Finding> {
     let mut findings: Vec<Finding> = Vec::new();
     for file in scan.files.iter().filter(|f| !is_test(&f.path)) {
         let file_touches = history.file(&file.path);
-        for function in &file.functions {
+        for function in file.functions.iter().filter(|f| !f.is_test) {
             let debt = limits.debt(function);
             if debt == 0 {
                 continue;
@@ -109,8 +110,18 @@ pub fn rank(scan: &Scan, history: &History, limits: &Limits) -> Vec<Finding> {
             .then_with(|| (&a.path, a.function.line).cmp(&(&b.path, b.function.line)))
     });
 
+    let tests = tests_by_subject(scan);
+    for finding in &mut findings {
+        finding.test = test_for(&tests, &finding.path);
+    }
+    findings
+}
+
+/// Test files by what their name says they test.
+pub(crate) fn tests_by_subject(scan: &Scan) -> HashMap<String, &str> {
     let mut tests: HashMap<String, &str> = HashMap::new();
-    for file in scan.files.iter().filter(|f| is_test(&f.path)) {
+    let files = scan.files.iter();
+    for file in files.filter(|f| is_test(&f.path) && !is_demo(&f.path)) {
         let stem = stem(&file.path).to_lowercase();
         // Whole names only: `base_command` says nothing about `base`.
         let bare = [".test", ".spec", "_test"]
@@ -120,19 +131,28 @@ pub fn rank(scan: &Scan, history: &History, limits: &Limits) -> Vec<Finding> {
             .unwrap_or(&stem);
         tests.entry(bare.to_string()).or_insert(&file.path);
     }
-    for finding in &mut findings {
-        let subject = subject(&finding.path).to_lowercase();
-        finding.test = tests.get(&subject).map(|t| t.to_string());
-    }
-    findings
+    tests
 }
 
+pub(crate) fn test_for(tests: &HashMap<String, &str>, path: &str) -> Option<String> {
+    let found = tests.get(&subject(path).to_lowercase());
+    found.map(|t| t.to_string())
+}
+
+/// Tests, demos and benchmarks. Their debt is not worth ranking.
 pub fn is_test(path: &str) -> bool {
     let (directories, name) = path.rsplit_once('/').unwrap_or(("", path));
     directories.split('/').any(|d| {
         matches!(
             d,
-            "test" | "tests" | "__tests__" | "testdata" | "fixtures" | "e2e"
+            "test"
+                | "tests"
+                | "__tests__"
+                | "testdata"
+                | "fixtures"
+                | "e2e"
+                | "mocks"
+                | "__mocks__"
         ) || d.ends_with("testing")
     }) || name.starts_with("test_")
         || name.starts_with("tests.")
@@ -141,6 +161,24 @@ pub fn is_test(path: &str) -> bool {
         || name.contains(".test.")
         || name.contains(".spec.")
         || name.contains(".fixture.")
+        || is_demo(path)
+}
+
+fn is_demo(path: &str) -> bool {
+    let (directories, _) = path.rsplit_once('/').unwrap_or(("", path));
+    directories.split('/').any(|d| {
+        matches!(
+            d,
+            "example"
+                | "examples"
+                | "playground"
+                | "playgrounds"
+                | "bench"
+                | "benches"
+                | "benchmark"
+                | "benchmarks"
+        ) || d.starts_with("template-")
+    })
 }
 
 fn stem(path: &str) -> &str {

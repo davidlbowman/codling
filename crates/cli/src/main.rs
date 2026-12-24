@@ -1,19 +1,16 @@
+mod check;
+mod debt;
+mod home;
+mod mcp;
 mod next;
+mod watch;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
-use codling_core::{Scan, scan};
+use codling_core::{Kind, Scan, Settings, scan_with};
 use std::io::{BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-
-const EGG: &str = r#"
-    .-"-.
-   /     \
-  |  . .  |   Your egg hasn't hatched yet,
-   \     /    but it already knows what to fix first.
-    '---'
-"#;
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -24,6 +21,33 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Hatch the codling, and write the settings your team shares
+    Init {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        #[arg(long)]
+        name: Option<String>,
+        /// How many commits back its story starts
+        #[arg(long, default_value_t = 30)]
+        back: usize,
+    },
+    /// Keep your codling on screen while you work
+    Watch {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+    },
+    /// Show how strong each package is
+    Team {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        #[arg(long, default_value_t = 20)]
+        top: usize,
+    },
+    /// Print a picture of your codling as SVG, for a README
+    Badge {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+    },
     /// Measure every function in a repo
     Scan {
         #[arg(default_value = ".")]
@@ -35,10 +59,27 @@ enum Command {
         #[arg(long, default_value_t = 10)]
         top: usize,
     },
-    /// Show the most costly debt to fix next, as a work order
+    /// Show all debt, by kind
+    Debt {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// Print every finding as JSON
+        #[arg(long)]
+        json: bool,
+        /// How many of each kind to list
+        #[arg(long, default_value_t = 5)]
+        top: usize,
+    },
+    /// Show the debt worth fixing next, as a work order
     Next {
         #[arg(default_value = ".")]
         path: PathBuf,
+        /// Only this kind of debt
+        #[arg(long, value_parser = parse_kind)]
+        kind: Option<Kind>,
+        /// Test results as LCOV or a Go cover profile
+        #[arg(long)]
+        coverage: Option<PathBuf>,
         /// Print work orders as JSON, for agents
         #[arg(long)]
         json: bool,
@@ -46,16 +87,65 @@ enum Command {
         #[arg(long, default_value_t = 1)]
         count: usize,
     },
+    /// Show what your changes did to the debt
+    Check {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// Commit to compare with [default: where your branch left the main one]
+        #[arg(long)]
+        base: Option<String>,
+        #[arg(long)]
+        json: bool,
+        /// Print a summary for a pull request
+        #[arg(long, conflicts_with = "json")]
+        markdown: bool,
+        /// Exit with 1 if any debt got worse. Off by default
+        #[arg(long)]
+        strict: bool,
+    },
+    /// Let agents ask for work over the Model Context Protocol
+    Mcp {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+    },
+}
+
+fn parse_kind(name: &str) -> Result<Kind, String> {
+    let names: Vec<&str> = Kind::ALL.iter().map(|k| k.name()).collect();
+    let found = Kind::ALL.into_iter().find(|k| k.name() == name);
+    found.ok_or_else(|| format!("use one of {}", names.join(", ")))
 }
 
 fn main() -> Result<()> {
     let result = match Cli::parse().command {
-        None => {
-            println!("{EGG}");
-            open(Path::new(".")).and_then(|root| next::run(&root, false, 1))
-        }
+        None => home::run(),
+        Some(Command::Init { path, name, back }) => home::init(&path, name, back),
+        Some(Command::Watch { path }) => open(&path).and_then(|root| watch::run(&root)),
+        Some(Command::Team { path, top }) => home::team(&path, top),
+        Some(Command::Badge { path }) => home::badge(&path),
         Some(Command::Scan { path, json, top }) => run_scan(&path, json, top),
-        Some(Command::Next { path, json, count }) => next::run(&open(&path)?, json, count),
+        Some(Command::Debt { path, json, top }) => debt::run(&path, json, top),
+        Some(Command::Next {
+            path,
+            kind,
+            coverage,
+            json,
+            count,
+        }) => next::find(&path, kind, count, coverage.as_deref()).and_then(|o| next::run(&o, json)),
+        Some(Command::Check {
+            path,
+            base,
+            json,
+            markdown,
+            strict,
+        }) => check::find(&path, base.as_deref())
+            .and_then(|o| check::run(&o, json, markdown))
+            .map(|is_worse| {
+                if strict && is_worse {
+                    std::process::exit(1);
+                }
+            }),
+        Some(Command::Mcp { path }) => open(&path).and_then(|root| mcp::run(&root)),
     };
     // `codling scan | head` closes the pipe early, which is fine.
     match result {
@@ -77,11 +167,28 @@ fn open(path: &Path) -> Result<PathBuf> {
     Ok(root)
 }
 
+fn stdout() -> BufWriter<std::io::StdoutLock<'static>> {
+    BufWriter::new(std::io::stdout().lock())
+}
+
+fn print_json(value: &impl serde::Serialize) -> Result<()> {
+    let mut out = stdout();
+    serde_json::to_writer_pretty(&mut out, value).map_err(std::io::Error::from)?;
+    writeln!(out)?;
+    out.flush()?;
+    Ok(())
+}
+
+/// `725` is `72.5`.
+fn tenths(value: u64) -> String {
+    format!("{}.{}", value / 10, value % 10)
+}
+
 fn run_scan(path: &Path, json: bool, top: usize) -> Result<()> {
     let root = open(path)?;
 
     let started = Instant::now();
-    let result = scan(&root);
+    let result = scan_with(&root, &Settings::read(&root)?)?;
     let elapsed = started.elapsed();
 
     let mut out = BufWriter::new(std::io::stdout().lock());
