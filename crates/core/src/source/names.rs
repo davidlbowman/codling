@@ -22,7 +22,10 @@ pub(super) fn scope_name(node: Node, source: &[u8]) -> Option<String> {
         | "class_declaration"
         | "abstract_class_declaration"
         | "class"
-        | "class_definition" => "name",
+        | "class_definition"
+        | "record_declaration"
+        | "struct_declaration"
+        | "interface_declaration" => "name",
         _ => return None,
     };
     let name = node.child_by_field_name(field)?;
@@ -39,8 +42,9 @@ pub(super) fn function_name(
     source: &[u8],
 ) -> String {
     let own = match node.child_by_field_name("name") {
-        Some(name) => text_lossy(name, source),
-        None => borrowed_name(ancestors, language, source),
+        // `get` and `set` go by the name of their property.
+        Some(name) if node.kind() != "accessor_declaration" => text_lossy(name, source),
+        _ => borrowed_name(ancestors, language, source),
     };
     match go_receiver(node, source).as_deref().or(scope) {
         Some(scope) => format!("{scope}.{own}"),
@@ -62,7 +66,7 @@ fn borrowed_name(ancestors: &[Node], language: Language, source: &[u8]) -> Strin
     let mut callee = None;
     for node in ancestors.iter().rev() {
         let field = match node.kind() {
-            "variable_declarator" | "public_field_definition" => "name",
+            "variable_declarator" | "public_field_definition" | "property_declaration" => "name",
             "field_definition" => "property",
             "pair" => "key",
             "assignment_expression" => "left",

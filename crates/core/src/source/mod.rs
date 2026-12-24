@@ -6,6 +6,7 @@ mod functions;
 mod imports;
 mod language;
 mod names;
+mod proofs;
 mod reach;
 mod syntax;
 mod words;
@@ -19,7 +20,9 @@ pub(crate) use words::{WordCounts, count_words};
 
 use crate::paths::is_test;
 use functions::measure_functions;
+use proofs::without_proofs;
 use serde::Serialize;
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use tree_sitter::{Parser, Tree};
@@ -81,6 +84,10 @@ thread_local! {
 
 pub(crate) fn parse(language: Language, source: &[u8]) -> Option<Tree> {
     let grammar = language.grammar()?;
+    let source = match language {
+        Language::Rattle => without_proofs(source),
+        _ => Cow::Borrowed(source),
+    };
     let tree = PARSERS.with_borrow_mut(|parsers| {
         parsers
             .entry(language)
@@ -91,7 +98,7 @@ pub(crate) fn parse(language: Language, source: &[u8]) -> Option<Tree> {
                     .expect("grammar is compatible with this tree-sitter version");
                 parser
             })
-            .parse(source, None)
+            .parse(&source, None)
             .expect("a language is set and parsing has no time limit")
     });
     Some(tree)

@@ -11,6 +11,7 @@ pub mod mcp;
 pub mod next;
 pub mod react;
 pub mod scan;
+pub mod skill;
 pub mod standard;
 pub mod team;
 pub mod watch;

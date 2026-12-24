@@ -143,7 +143,7 @@ impl<'a> FunctionWalk<'a> {
             line: first_line(node),
             lines: node.end_position().row - node.start_position().row + 1,
             complexity: 1,
-            is_test: language == Language::Rust && is_rust_test(node, &self.ancestors, source),
+            is_test: language.is_rust() && is_rust_test(node, &self.ancestors, source),
             reach: reach(node, short, &self.ancestors, language, source),
             own_mentions: count_mentions(bytes(node, source), short),
             name,
@@ -160,7 +160,9 @@ impl<'a> FunctionWalk<'a> {
     fn count(&mut self, node: Node, function: usize, nesting: u32) -> u32 {
         let draft = &mut self.drafts[function];
         if node.child_count() == 0 && !is_prose(node, &self.ancestors) {
-            draft.add_token(node, self.source);
+            let parent = self.ancestors.last();
+            let token = token(self.language, node, parent, self.source);
+            draft.add_token(node, token);
         }
         let parent_kind = self.ancestors.last().map_or("", |p| p.kind());
         let metrics = &mut draft.metrics;
@@ -183,8 +185,8 @@ struct Draft {
 }
 
 impl Draft {
-    fn add_token(&mut self, node: Node, source: &[u8]) {
-        self.tokens.push(token(node, source));
+    fn add_token(&mut self, node: Node, token: u64) {
+        self.tokens.push(token);
         // Tokens come in order, so a row is new if it is past the last.
         let first = node.start_position().row.max(self.next_row);
         let end = node.end_position().row + 1;

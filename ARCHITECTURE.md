@@ -28,8 +28,9 @@ CI checks every push to `main`. Releases are separate: `release.yml` only runs f
 | `crates/cli` | The `codling` command, with one module for each subcommand |
 | `crates/telemetry` | Scores and traces for development. Left out of releases |
 | `crates/testing` | Throwaway repos for tests |
+| `skills` | The skill that `codling skill` adds to a repo |
 | `evals/ranking` | Checks the ranking against later bug fixes |
-| `evals/agent` | Checks whether work orders help a coding agent. Costs money to run |
+| `evals/agent` | Checks whether work orders help a coding agent. Uses your Claude subscription |
 | `compose.yaml`, `deploy`, `Makefile` | The development platform |
 | `bin`, `package.json` | The npm package, which starts the right binary |
 | `action.yml` | The GitHub Action |
@@ -45,6 +46,7 @@ Inside `crates/core/src`, data flows one way:
 
 ## Rules
 
+- **[PHILOSOPHY.md](PHILOSOPHY.md) decides what counts as debt.** Its beliefs say what evidence they have, so keep that current.
 - **Same commit, same answer.** No clock, network or randomness, and no model that scores code. Use whole numbers for anything that is compared.
 - **Being quiet beats being wrong.** Leave out a finding when it might be false.
 - **Test ideas on real repos.** Before and after changing `work_orders/rank.rs`, run `make eval`.
@@ -56,4 +58,4 @@ Built-in adapters are in `crates/core/src/standard/adapters`, in the same format
 
 ## Adding a language
 
-Add it to `crates/core/src/source/language.rs`, which says what counts as a function, a decision and nesting. Then teach `reach.rs` which functions are private, and `imports.rs` how imports look if files can import each other. Add a case to `crates/core/tests/measure.rs`.
+Add it to `crates/core/src/source/language.rs`, which says what counts as a function, a decision and nesting. If most of it is another language, as Rattle is Rust, turn it into that before parsing, as `proofs.rs` does. Then teach `reach.rs` which functions are private, and `imports.rs` how imports look if files can import each other. Add a case to `crates/core/tests/measure.rs`.

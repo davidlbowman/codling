@@ -9,7 +9,7 @@ use std::io;
 use std::path::Path;
 
 /// Goes up whenever the same commit would be read differently.
-const CACHE_VERSION: u32 = 2;
+const CACHE_VERSION: u32 = 3;
 
 /// How many commits each git process reads. Several run side by side.
 const COMMITS_PER_PROCESS: usize = 64;

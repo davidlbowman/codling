@@ -196,3 +196,60 @@ fn long_but_simple_functions_are_not_debt() {
     assert_eq!(debt(2, 200), 0);
     assert!(debt(8, 200) > 0);
 }
+
+#[test]
+fn csharp() {
+    let source = r"
+public class Shop : IShop {
+    int stock;
+    public int Stock { get; set; }
+    public int Price {
+        get { return stock > 1 ? 1 : 2; }
+    }
+    public Shop(int stock) { this.stock = stock; }
+    void Sell(int count) {
+        foreach (var x in new[] { 1 }) {
+            if (count > 1 && x > 0) { } else if (count < 0) { }
+        }
+        var size = count switch { 1 => 1, _ => 2 };
+        int Half(int n) { return n / 2; }
+    }
+}
+interface IShop { void Open(); }
+";
+    // Sell: 1 + foreach + if + && + else if + 2 arms
+    check(
+        Language::CSharp,
+        source,
+        &[
+            ("Shop.Price", 6, 1, 2, 0),
+            ("Shop.Shop", 8, 1, 1, 0),
+            ("Shop.Sell", 9, 7, 7, 2),
+            ("Shop.Half", 14, 1, 1, 0),
+        ],
+    );
+}
+
+#[test]
+fn rattle_is_rust_once_the_proofs_are_gone() {
+    let source = r"#![dialect(Rust)]
+ghost { from native.List use get_elem? };
+struct Even {
+    n: u8,
+    ghost even: { n % 2 ≡ 0 },
+}
+impl Even {
+    #[never_panics]
+    fn check(&self, spec: bool) -> bool
+        requires { (1 ≤ n) × { nested } }
+        ensures sized { result ≡ true }
+    {
+        if spec {
+            return true;
+        }
+        self.n == 0
+    }
+}
+";
+    check(Language::Rattle, source, &[("Even.check", 9, 9, 2, 1)]);
+}

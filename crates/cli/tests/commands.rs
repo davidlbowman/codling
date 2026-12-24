@@ -111,3 +111,41 @@ not json
         assert!(reply.contains(expected), "{reply}");
     }
 }
+
+/// A team that changes its mind only has to change the rule.
+#[test]
+fn a_new_direction_holds_right_away() {
+    let rule = |banned: &str| {
+        format!(
+            "[[rules]]\nname = \"one-client\"\nwhy = \"w\"\nfix = \"f\"\nlanguages = [\"python\"]\n\
+             query = '''(call function: (identifier) @name (#eq? @name \"{banned}\")) @here'''\n"
+        )
+    };
+    let settings = "[standard]\nadapters = [\"team.toml\"]\n";
+    let repo = TestRepo::with_commit(&[
+        ("codling.toml", settings),
+        ("team.toml", &rule("new_client")),
+        ("a.py", "old_client()\nold_client()\n"),
+    ]);
+    let is_allowed = |code: &str| {
+        repo.write("a.py", code);
+        codling(&repo, &["check", "--strict"], "").status.success()
+    };
+    assert!(!is_allowed("old_client()\nnew_client()\n"));
+
+    repo.write("team.toml", &rule("old_client"));
+    assert!(is_allowed("old_client()\nnew_client()\n"));
+    assert!(!is_allowed("old_client()\nold_client()\nold_client()\n"));
+}
+
+#[test]
+fn the_skill_is_added_once_and_never_replaced() {
+    let repo = repo_with_debt();
+    assert!(printed(&repo, &["skill"]).contains("/steer-codebase"));
+    let path = repo.root().join(".claude/skills/steer-codebase/SKILL.md");
+    let skill = std::fs::read_to_string(&path).unwrap();
+    assert!(skill.starts_with("---\nname: steer-codebase\n"));
+    std::fs::write(&path, "ours").unwrap();
+    assert!(!codling(&repo, &["skill"], "").status.success());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "ours");
+}

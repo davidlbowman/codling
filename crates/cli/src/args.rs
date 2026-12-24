@@ -68,6 +68,8 @@ pub enum Command {
         #[arg(long, default_value_t = 5)]
         top: usize,
     },
+    /// Add a skill that helps your agent find and choose this codebase's standard
+    Skill,
     /// Show how your codling feels about the last commit
     React,
     /// Show your codling after each commit you make in this repo

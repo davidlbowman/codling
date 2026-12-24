@@ -318,10 +318,10 @@ pub fn draw_creature(story: &Story, feeling: Feeling, beat: usize) -> Sprite {
     };
     let colors = match (story.mood, story.language) {
         (Mood::Corrupted, _) => &GLITCH,
-        (_, Some(Language::Rust)) => &EMBER,
+        (_, Some(Language::Rust | Language::Rattle)) => &EMBER,
         (_, Some(Language::Go)) => &SKY,
         (_, Some(Language::Python | Language::JavaScript)) => &HONEY,
-        (_, Some(Language::TypeScript | Language::Tsx)) => &BERRY,
+        (_, Some(Language::TypeScript | Language::Tsx | Language::CSharp)) => &BERRY,
         _ => &MINT,
     };
     let sleepy = story.mood == Mood::Tired;

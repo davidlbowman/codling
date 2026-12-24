@@ -13,7 +13,14 @@ const TEST_DIRECTORIES: [&str; 8] = [
     "__mocks__",
 ];
 const TEST_NAME_STARTS: [&str; 2] = ["test_", "tests."];
-const TEST_NAME_PARTS: [&str; 5] = ["_test.", "_testing.", ".test.", ".spec.", ".fixture."];
+const TEST_NAME_PARTS: [&str; 6] = [
+    "_test.",
+    "_testing.",
+    ".test.",
+    ".spec.",
+    ".fixture.",
+    "Tests.cs",
+];
 const DEMO_DIRECTORIES: [&str; 8] = [
     "example",
     "examples",
@@ -41,7 +48,7 @@ pub fn is_test(path: &str) -> bool {
     let (directory, name) = split(path);
     directory
         .split('/')
-        .any(|d| TEST_DIRECTORIES.contains(&d) || d.ends_with("testing"))
+        .any(|d| TEST_DIRECTORIES.contains(&d) || d.ends_with("testing") || d.ends_with(".Tests"))
         || TEST_NAME_STARTS.iter().any(|s| name.starts_with(s))
         || TEST_NAME_PARTS.iter().any(|p| name.contains(p))
         || is_demo(path)

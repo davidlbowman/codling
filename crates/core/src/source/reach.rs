@@ -1,5 +1,5 @@
 use super::Language;
-use super::syntax::{attributes, has_child, text};
+use super::syntax::{attributes, children, has_child, text};
 use tree_sitter::Node;
 
 /// Who could be calling a function.
@@ -44,7 +44,8 @@ pub(super) fn reach(
         return Reach::Hidden;
     }
     match language {
-        Language::Rust => rust_reach(node, ancestors),
+        Language::CSharp => csharp_reach(node, ancestors, source),
+        Language::Rust | Language::Rattle => rust_reach(node, ancestors, source),
         Language::Go if name == "init" => Reach::Hidden,
         Language::Go => Reach::private_if(name.starts_with(|c: char| !c.is_uppercase())),
         Language::Python => python_reach(name, ancestors),
@@ -55,13 +56,47 @@ pub(super) fn reach(
     }
 }
 
-fn rust_reach(node: Node, ancestors: &[Node]) -> Reach {
+/// Attributes that only make a promise about a function.
+const PROMISES: [&str; 5] = [
+    "#[never_panics]",
+    "#[total]",
+    "#[partial]",
+    "#[inline]",
+    "#[must_use]",
+];
+
+fn csharp_reach(node: Node, ancestors: &[Node], source: &[u8]) -> Reach {
+    if node.kind() == "local_function_statement" {
+        return Reach::Private;
+    }
+    let modifiers: Vec<&str> = children(node)
+        .into_iter()
+        .filter(|c| c.kind() == "modifier")
+        .map(|c| text(c, source))
+        .collect();
+    let has = |wanted: &[&str]| modifiers.iter().any(|m| wanted.contains(m));
+    // Attributes, interfaces, base classes and generators can all call it.
+    let called_from_outside = node.kind() != "method_declaration"
+        || has_child(node, "attribute_list")
+        || has_child(node, "explicit_interface_specifier")
+        || has(&["override", "extern", "partial"])
+        || ancestors
+            .iter()
+            .any(|n| n.kind() == "interface_declaration");
+    if called_from_outside {
+        Reach::Hidden
+    } else {
+        Reach::private_if(!has(&["public", "internal", "protected"]))
+    }
+}
+
+fn rust_reach(node: Node, ancestors: &[Node], source: &[u8]) -> Reach {
     let called_from_outside = ancestors.iter().any(|n| match n.kind() {
         "trait_item" | "foreign_mod_item" => true,
         "impl_item" => n.child_by_field_name("trait").is_some(),
         _ => false,
     });
-    if called_from_outside || attributes(node).next().is_some() {
+    if called_from_outside || attributes(node).any(|a| !PROMISES.contains(&text(a, source))) {
         Reach::Hidden
     } else {
         Reach::private_if(!has_child(node, "visibility_modifier"))

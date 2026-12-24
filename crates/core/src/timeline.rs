@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// Goes up whenever the same commit would be judged differently.
-const CACHE_VERSION: u32 = 1;
+const CACHE_VERSION: u32 = 2;
 
 /// The state of the code at one commit.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

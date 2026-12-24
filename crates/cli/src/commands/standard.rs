@@ -40,7 +40,8 @@ fn write_introduction(out: Out) -> Result<()> {
         out,
         "This codebase has no standard yet. Choose one in {SETTINGS_FILE}:\n\n\
          [standard]\nadapters = {adapters:?}\n\n\
-         You can also list a file with your own rules, such as \"standard/team.toml\"."
+         You can also list a file with your own rules, such as \"standard/team.toml\".\n\
+         Or run `codling skill`, and your agent helps you find out what to choose."
     )?;
     Ok(())
 }

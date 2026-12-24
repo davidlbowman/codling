@@ -21,6 +21,7 @@ codling hook    # let it react to each commit you make
 | `codling next` | The debt worth fixing next, as a work order. Add `--json` for agents, `--kind` for one kind of debt |
 | `codling check` | What your changes did to the debt, compared with where your branch started |
 | `codling standard` | The rules your codebase follows, and where it breaks them |
+| `codling skill` | Adds a skill that helps your agent find and choose that standard |
 | `codling hook` | Shows your codling after each commit, on your computer only |
 | `codling watch` | Keeps your codling on screen while you work |
 | `codling debt` | All debt, by kind |
@@ -29,7 +30,7 @@ codling hook    # let it react to each commit you make
 | `codling mcp` | Lets agents ask for work over the Model Context Protocol |
 | `codling scan` | Measures every function |
 
-It analyzes Go, JavaScript, Python, Rust and TypeScript. Submodules, `node_modules`, generated files and everything in `.gitignore` are left out.
+It analyzes C#, Go, JavaScript, Python, Rattle, Rust and TypeScript. In Rattle, it reads the code and leaves out the proofs. Submodules, `node_modules`, generated files and everything in `.gitignore` are left out.
 
 ## What counts as debt
 
@@ -69,6 +70,8 @@ Your agent sends code to its own provider, as it always does. It can edit files 
 
 ## Your own standard
 
+Agents copy the code they find, so a codebase should do each thing one way. [PHILOSOPHY.md](PHILOSOPHY.md) says why. Run `codling skill`, then `/steer-codebase` in Claude Code. It finds how your code does things today, recommends one way and a tool to enforce it, and writes down what you choose.
+
 A standard is the set of best practices your codebase follows. It is separate from health, so breaking a rule does not change power. You choose the rules, as in a `tsconfig.json`:
 
 ```toml
@@ -104,7 +107,7 @@ query = '''
 | `allowed_per_function` | How many are fine in one function |
 | `include_tests` | Also check tests, demos and benchmarks |
 
-`codling check` shows which rules you broke more often. With `--strict`, that fails too. `codling fix` tells the agent about your standard.
+`codling check` shows which rules you broke more often. With `--strict`, that fails too. Both versions are checked with your current rules, so when you change direction, it holds the new one right away. `codling fix` tells the agent about your standard.
 
 ## With any agent over MCP
 

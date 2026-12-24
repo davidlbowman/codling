@@ -80,7 +80,7 @@ fn add(root: &Path, entry: &DirEntry, found: &Mutex<Discovered>) {
 }
 
 pub(super) fn is_manifest(name: &str) -> bool {
-    MANIFESTS.contains(&name)
+    MANIFESTS.contains(&name) || name.ends_with(".csproj")
 }
 
 /// Is any part of this path hidden, or a directory of code from elsewhere?
