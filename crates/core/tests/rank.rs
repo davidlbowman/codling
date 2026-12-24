@@ -36,10 +36,10 @@ fn code_that_changes_often_outranks_worse_code_nobody_touches() {
 
     let history = History::read(root, "HEAD", 1000).unwrap();
     assert!(!history.shallow);
-    let changes = history.changes();
-    assert_eq!((changes["busy.py"], changes["quiet.py"]), (8, 1));
+    let count = |path| history.file(path).len();
+    assert_eq!((count("busy.py"), count("quiet.py")), (8, 1));
 
-    let findings = rank(&scan(root), &changes, &Limits::default());
+    let findings = rank(&scan(root), &history, &Limits::default());
     let names: Vec<_> = findings
         .iter()
         .map(|f| f.functions[0].name.as_str())
@@ -48,7 +48,7 @@ fn code_that_changes_often_outranks_worse_code_nobody_touches() {
     assert_eq!(findings[0].test.as_deref(), Some("test_busy.py"));
     assert_eq!(findings[1].test, None);
 
-    assert_eq!(History::read(root, "HEAD", 3).unwrap().commits.len(), 3);
+    assert_eq!(History::read(root, "HEAD", 3).unwrap().commits, 3);
 }
 
 #[test]
@@ -59,4 +59,37 @@ fn recognizes_tests_by_path() {
     for path in ["src/latest.rs", "contest/a.py", "src/attest.go"] {
         assert!(!is_test(path), "{path}");
     }
+}
+
+#[test]
+fn follows_changes_to_each_function() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    git(root, &["init", "-q"]);
+    let commit = |source: &str, message: &str| {
+        fs::write(root.join("a.py"), source).unwrap();
+        git(root, &["add", "-A"]);
+        git(root, &["commit", "-qm", message]);
+    };
+    let plain = "def a():\n    x = 1\n\ndef b():\n    pass\n";
+    commit(plain, "start");
+    // Removing lines that look like patch headers must not confuse the parser.
+    let tricky =
+        "def a():\n    x = 1\n    '''\n-- b/z.py\n@@ -1 +1 @@\n'''\n\ndef b():\n    pass\n";
+    commit(tricky, "more");
+    commit(plain, "Fix a crash");
+    let nested = "def a():\n    x = 1\n\ndef b():\n    def inner():\n        pass\n";
+    commit(nested, "nest");
+    commit(&nested.replace("pass", "return 1"), "prefix only");
+
+    let history = History::read(root, "HEAD", 100).unwrap();
+    let ages = |name: &str| -> Vec<(usize, bool)> {
+        let touches = history.function("a.py", name);
+        touches.iter().map(|t| (t.age, t.fix)).collect()
+    };
+    assert_eq!(ages("a"), [(2, true), (3, false)]);
+    assert_eq!(ages("inner"), [(0, false), (1, false)]);
+    assert!(history.function("a.py", "gone").is_empty());
+    assert_eq!(history.file("a.py").len(), 5);
+    assert_eq!(history.file("z.py").len(), 0);
 }

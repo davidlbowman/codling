@@ -29,11 +29,11 @@ pub fn run(root: &Path, json: bool, count: usize) -> Result<()> {
     let history = History::read(root, "HEAD", WINDOW)
         .context("`codling next` needs a git repo with at least one commit")?;
     let limits = Limits::default();
-    let findings = rank(&scan(root), &history.changes(), &limits);
+    let findings = rank(&scan(root), &history, &limits);
     let output = Output {
         schema_version: codling_core::SCHEMA_VERSION,
         limits,
-        commits_considered: history.commits.len(),
+        commits_considered: history.commits,
         shallow_history: history.shallow,
         files_with_debt: findings.len(),
         work_orders: findings

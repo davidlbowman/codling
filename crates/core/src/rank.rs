@@ -1,4 +1,4 @@
-use crate::{FunctionMetrics, Scan};
+use crate::{FunctionMetrics, History, Scan};
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -55,7 +55,7 @@ pub fn cost(lines: usize, changes: u64, debt: u64) -> u64 {
 }
 
 /// Files with functions over their limits, most costly first, without tests.
-pub fn rank(scan: &Scan, changes: &HashMap<&str, u64>, limits: &Limits) -> Vec<Finding> {
+pub fn rank(scan: &Scan, history: &History, limits: &Limits) -> Vec<Finding> {
     let mut findings: Vec<Finding> = Vec::new();
     for file in scan.files.iter().filter(|f| !is_test(&f.path)) {
         let mut functions: Vec<FunctionMetrics> = file
@@ -68,7 +68,7 @@ pub fn rank(scan: &Scan, changes: &HashMap<&str, u64>, limits: &Limits) -> Vec<F
             continue;
         }
         functions.sort_by_key(|f| (Reverse(limits.debt(f)), f.line));
-        let changes = changes.get(file.path.as_str()).copied().unwrap_or(0);
+        let changes = history.file(&file.path).len() as u64;
         let debt = functions.iter().map(|f| limits.debt(f)).sum();
         findings.push(Finding {
             path: file.path.clone(),

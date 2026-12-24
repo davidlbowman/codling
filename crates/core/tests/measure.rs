@@ -97,6 +97,8 @@ class Api {
 const short = (a: number) => a && 1;
 export const run = function () { try { } catch { } };
 list.forEach(() => { });
+const chat = Effect.gen(function* () { list.map(() => { }); });
+(() => { })();
 "#;
     check(
         Language::TypeScript,
@@ -105,7 +107,10 @@ list.forEach(() => { });
             ("Api.load", 3, 3, 4, 2),
             ("Api.get", 6, 1, 3, 0),
             ("run", 9, 1, 2, 1),
-            ("<anonymous>", 10, 1, 1, 0),
+            ("list.forEach callback", 10, 1, 1, 0),
+            ("chat", 11, 1, 1, 0),
+            ("list.map callback", 11, 1, 1, 0),
+            ("<anonymous>", 12, 1, 1, 0),
         ],
     );
 }

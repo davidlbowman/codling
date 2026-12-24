@@ -15,6 +15,10 @@ pub enum Language {
 }
 
 impl Language {
+    pub(crate) const PARSED_EXTENSIONS: [&str; 12] = [
+        "go", "js", "jsx", "mjs", "cjs", "py", "pyi", "rs", "ts", "mts", "cts", "tsx",
+    ];
+
     pub fn from_path(path: &Path) -> Option<Self> {
         Some(match path.extension()?.to_str()? {
             "go" => Self::Go,

@@ -126,7 +126,7 @@ fn measure_file(source: Source) -> Outcome {
 }
 
 /// Recognizes the usual generated-code markers and minified files.
-fn is_generated(path: &str, bytes: &[u8]) -> bool {
+pub(crate) fn is_generated(path: &str, bytes: &[u8]) -> bool {
     if path.ends_with(".min.js") {
         return true;
     }

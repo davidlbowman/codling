@@ -90,7 +90,7 @@ fn functions(root: Node, language: Language, source: &[u8]) -> Vec<FunctionMetri
         if language.is_function(node) {
             let scope = context.scope.map(|i| scopes[i].as_str());
             found.push(FunctionMetrics {
-                name: function_name(node, parent, scope, source),
+                name: function_name(node, &ancestors, scope, language, source),
                 line: node.start_position().row + 1,
                 lines: node.end_position().row - node.start_position().row + 1,
                 complexity: 1,
@@ -148,19 +148,17 @@ fn scope_name(node: Node, source: &[u8]) -> Option<String> {
     Some(text(name, source))
 }
 
-fn function_name(node: Node, parent: Option<Node>, scope: Option<&str>, source: &[u8]) -> String {
-    let own = node.child_by_field_name("name").or_else(|| {
-        let parent = parent?;
-        let field = match parent.kind() {
-            "variable_declarator" | "public_field_definition" => "name",
-            "field_definition" => "property",
-            "pair" => "key",
-            "assignment_expression" => "left",
-            _ => return None,
-        };
-        parent.child_by_field_name(field)
-    });
-    let own = own.map_or_else(|| "<anonymous>".to_string(), |n| text(n, source));
+fn function_name(
+    node: Node,
+    ancestors: &[(Node, Context)],
+    scope: Option<&str>,
+    language: Language,
+    source: &[u8],
+) -> String {
+    let own = match node.child_by_field_name("name") {
+        Some(name) => text(name, source),
+        None => borrowed_name(ancestors, language, source),
+    };
     let receiver = node
         .child_by_field_name("receiver")
         .and_then(|r| r.named_child(0))
@@ -172,5 +170,36 @@ fn function_name(node: Node, parent: Option<Node>, scope: Option<&str>, source: 
     match receiver.or(scope) {
         Some(scope) => format!("{scope}.{own}"),
         None => own,
+    }
+}
+
+/// Names an anonymous function after what it is assigned to, as in
+/// `const load = wrap(() => { .. })`, or else after the call it is passed to.
+fn borrowed_name(ancestors: &[(Node, Context)], language: Language, source: &[u8]) -> String {
+    let mut callee = None;
+    for (node, _) in ancestors.iter().rev() {
+        let field = match node.kind() {
+            "variable_declarator" | "public_field_definition" => "name",
+            "field_definition" => "property",
+            "pair" => "key",
+            "assignment_expression" => "left",
+            "call_expression" => {
+                let function = node.child_by_field_name("function");
+                callee = callee.or(function.map(|f| text(f, source)));
+                continue;
+            }
+            "class_body" | "program" => break,
+            _ if language.is_function(*node) => break,
+            _ => continue,
+        };
+        if let Some(name) = node.child_by_field_name(field) {
+            return text(name, source);
+        }
+    }
+    match callee {
+        Some(callee) if callee.len() <= 40 && !callee.contains(['\n', '(']) => {
+            format!("{callee} callback")
+        }
+        _ => "<anonymous>".to_string(),
     }
 }

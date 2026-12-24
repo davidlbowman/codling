@@ -1,10 +1,9 @@
-//! Goes back in time, ranks a repo's files, then checks which ranking best
-//! predicted the files that later needed bug fixes.
+//! Goes back in time, ranks the functions with debt, then checks which ranking
+//! best predicted the ones that later needed bug fixes.
 
 use anyhow::{Result, ensure};
 use clap::Parser;
-use codling_core::{History, Limits, cost, is_test, scan};
-use std::collections::HashMap;
+use codling_core::{FunctionMetrics, History, Limits, Touch, is_test, scan};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -13,22 +12,30 @@ struct Cli {
     /// Repos with full history
     repos: Vec<PathBuf>,
     /// How many commits to go back, and so how many to predict
-    #[arg(long, default_value_t = 2000)]
+    #[arg(long, default_value_t = 1500)]
     future: usize,
-    /// History windows to try, in commits
-    #[arg(long, value_delimiter = ',', default_value = "500,1000,2000,4000")]
-    windows: Vec<usize>,
+    /// How many commits of history the rankings may use
+    #[arg(long, default_value_t = 2000)]
+    window: usize,
 }
 
-struct File {
-    path: String,
-    lines: u64,
-    debt: u64,
-    fixes: u64,
+/// A function as it was at the start, and how often it needed fixing later.
+struct Subject<'a> {
+    path: &'a str,
+    function: &'a FunctionMetrics,
+    file_lines: f64,
+    /// Limits exceeded, so 1.0 means one limit was doubled.
+    debt: f64,
+    touches: &'a [Touch],
+    file_touches: &'a [Touch],
+    later_fixes: f64,
 }
+
+type Score = fn(&Subject) -> f64;
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    println!("repo\tranking\tskill\tcatch20\thits20");
     for repo in &cli.repos {
         evaluate(repo, &cli)?;
     }
@@ -50,16 +57,8 @@ fn git(repo: &Path, args: &[&str]) -> Result<String> {
 }
 
 fn evaluate(repo: &Path, cli: &Cli) -> Result<()> {
-    let past = git(
-        repo,
-        &[
-            "rev-list",
-            "--first-parent",
-            "-n1",
-            &format!("--skip={}", cli.future),
-            "HEAD",
-        ],
-    )?;
+    let skip = format!("--skip={}", cli.future);
+    let past = git(repo, &["rev-list", "--first-parent", "-n1", &skip, "HEAD"])?;
     ensure!(
         !past.is_empty(),
         "{} has too little history",
@@ -80,126 +79,131 @@ fn evaluate(repo: &Path, cli: &Cli) -> Result<()> {
 
 fn compare(repo: &Path, checkout: &Path, past: &str, cli: &Cli) -> Result<()> {
     let later = History::read(repo, &format!("{past}..HEAD"), i32::MAX as usize)?;
-    let mut fixes: HashMap<&str, u64> = HashMap::new();
-    let mut fix_commits = 0;
-    for commit in later.commits.iter().filter(|c| is_fix(&c.subject)) {
-        fix_commits += 1;
-        for file in &commit.files {
-            *fixes.entry(file).or_default() += 1;
+    let history = History::read(checkout, "HEAD", cli.window)?;
+    let scan = scan(checkout);
+    let limits = Limits::default();
+    let mut subjects = Vec::new();
+    for file in scan.files.iter().filter(|f| !is_test(&f.path)) {
+        for function in &file.functions {
+            let debt = limits.debt(function);
+            // Nameless functions cannot be followed through history.
+            if debt == 0 || function.name.contains("<anonymous>") {
+                continue;
+            }
+            let fixes = later.function(&file.path, &function.name);
+            subjects.push(Subject {
+                path: &file.path,
+                function,
+                file_lines: file.lines as f64,
+                debt: debt as f64 / 1000.0,
+                touches: history.function(&file.path, &function.name),
+                file_touches: history.file(&file.path),
+                later_fixes: fixes.iter().filter(|t| t.fix).count() as f64,
+            });
         }
     }
-
-    let limits = Limits::default();
-    let files: Vec<File> = scan(checkout)
-        .files
-        .into_iter()
-        .filter(|f| !is_test(&f.path) && !f.functions.is_empty())
-        .map(|f| File {
-            lines: f.lines as u64,
-            debt: f.functions.iter().map(|x| limits.debt(x)).sum(),
-            fixes: fixes.get(f.path.as_str()).copied().unwrap_or(0),
-            path: f.path,
-        })
-        .collect();
-    let fixed = files.iter().filter(|f| f.fixes > 0).count();
-    println!(
-        "\n{}: {} files, {} later fix commits touching {} of them",
-        repo.file_name().unwrap_or_default().to_string_lossy(),
-        files.len(),
-        fix_commits,
-        fixed
+    let name = repo.file_name().unwrap_or_default().to_string_lossy();
+    let fixed = subjects.iter().filter(|s| s.later_fixes > 0.0).count();
+    eprintln!(
+        "{name}: {} functions with debt, {fixed} later fixed",
+        subjects.len()
     );
-    println!("  ranking                  score   top 20 later fixed");
 
-    let best = area(&files, &|f| f.fixes as f64 / f.lines.max(1) as f64);
-    let report = |name: &str, score: &dyn Fn(&File) -> f64| {
+    let best = judge(&subjects, |s| s.later_fixes);
+    for (ranking, score) in rankings() {
+        let result = judge(&subjects, score);
         // 0 is as good as random order and 100 is perfect foresight.
-        let skill = 100.0 * (area(&files, score) - 0.5) / (best - 0.5);
-        println!(
-            "  {name:<22} {skill:>7.1}   {:>12}/20",
-            top_hits(&files, score)
-        );
-    };
-    let per_line = |value: f64, f: &File| value / f.lines.max(1) as f64;
-    report("largest first", &|f| f.lines as f64);
-    report("smallest first", &|f| -(f.lines as f64));
-    report("debt", &|f| f.debt as f64);
-    report("debt/line", &|f| per_line(f.debt as f64, f));
-    for window in &cli.windows {
-        let history = History::read(checkout, "HEAD", *window)?;
-        let all = history.changes();
-        let mut past_fixes: HashMap<&str, u64> = HashMap::new();
-        for file in history
-            .commits
-            .iter()
-            .filter(|c| is_fix(&c.subject))
-            .flat_map(|c| &c.files)
-        {
-            *past_fixes.entry(file).or_default() += 1;
-        }
-        let get =
-            |m: &HashMap<&str, u64>, f: &File| m.get(f.path.as_str()).copied().unwrap_or(0) as f64;
-        let changes = |f: &File| get(&all, f);
-        let fixes = |f: &File| get(&past_fixes, f);
-        let debt = |f: &File| f.debt as f64 / 1000.0;
-        println!("  -- last {window} commits");
-        report("changes", &changes);
-        report("debt*changes", &|f| debt(f) * (changes(f) + 1.0));
-        report("changes/line", &|f| per_line(changes(f), f));
-        report("fixes/line", &|f| per_line(fixes(f), f));
-        report("changes+fixes/line", &|f| {
-            per_line(changes(f) + fixes(f), f)
-        });
-        report("debt*changes/line", &|f| {
-            per_line(debt(f) * (changes(f) + 1.0), f)
-        });
-        // What `codling next` does: files with debt first, in order of cost.
-        report("codling", &|f| {
-            let cost = cost(f.lines as usize, changes(f) as u64, f.debt) as f64;
-            if f.debt > 0 { cost } else { cost - 1e15 }
-        });
+        let skill = 100.0 * (result.area - 0.5) / (best.area - 0.5);
+        let catch = 100.0 * result.caught / best.caught;
+        println!("{name}\t{ranking}\t{skill:.1}\t{catch:.1}\t{}", result.hits);
     }
     Ok(())
 }
 
-fn is_fix(subject: &str) -> bool {
-    subject
-        .to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|w| {
-            matches!(
-                w,
-                "fix" | "fixes" | "fixed" | "bug" | "bugfix" | "regression"
-            )
-        })
+fn recent(touches: &[Touch], half_life: f64) -> f64 {
+    touches
+        .iter()
+        .map(|t| 0.5f64.powf(t.age as f64 / half_life))
+        .sum()
 }
 
-fn ordered<'a>(files: &'a [File], score: &dyn Fn(&File) -> f64) -> Vec<&'a File> {
-    let mut order: Vec<&File> = files.iter().collect();
+fn fixes(touches: &[Touch]) -> f64 {
+    touches.iter().filter(|t| t.fix).count() as f64
+}
+
+fn rankings() -> Vec<(&'static str, Score)> {
+    vec![
+        ("longest", |s| s.function.lines as f64),
+        ("complexity", |s| s.function.complexity.into()),
+        ("debt", |s| s.debt),
+        ("file changes", |s| s.file_touches.len() as f64),
+        ("shipped before", |s| {
+            (1.0 + s.debt) * s.file_touches.len() as f64 / s.file_lines
+        }),
+        ("changes", |s| s.touches.len() as f64),
+        ("changes, then file", |s| {
+            s.touches.len() as f64 + 0.1 * s.file_touches.len() as f64
+        }),
+        ("recent 250", |s| recent(s.touches, 250.0)),
+        ("recent 500", |s| recent(s.touches, 500.0)),
+        ("recent 1000", |s| recent(s.touches, 1000.0)),
+        ("fixes", |s| fixes(s.touches)),
+        ("changes+fixes", |s| {
+            s.touches.len() as f64 + fixes(s.touches)
+        }),
+        ("debt*changes", |s| s.debt * (1.0 + s.touches.len() as f64)),
+        ("sqrt(debt)*changes", |s| {
+            s.debt.sqrt() * (0.5 + s.touches.len() as f64)
+        }),
+        ("(1+debt)*changes", |s| {
+            (1.0 + s.debt) * (0.1 + s.touches.len() as f64)
+        }),
+        ("ln(debt)*changes", |s| {
+            (2.0 + s.debt).ln() * (0.1 + s.touches.len() as f64)
+        }),
+        ("ln(debt)*recent 500", |s| {
+            (2.0 + s.debt).ln() * (0.1 + recent(s.touches, 500.0))
+        }),
+        ("ln(debt)*recent 1000", |s| {
+            (2.0 + s.debt).ln() * (0.1 + recent(s.touches, 1000.0))
+        }),
+        ("ln(debt)*(changes+file)", |s| {
+            (2.0 + s.debt).ln() * (s.touches.len() as f64 + 0.1 * s.file_touches.len() as f64)
+        }),
+        ("ln(debt)*(recent+file)", |s| {
+            (2.0 + s.debt).ln() * (recent(s.touches, 1000.0) + 0.1 * recent(s.file_touches, 1000.0))
+        }),
+    ]
+}
+
+struct Judgement {
+    area: f64,
+    /// Later fixes in the first 20.
+    caught: f64,
+    /// How many of the first 20 were fixed at all.
+    hits: usize,
+}
+
+/// Goes through functions in ranked order. The area is under the line that
+/// plots the share of later fixes found against the share of functions seen.
+fn judge(subjects: &[Subject], score: Score) -> Judgement {
+    let mut order: Vec<&Subject> = subjects.iter().collect();
     order.sort_by(|a, b| {
         score(b)
             .total_cmp(&score(a))
-            .then_with(|| a.path.cmp(&b.path))
+            .then_with(|| (a.path, a.function.line).cmp(&(b.path, b.function.line)))
     });
-    order
-}
-
-fn top_hits(files: &[File], score: &dyn Fn(&File) -> f64) -> usize {
-    let order = ordered(files, score);
-    order.iter().take(20).filter(|f| f.fixes > 0).count()
-}
-
-/// Reads files in ranked order, plotting the share of later fixes found
-/// against the share of code read. Returns the area under that line, so
-/// finding fixes early and in little code both help.
-fn area(files: &[File], score: &dyn Fn(&File) -> f64) -> f64 {
-    let lines: u64 = files.iter().map(|f| f.lines).sum();
-    let fixes: u64 = files.iter().map(|f| f.fixes).sum();
+    let total: f64 = subjects.iter().map(|s| s.later_fixes).sum();
     let (mut found, mut area) = (0.0, 0.0);
-    for file in ordered(files, score) {
-        let gain = file.fixes as f64 / fixes.max(1) as f64;
-        area += (found + gain / 2.0) * file.lines as f64 / lines.max(1) as f64;
+    for s in &order {
+        let gain = s.later_fixes / total.max(1.0);
+        area += (found + gain / 2.0) / order.len() as f64;
         found += gain;
     }
-    area
+    let first = &order[..order.len().min(20)];
+    Judgement {
+        area,
+        caught: first.iter().map(|s| s.later_fixes).sum(),
+        hits: first.iter().filter(|s| s.later_fixes > 0.0).count(),
+    }
 }
