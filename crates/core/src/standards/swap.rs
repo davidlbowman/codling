@@ -16,24 +16,7 @@ pub(super) fn swap(
     file: &NamedFile,
     source: &str,
 ) -> Option<(String, usize)> {
-    // When two standards are about one name, such as `Old` and `Old::new`, the
-    // one that says more about it wins.
-    let mut found: BTreeMap<usize, (Use, &Target)> = BTreeMap::new();
-    for way in standard.old_ways() {
-        let (Finder::Name(old), Some(new)) = (&way.finder, &way.swap) else {
-            continue;
-        };
-        for one in index.find(file, old) {
-            let start = one.name.range.start;
-            // Types in between, as in `Old::<u8>::new`, would get lost.
-            let is_plain = !source[one.name.range.clone()].contains('<');
-            let is_better =
-                is_plain && found.get(&start).is_none_or(|(f, _)| one.beyond < f.beyond);
-            if is_better && (standard.includes_tests() || !one.name.in_test) {
-                found.insert(start, (one, new));
-            }
-        }
-    }
+    let found = names_to_swap(standard, index, file, source);
     let mut swaps = Swaps::default();
     for (found, new) in found.values() {
         match &found.name.import {
@@ -54,6 +37,35 @@ pub(super) fn swap(
         parse(language, text.as_bytes()).is_none_or(|tree| tree.root_node().has_error())
     };
     (is_broken(source) || !is_broken(&text)).then_some((text, moved))
+}
+
+/// Names with something to put in their place, by where they start.
+fn names_to_swap<'a>(
+    standard: &'a Standard,
+    index: &'a Index,
+    file: &'a NamedFile,
+    source: &str,
+) -> BTreeMap<usize, (Use<'a>, &'a Target)> {
+    let names = index.look_up(file);
+    // When two standards are about one name, such as `Old` and `Old::new`, the
+    // one that says more about it wins.
+    let mut found: BTreeMap<usize, (Use, &Target)> = BTreeMap::new();
+    for way in standard.old_ways() {
+        let (Finder::Name(old), Some(new)) = (&way.finder, &way.swap) else {
+            continue;
+        };
+        for one in names.find(old) {
+            let start = one.name.range.start;
+            // Types in between, as in `Old::<u8>::new`, would get lost.
+            let is_plain = !source[one.name.range.clone()].contains('<');
+            let is_better =
+                is_plain && found.get(&start).is_none_or(|(f, _)| one.beyond < f.beyond);
+            if is_better && (standard.includes_tests() || !one.name.in_test) {
+                found.insert(start, (one, new));
+            }
+        }
+    }
+    found
 }
 
 /// What has to change in a file.

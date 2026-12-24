@@ -199,15 +199,18 @@ impl Standards {
     fn search_names(&self, index: &Index, file: &NamedFile) -> Vec<Place> {
         let in_tests = is_test(&file.path);
         let mut places = Vec::new();
-        for standard in &self.all {
-            if !standard.applies_to(&file.path, in_tests) {
-                continue;
-            }
+        let applies = |s: &&Standard| s.applies_to(&file.path, in_tests);
+        let standards: Vec<&Standard> = self.all.iter().filter(applies).collect();
+        if standards.is_empty() {
+            return places;
+        }
+        let names = index.look_up(file);
+        for standard in standards {
             for way in &standard.ways {
                 let Finder::Name(target) = &way.finder else {
                     continue;
                 };
-                let names = index.find(file, target).into_iter();
+                let names = names.find(target).into_iter();
                 let names = names.map(|found| found.name);
                 let names = names.filter(|n| standard.includes_tests() || !n.in_test);
                 places.extend(names.map(|n| place(standard, way, &file.path, n.line)));

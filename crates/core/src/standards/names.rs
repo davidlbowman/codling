@@ -77,6 +77,13 @@ struct Position<'a> {
     module: Path,
 }
 
+/// A file, and everything that each name in it can mean.
+pub(super) struct LookedUp<'a> {
+    index: &'a Index,
+    position: Position<'a>,
+    names: Vec<(&'a Name, Vec<Meaning>)>,
+}
+
 impl Target {
     /// None unless some language writes names like this and can follow them.
     pub fn parse(text: &str) -> Option<Self> {
@@ -123,6 +130,29 @@ impl Target {
             ..*self
         };
         (import, after)
+    }
+}
+
+impl<'f> LookedUp<'f> {
+    /// Names that a target is about. Imports count too, because that is where a
+    /// file starts to depend on something.
+    pub fn find(&self, target: &Target) -> Vec<Use<'f>> {
+        let meant = self.index.meanings_of_target(&self.position, target);
+        let is_banned = |name: &Name, meaning: &Meaning, banned: &Path| {
+            let is_everything_in = target.is_everything_in;
+            self.index
+                .is_banned(&self.position, name, meaning, banned, is_everything_in)
+        };
+        let find = |(name, meanings): &(&'f Name, Vec<Meaning>)| {
+            let mut pairs = meanings
+                .iter()
+                .flat_map(|m| meant.iter().map(move |t| (m, t)));
+            let (meaning, banned) = pairs.find(|(m, banned)| is_banned(name, m, banned))?;
+            let beyond = meaning.path.len() - banned.len();
+            let can_be_macro = beyond == 0 && (name.is_macro || name.import.is_some());
+            (!target.is_macro || can_be_macro).then_some(Use { name, beyond })
+        };
+        self.names.iter().filter_map(find).collect()
     }
 }
 
@@ -184,33 +214,19 @@ impl Index {
         path
     }
 
-    /// Names that a target is about. Imports count too, because that is where a
-    /// file starts to depend on something.
-    pub fn find<'f>(&self, file: &'f NamedFile, target: &Target) -> Vec<Use<'f>> {
+    /// Finds out what every name in a file means, which takes far longer than
+    /// comparing that with a target.
+    pub fn look_up<'f>(&'f self, file: &'f NamedFile) -> LookedUp<'f> {
         let position = Position {
             module: self.module_of(file),
             file,
         };
-        let meant = self.meanings_of_target(&position, target);
         let names = file.outline.names.iter();
-        names
-            .filter_map(|name| {
-                let meanings = self.meanings(&position, name);
-                let pairs = meanings
-                    .iter()
-                    .flat_map(|m| meant.iter().map(move |t| (m, t)));
-                let is_everything_in = target.is_everything_in;
-                let (meaning, banned) = { pairs }.find(|(meaning, banned)| {
-                    self.is_banned(&position, name, meaning, banned, is_everything_in)
-                })?;
-                let beyond = meaning.path.len() - banned.len();
-                let can_be_macro = beyond == 0 && (name.is_macro || name.import.is_some());
-                if target.is_macro && !can_be_macro {
-                    return None;
-                }
-                Some(Use { name, beyond })
-            })
-            .collect()
+        LookedUp {
+            names: names.map(|n| (n, self.meanings(&position, n))).collect(),
+            index: self,
+            position,
+        }
     }
 
     /// Every path that leads to the target.

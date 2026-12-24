@@ -47,7 +47,7 @@ def main():
     results = {run: measure(args, run, copies) for run in args.run}
     (race / "samples.json").write_text(json.dumps(results))
     for run, samples in results.items():
-        report(run, samples)
+        report(run, samples, SURE / (len(results) * len(MEASURES)))
     if not args.keep_copies:
         for copy in copies.values():
             shutil.rmtree(copy)
@@ -121,7 +121,9 @@ def once(run, directory):
     }, answer
 
 
-def report(run, samples):
+def report(run, samples, sure):
+    """The more numbers there are, the more likely it is that one looks good by
+    chance, so each has to be surer."""
     print(f"\n{run}\n{len(samples['now'])} rounds")
     for name, unit in MEASURES.items():
         values = {v: [sample[name] for sample in samples[v]] for v in VERSIONS}
@@ -129,7 +131,7 @@ def report(run, samples):
         gain, noise, chance = compare(values)
         print(
             f"  {name:<7} {now:>9.3f} -> {changed:>9.3f} {unit:<3} {gain:>+7.1%}"
-            f"  (same code {noise:+.1%}, chance {chance:.4f})  {verdict(gain, noise, chance)}"
+            f"  (same code {noise:+.1%}, chance {chance:.4f})  {verdict(gain, noise, chance <= sure)}"
         )
 
 
@@ -151,8 +153,8 @@ def chance_of(ratios):
     return (hits + 1) / (RESAMPLES + 1)
 
 
-def verdict(gain, noise, chance):
-    if chance > SURE / len(MEASURES) or abs(gain) < max(WORTH_IT, 2 * abs(noise)):
+def verdict(gain, noise, is_sure):
+    if not is_sure or abs(gain) < max(WORTH_IT, 2 * abs(noise)):
         return "nobody can tell"
     return "BETTER" if gain < 0 else "WORSE"
 
