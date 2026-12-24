@@ -16,6 +16,10 @@ const DISTINCT: usize = 8;
 const COMMON: usize = 50;
 /// Copies with fewer lines than this are not worth sharing.
 const SHORTEST: usize = 10;
+/// Two functions that only pass arguments on look alike, but sharing them would
+/// hide more than it saves. A copy needs this complexity, or this many lines.
+const LOGIC: u32 = 3;
+const LONG: usize = 30;
 /// How alike two functions must be, in percent.
 const ALIKE: usize = 75;
 
@@ -110,15 +114,18 @@ impl<'a> Copies<'a> {
 
     /// All functions with near copies, in groups. Most extra lines first.
     pub fn groups(&self) -> Vec<Group<'a>> {
-        let long_enough = |i: &usize| self.functions[*i].1.own_lines >= SHORTEST;
+        let worth_sharing = |i: &usize| {
+            let f = self.functions[*i].1;
+            f.own_lines >= SHORTEST && (f.complexity >= LOGIC || f.own_lines >= LONG)
+        };
         let pairs: Vec<(usize, usize)> = (0..self.functions.len())
             .into_par_iter()
-            .filter(long_enough)
+            .filter(worth_sharing)
             .flat_map_iter(|i| {
                 let others = self.similar(i).into_iter().map(|(other, _)| other);
                 others
                     .filter(move |o| *o > i)
-                    .filter(long_enough)
+                    .filter(worth_sharing)
                     .map(move |o| (i, o))
                     .collect::<Vec<_>>()
             })

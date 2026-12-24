@@ -237,15 +237,6 @@ pub(crate) fn reach<'a>(
     language: Language,
     source: &[u8],
 ) -> Reach {
-    let parent = above.clone().next().map_or("", |n| n.kind());
-    let inside = |kind: &str| above.clone().any(|n| n.kind() == kind);
-    let private = |is_private| {
-        if is_private {
-            Reach::Private
-        } else {
-            Reach::Public
-        }
-    };
     // In most languages an underscore says that being unused is on purpose. In
     // Python it says private.
     let on_purpose = name.starts_with('_') && language != Language::Python;
@@ -259,45 +250,68 @@ pub(crate) fn reach<'a>(
         return Reach::Hidden;
     }
     match language {
-        Language::Rust => {
-            let mut before = node.prev_named_sibling();
-            while before.is_some_and(|b| b.kind().contains("comment")) {
-                before = before.and_then(|b| b.prev_named_sibling());
-            }
-            let marked = before.is_some_and(|b| b.kind() == "attribute_item");
-            let for_trait = inside("trait_item")
-                || above
-                    .clone()
-                    .any(|n| n.kind() == "impl_item" && n.child_by_field_name("trait").is_some());
-            if marked || for_trait || inside("foreign_mod_item") {
-                Reach::Hidden
-            } else {
-                private(!has(node, "visibility_modifier"))
-            }
-        }
+        Language::Rust => rust_reach(node, above),
         Language::Go if name == "init" => Reach::Hidden,
-        Language::Go => private(name.starts_with(|c: char| !c.is_uppercase())),
-        Language::Python => {
-            let derived = above
-                .clone()
-                .any(|n| n.kind() == "class_definition" && has(n, "argument_list"));
-            if parent == "decorated_definition" || name.starts_with("__") || derived {
-                Reach::Hidden
-            } else {
-                private(name.starts_with('_') || inside("function_definition"))
-            }
+        Language::Go => private_if(name.starts_with(|c: char| !c.is_uppercase())),
+        Language::Python => python_reach(name, above),
+        Language::JavaScript | Language::TypeScript | Language::Tsx => {
+            script_reach(node, name, above)
         }
-        Language::JavaScript | Language::TypeScript | Language::Tsx => match node.kind() {
-            "function_declaration" | "generator_function_declaration" => {
-                private(parent != "export_statement")
-            }
-            "method_definition" if name.starts_with('#') => Reach::Private,
-            "method_definition" => Reach::Hidden,
-            _ if parent == "variable_declarator" => {
-                private(above.clone().nth(2).map(|n| n.kind()) != Some("export_statement"))
-            }
-            _ => Reach::Hidden,
-        },
         Language::Other => Reach::Hidden,
+    }
+}
+
+fn private_if(is_private: bool) -> Reach {
+    if is_private {
+        Reach::Private
+    } else {
+        Reach::Public
+    }
+}
+
+fn rust_reach<'a>(node: Node<'a>, mut above: impl Iterator<Item = Node<'a>>) -> Reach {
+    let marked = std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
+        .find(|n| !n.kind().contains("comment"))
+        .is_some_and(|n| n.kind() == "attribute_item");
+    let called_from_outside = above.any(|n| match n.kind() {
+        "trait_item" | "foreign_mod_item" => true,
+        "impl_item" => n.child_by_field_name("trait").is_some(),
+        _ => false,
+    });
+    if marked || called_from_outside {
+        Reach::Hidden
+    } else {
+        private_if(!has(node, "visibility_modifier"))
+    }
+}
+
+fn python_reach<'a>(name: &str, above: impl Iterator<Item = Node<'a>>) -> Reach {
+    let above: Vec<Node> = above.collect();
+    let decorated = above
+        .first()
+        .is_some_and(|n| n.kind() == "decorated_definition");
+    // A base class we cannot see may call any method.
+    let derived = above
+        .iter()
+        .any(|n| n.kind() == "class_definition" && has(*n, "argument_list"));
+    if decorated || derived || name.starts_with("__") {
+        return Reach::Hidden;
+    }
+    let is_local = above.iter().any(|n| n.kind() == "function_definition");
+    private_if(is_local || name.starts_with('_'))
+}
+
+fn script_reach<'a>(node: Node, name: &str, mut above: impl Iterator<Item = Node<'a>>) -> Reach {
+    let parent = above.next().map_or("", |n| n.kind());
+    match node.kind() {
+        "function_declaration" | "generator_function_declaration" => {
+            private_if(parent != "export_statement")
+        }
+        "method_definition" if name.starts_with('#') => Reach::Private,
+        // `const a = () => {}` sits in a declaration, which may be exported.
+        _ if parent == "variable_declarator" => {
+            private_if(above.nth(1).map(|n| n.kind()) != Some("export_statement"))
+        }
+        _ => Reach::Hidden,
     }
 }

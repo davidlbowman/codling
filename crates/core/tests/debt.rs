@@ -169,6 +169,23 @@ fn groups_copies_and_counts_only_the_extra_ones() {
 }
 
 #[test]
+fn thin_wrappers_are_not_copies() {
+    let arguments: String = (0..12)
+        .map(|i| format!("        option{i}=option{i},\n"))
+        .collect();
+    let wrapper = |name: &str| {
+        format!(
+            "def {name}(self, one, two):\n    log.info(one, extra=[two, {{'a': 1}}])\n    return self.send(\n        one,\n        *two,\n{arguments}    )\n"
+        )
+    };
+    let dir = repo(&[("a.py", &(wrapper("admins") + &wrapper("managers")))]);
+    let scan = scan(dir.path());
+    let first = codling_core::Copies::new(&scan).of("a.py", 1);
+    assert_eq!(first.len(), 1, "they do look alike");
+    assert!(Assessment::new(&scan, &Limits::default()).copied.is_empty());
+}
+
+#[test]
 fn a_commit_scans_the_same_as_the_files_on_disk() {
     let dir = repo(&[
         ("a.py", &tangled("a", 20)),

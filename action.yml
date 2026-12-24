@@ -1,0 +1,28 @@
+name: Codling
+description: Shows whether a change makes your codling stronger or weaker
+branding:
+  icon: heart
+  color: green
+inputs:
+  strict:
+    description: Fail when any debt gets worse. Off by default, because Codling informs and does not block
+    default: "false"
+  version:
+    description: Version of codling-cli on npm
+    default: latest
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        STRICT: ${{ inputs.strict }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        # The first parent is the target branch, for pull requests and merges alike.
+        if ! git rev-parse -q --verify 'HEAD^1' >/dev/null; then
+          echo "::error::Codling needs the commit before this one. Set fetch-depth: 2 on actions/checkout"
+          exit 1
+        fi
+        args=(check --base 'HEAD^1' --markdown)
+        if [ "$STRICT" = "true" ]; then args+=(--strict); fi
+        npx --yes "codling-cli@$VERSION" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

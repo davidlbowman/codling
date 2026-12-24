@@ -75,10 +75,9 @@ pub fn cost(debt: u64, function: &[Touch], file: &[Touch]) -> u64 {
         let weights = touches.iter().map(|t| 1000 * HALF / (HALF + t.age as u64));
         weights.sum()
     };
-    // The constant ranks functions without history by their debt.
-    let heat = heat(function) + heat(file) / 10 + 100;
-    // The square root stops one enormous function from drowning out the rest.
-    ((1000 + debt) * 1000).isqrt() * heat
+    // The constant keeps very bad functions in view when they are quiet.
+    let heat = heat(function) + heat(file) / 10 + 500;
+    (1000 + debt) * heat
 }
 
 /// Functions over their limits, most costly first. Tests are left out.
