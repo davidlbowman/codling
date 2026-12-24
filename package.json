@@ -1,7 +1,7 @@
 {
   "name": "codling-cli",
-  "version": "0.0.1",
-  "description": "Finds the technical debt that costs you most, with a creature that evolves as you fix it. Early development.",
+  "version": "0.0.2",
+  "description": "Finds the technical debt that costs you most and tells you or your coding agent how to fix it.",
   "keywords": [
     "technical-debt",
     "code-quality",
@@ -15,7 +15,8 @@
     "codling": "bin/codling.js"
   },
   "files": [
-    "bin"
+    "bin",
+    "binaries"
   ],
   "engines": {
     "node": ">=18"

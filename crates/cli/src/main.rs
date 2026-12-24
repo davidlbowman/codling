@@ -7,11 +7,19 @@ use std::io::{BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+const EGG: &str = r#"
+    .-"-.
+   /     \
+  |  . .  |   Your egg hasn't hatched yet,
+   \     /    but it already knows what to fix first.
+    '---'
+"#;
+
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand)]
@@ -42,8 +50,12 @@ enum Command {
 
 fn main() -> Result<()> {
     let result = match Cli::parse().command {
-        Command::Scan { path, json, top } => run_scan(&path, json, top),
-        Command::Next { path, json, count } => next::run(&open(&path)?, json, count),
+        None => {
+            println!("{EGG}");
+            open(Path::new(".")).and_then(|root| next::run(&root, false, 1))
+        }
+        Some(Command::Scan { path, json, top }) => run_scan(&path, json, top),
+        Some(Command::Next { path, json, count }) => next::run(&open(&path)?, json, count),
     };
     // `codling scan | head` closes the pipe early, which is fine.
     match result {

@@ -2,7 +2,7 @@
 
 Codling finds the technical debt that costs you most, tells you or your coding agent how to fix it, and checks that the fix worked. Your partner is a codling: a small creature born from your code that evolves and fights as the debt comes down.
 
-> **Early development.** The npm package only shows an egg so far. The analysis below works when built from source.
+> **Early development.** The analysis works. The creature is still an egg.
 
 ## Planned for v1
 
@@ -14,14 +14,15 @@ Codling finds the technical debt that costs you most, tells you or your coding a
 
 ## Try it
 
-You need Rust and a repo with git history:
+Run it inside a repo with git history:
 
 ```sh
-cargo install --git https://github.com/davidlbowman/codling codling
-codling next          # the most costly debt to fix, as a work order
-codling next --json   # the same, for agents
-codling scan          # measure every function
+npx codling-cli               # the most costly debt to fix, as a work order
+npx codling-cli next --json   # the same, for agents
+npx codling-cli scan          # measure every function
 ```
+
+To build it with Rust instead: `cargo install --git https://github.com/davidlbowman/codling codling`
 
 It analyzes Go, JavaScript, Python, Rust and TypeScript.
 
