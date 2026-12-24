@@ -5,9 +5,9 @@ use crate::hash::hash;
 use tree_sitter::Node;
 
 /// Tokens per hashed run.
-const RUN: usize = 12;
+const TOKENS_PER_RUN: usize = 12;
 /// One hash is kept from each window of this many runs.
-const WINDOW: usize = 6;
+const RUNS_PER_WINDOW: usize = 6;
 /// Functions with fewer tokens are too small to call copies.
 const FEWEST_TOKENS: usize = 60;
 /// Functions with fewer different hashes are too repetitive to compare.
@@ -20,7 +20,7 @@ pub(super) fn fingerprint(tokens: &[u64]) -> Vec<u64> {
         return Vec::new();
     }
     let runs: Vec<u64> = tokens
-        .windows(RUN)
+        .windows(TOKENS_PER_RUN)
         .map(|run| {
             run.iter().fold(0, |hash: u64, token| {
                 (hash.rotate_left(5) ^ token).wrapping_mul(0x9e37_79b9_7f4a_7c15)
@@ -28,7 +28,7 @@ pub(super) fn fingerprint(tokens: &[u64]) -> Vec<u64> {
         })
         .collect();
     let mut kept: Vec<u64> = runs
-        .windows(WINDOW)
+        .windows(RUNS_PER_WINDOW)
         .filter_map(|w| w.iter().min().copied())
         .collect();
     kept.sort_unstable();

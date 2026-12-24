@@ -6,7 +6,7 @@ use std::mem::take;
 
 /// Commits touching more code files than this are bulk edits such as
 /// reformatting, which say nothing about where people struggle.
-const BULK: usize = 100;
+const MOST_FILES: usize = 100;
 
 /// Prints commits the way [`parse_patch`] reads them.
 pub(super) const FORMAT: &str = "--format=%x01%H %aE %s";
@@ -35,7 +35,7 @@ pub(super) fn parse_patch(patch: &[u8]) -> Vec<CommitEdits> {
         parser.read_line(line);
     }
     for commit in &mut parser.commits {
-        if commit.files.len() > BULK {
+        if commit.files.len() > MOST_FILES {
             commit.files.clear();
         }
     }

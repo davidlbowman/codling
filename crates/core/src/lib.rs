@@ -23,7 +23,7 @@ mod work_orders;
 pub use compare::{Change, Comparison, compare};
 pub use coverage::Coverage;
 pub use debt::{
-    Assessment, CopyGroup, CopyIndex, Cycle, CycleStep, DebtKey, Debts, Health, Kind, Limits,
+    Assessment, CopyGroup, CopyIndex, Cycle, CycleStep, DebtKey, DebtKind, Debts, Health, Limits,
     NearCopy, find_cycles, health_by_package,
 };
 pub use format::{format_debt, format_power};

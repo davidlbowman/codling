@@ -1,6 +1,6 @@
 use super::WorkOrder;
 use super::{Effort, Finding, NO_NEW_DEBT, OrderWriter, RelatedCode, SAME_BEHAVIOR, TESTS_PASS};
-use crate::{Kind, Spot};
+use crate::{DebtKind, Spot};
 
 /// Below this share of tested lines, a change needs more tests first.
 const WELL_TESTED: u8 = 80;
@@ -49,10 +49,10 @@ impl OrderWriter<'_> {
         .map(|(what, value, limit)| Gauge { what, value, limit });
         let related = self.near_copies(finding);
         let mut plan = vec![tests_first(&f.name, finding.test.as_deref(), coverage)];
-        plan.extend(steps(&gauges, !related.is_empty()));
+        plan.extend(plan_steps(&gauges, !related.is_empty()));
         let effort = Effort::of(f.own_lines);
         WorkOrder {
-            kind: Kind::Tangled,
+            kind: DebtKind::Tangled,
             path: finding.path.clone(),
             line: f.line,
             name: f.name.clone(),
@@ -121,7 +121,7 @@ fn tests_first(name: &str, test: Option<&str>, coverage: Option<u8>) -> String {
     }
 }
 
-fn steps([complexity, lines, nesting]: &[Gauge; 3], has_copies: bool) -> Vec<String> {
+fn plan_steps([complexity, lines, nesting]: &[Gauge; 3], has_copies: bool) -> Vec<String> {
     let mut steps = Vec::new();
     if nesting.is_over() {
         steps.push("Flatten the nesting, for example with early returns".into());

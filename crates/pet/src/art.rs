@@ -4,7 +4,7 @@
 //! `w` white, `c` cheek, `a` accent, `m` mouth
 
 use crate::{Form, Mood, Story};
-use codling_core::{Kind, Language};
+use codling_core::{DebtKind, Language};
 
 pub type Color = (u8, u8, u8);
 
@@ -15,9 +15,19 @@ pub struct Sprite {
 }
 
 /// Width and height of every sprite.
-pub const SIZE: usize = 18;
+pub const SPRITE_SIZE: usize = 18;
 
-type Art = [&'static str; SIZE];
+type Art = [&'static str; SPRITE_SIZE];
+
+impl Sprite {
+    /// Column, row and color of every pixel that is not see-through.
+    pub fn pixels(&self) -> impl Iterator<Item = (usize, usize, Color)> {
+        self.rows.iter().enumerate().flat_map(|(y, row)| {
+            let row = row.iter().enumerate();
+            row.filter_map(move |(x, pixel)| pixel.map(|color| (x, y, color)))
+        })
+    }
+}
 
 struct Palette {
     outline: Color,
@@ -331,13 +341,13 @@ pub fn draw_creature(story: &Story, beat: usize) -> Sprite {
     sprite
 }
 
-pub fn draw_foe(kind: Kind) -> Sprite {
+pub fn draw_foe(kind: DebtKind) -> Sprite {
     paint(
         match kind {
-            Kind::Tangled => &SNARLKNOT,
-            Kind::Copied => &ECHO_TWINS,
-            Kind::Circular => &LOOPMAW,
-            Kind::Unused => &DUSTWRAITH,
+            DebtKind::Tangled => &SNARLKNOT,
+            DebtKind::Copied => &ECHO_TWINS,
+            DebtKind::Circular => &LOOPMAW,
+            DebtKind::Unused => &DUSTWRAITH,
         },
         &FOE,
     )
@@ -371,7 +381,12 @@ fn paint<R: AsRef<str>>(art: &[R], p: &Palette) -> Sprite {
     let rows = art
         .iter()
         .map(|row| {
-            let half: Vec<_> = row.as_ref().chars().take(SIZE / 2).map(color).collect();
+            let half: Vec<_> = row
+                .as_ref()
+                .chars()
+                .take(SPRITE_SIZE / 2)
+                .map(color)
+                .collect();
             half.iter().chain(half.iter().rev()).copied().collect()
         })
         .collect();

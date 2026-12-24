@@ -1,14 +1,14 @@
-use codling_core::{Debts, Kind, Language, Step};
+use codling_core::{DebtKind, Debts, Language, Step};
 use std::cmp::Ordering;
 
 /// Debt that comes and goes within this many commits earns nothing, so adding
 /// debt just to remove it does not work.
-const MEMORY: usize = 10;
+const MEMORY_STEPS: usize = 10;
 /// Staying this healthy for this long is an achievement too.
-const PRISTINE: u64 = 900;
+const PRISTINE_POWER: u64 = 900;
 const PRISTINE_STEPS: usize = 30;
 /// How many commits its mood depends on.
-const RECENT: usize = 20;
+const RECENT_STEPS: usize = 20;
 
 /// What it has become. Evolutions are kept for good.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,10 +71,10 @@ impl Story {
         let first = steps.first()?;
         let mut growth = Growth::new(first);
         for i in 1..steps.len() {
-            growth.live_through(&steps[i.saturating_sub(MEMORY)..i], &steps[i]);
+            growth.live_through(&steps[i.saturating_sub(MEMORY_STEPS)..i], &steps[i]);
         }
         let powers: Vec<u64> = steps.iter().map(|s| s.health.power()).collect();
-        let recent = &steps[steps.len().saturating_sub(RECENT + 1)..];
+        let recent = &steps[steps.len().saturating_sub(RECENT_STEPS + 1)..];
         Some(Self {
             name: name.map_or_else(|| pick_name(&first.commit), str::to_string),
             language,
@@ -123,12 +123,12 @@ impl Growth {
                 let after = step.health.debt.of(kind);
                 before.health.debt.of(kind).saturating_sub(after)
             };
-            let drops: u64 = Kind::ALL.into_iter().map(drop).sum();
-            for kind in Kind::ALL {
+            let drops: u64 = DebtKind::ALL.into_iter().map(drop).sum();
+            for kind in DebtKind::ALL {
                 self.beaten += (kind, hit * drop(kind) / drops.max(1));
             }
         }
-        if step.health.power() >= PRISTINE {
+        if step.health.power() >= PRISTINE_POWER {
             self.pristine_steps += 1;
         } else {
             self.pristine_steps = 0;
@@ -188,7 +188,7 @@ fn reason(recent: &[Step]) -> String {
         .windows(2)
         .filter(|pair| direction(&pair[0], &pair[1]) == overall)
         .count();
-    let moved = |kind: &Kind| {
+    let moved = |kind: &DebtKind| {
         let (from, to) = (first.health.debt.of(*kind), last.health.debt.of(*kind));
         if overall == Ordering::Greater {
             to.saturating_sub(from)
@@ -196,10 +196,10 @@ fn reason(recent: &[Step]) -> String {
             from.saturating_sub(to)
         }
     };
-    let kind = Kind::ALL.into_iter().max_by_key(moved);
+    let kind = DebtKind::ALL.into_iter().max_by_key(moved);
     format!(
         "Debt {verb} in {same_way} of the last {commits} commits, mostly {} code.",
-        kind.map_or("", Kind::name)
+        kind.map_or("", DebtKind::name)
     )
 }
 

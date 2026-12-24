@@ -22,7 +22,7 @@ const HALF_POWER: u64 = 3000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Kind {
+pub enum DebtKind {
     /// A function that is hard to follow.
     Tangled,
     /// Functions that are near copies of each other.
@@ -33,7 +33,7 @@ pub enum Kind {
     Unused,
 }
 
-impl Kind {
+impl DebtKind {
     pub const ALL: [Self; 4] = [Self::Tangled, Self::Copied, Self::Circular, Self::Unused];
 
     pub fn name(self) -> &'static str {
@@ -46,7 +46,7 @@ impl Kind {
     }
 }
 
-impl std::str::FromStr for Kind {
+impl std::str::FromStr for DebtKind {
     type Err = String;
 
     fn from_str(name: &str) -> Result<Self, String> {
@@ -65,27 +65,27 @@ pub struct Debts {
 }
 
 impl Debts {
-    pub fn of(&self, kind: Kind) -> u64 {
+    pub fn of(&self, kind: DebtKind) -> u64 {
         match kind {
-            Kind::Tangled => self.tangled,
-            Kind::Copied => self.copied,
-            Kind::Circular => self.circular,
-            Kind::Unused => self.unused,
+            DebtKind::Tangled => self.tangled,
+            DebtKind::Copied => self.copied,
+            DebtKind::Circular => self.circular,
+            DebtKind::Unused => self.unused,
         }
     }
 
     pub fn total(&self) -> u64 {
-        Kind::ALL.iter().map(|k| self.of(*k)).sum()
+        DebtKind::ALL.iter().map(|k| self.of(*k)).sum()
     }
 }
 
-impl AddAssign<(Kind, u64)> for Debts {
-    fn add_assign(&mut self, (kind, debt): (Kind, u64)) {
+impl AddAssign<(DebtKind, u64)> for Debts {
+    fn add_assign(&mut self, (kind, debt): (DebtKind, u64)) {
         *match kind {
-            Kind::Tangled => &mut self.tangled,
-            Kind::Copied => &mut self.copied,
-            Kind::Circular => &mut self.circular,
-            Kind::Unused => &mut self.unused,
+            DebtKind::Tangled => &mut self.tangled,
+            DebtKind::Copied => &mut self.copied,
+            DebtKind::Circular => &mut self.circular,
+            DebtKind::Unused => &mut self.unused,
         } += debt;
     }
 }

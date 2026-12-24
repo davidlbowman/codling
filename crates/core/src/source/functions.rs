@@ -68,7 +68,7 @@ pub(super) fn measure_functions(
     language: Language,
     source: &[u8],
 ) -> Vec<FunctionMetrics> {
-    let mut walk = Walk {
+    let mut walk = FunctionWalk {
         language,
         source,
         ancestors: Vec::new(),
@@ -97,7 +97,7 @@ pub(super) fn measure_functions(
 
 /// What a node inherits from the code around it.
 #[derive(Clone, Copy, Default)]
-struct Context {
+struct NodeContext {
     /// Index of the draft it belongs to.
     function: Option<usize>,
     nesting: u32,
@@ -105,20 +105,20 @@ struct Context {
     scope: Option<usize>,
 }
 
-struct Walk<'a> {
+struct FunctionWalk<'a> {
     language: Language,
     source: &'a [u8],
     /// From the root down to the parent of the current node.
     ancestors: Vec<Node<'a>>,
     /// One for each ancestor.
-    contexts: Vec<Context>,
+    contexts: Vec<NodeContext>,
     scopes: Vec<String>,
     drafts: Vec<Draft>,
 }
 
-impl<'a> Walk<'a> {
+impl<'a> FunctionWalk<'a> {
     /// Returns what the node's children inherit.
-    fn visit(&mut self, node: Node<'a>) -> Context {
+    fn visit(&mut self, node: Node<'a>) -> NodeContext {
         let mut context = self.contexts.last().copied().unwrap_or_default();
         if self.language.is_function(node) {
             self.drafts.push(self.start_function(node, context.scope));

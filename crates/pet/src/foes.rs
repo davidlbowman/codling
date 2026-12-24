@@ -1,11 +1,11 @@
-use codling_core::Kind;
+use codling_core::DebtKind;
 
 /// What each kind of debt looks like in a fight.
-pub fn foe_name(kind: Kind) -> &'static str {
+pub fn foe_name(kind: DebtKind) -> &'static str {
     match kind {
-        Kind::Tangled => "Snarlknot",
-        Kind::Copied => "The Echo Twins",
-        Kind::Circular => "Loopmaw",
-        Kind::Unused => "Dustwraith",
+        DebtKind::Tangled => "Snarlknot",
+        DebtKind::Copied => "The Echo Twins",
+        DebtKind::Circular => "Loopmaw",
+        DebtKind::Unused => "Dustwraith",
     }
 }

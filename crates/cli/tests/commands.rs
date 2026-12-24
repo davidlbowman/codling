@@ -58,7 +58,17 @@ fn only_strict_checks_fail_when_debt_gets_worse() {
 #[test]
 fn work_orders_can_be_filtered_and_read_by_programs() {
     let repo = repo_with_debt();
-    assert!(printed(&repo, &["next"]).contains("a.py:1  a"));
+    let order = printed(&repo, &["next"]);
+    for expected in [
+        "Target  a.py:1  a\n",
+        "Why     complexity 30 (limit 12)\n",
+        "Kind    tangled, effort S\n",
+        "Plan    1. Add tests that pin what a does today\n",
+        "        2. Extract steps that make sense on their own, not arbitrary pieces\n",
+        "Done    1. All tests pass\n",
+    ] {
+        assert!(order.contains(expected), "{expected:?} is not in\n{order}");
+    }
     assert!(printed(&repo, &["next", "--kind", "unused"]).contains("Nothing to fix"));
     assert!(printed(&repo, &["next", "--json"]).contains("\"kind\": \"tangled\""));
     let unknown = codling(&repo, &["next", "--kind", "ugly"], "");

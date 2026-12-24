@@ -1,6 +1,6 @@
 use super::{Effort, NO_NEW_DEBT, OrderWriter, RelatedCode, TESTS_PASS, WorkOrder};
 use super::{by_commit, cost};
-use crate::{Cycle, Kind};
+use crate::{Cycle, DebtKind};
 
 /// Cutting an import means reading about this much of each file.
 const LINES_PER_STEP: usize = 20;
@@ -16,7 +16,7 @@ impl OrderWriter<'_> {
         };
         let touches = cycle.steps.iter().flat_map(|s| self.history.file(&s.path));
         WorkOrder {
-            kind: Kind::Circular,
+            kind: DebtKind::Circular,
             path: cut.path.clone(),
             line: cut.line,
             name: format!("import of {}", next.path),

@@ -1,13 +1,13 @@
 //! Pieces of a picture made of text.
 
 use codling_core::format_power;
-use codling_pet::{SIZE, Sprite, render_terminal};
+use codling_pet::{SPRITE_SIZE, Sprite, render_terminal};
 use std::io::{self, IsTerminal};
 
 /// How many characters a full bar has.
-const BAR: u64 = 20;
+const BAR_WIDTH: u64 = 20;
 /// How many steps a sparkline shows.
-const SPARKS: usize = 20;
+const SPARKLINE_STEPS: usize = 20;
 
 pub fn use_color() -> bool {
     io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
@@ -16,7 +16,7 @@ pub fn use_color() -> bool {
 /// Puts text next to a picture, centered from top to bottom.
 pub fn beside(sprite: &Sprite, color: bool, text: &[String]) -> Vec<String> {
     let picture = render_terminal(sprite, color);
-    let blank = " ".repeat(SIZE);
+    let blank = " ".repeat(SPRITE_SIZE);
     let above = picture.len().saturating_sub(text.len()) / 2;
     (0..picture.len().max(above + text.len()))
         .map(|i| {
@@ -30,8 +30,8 @@ pub fn beside(sprite: &Sprite, color: bool, text: &[String]) -> Vec<String> {
 
 /// A bar for a value from 0 to 1000.
 pub fn bar(value: u64, color: bool) -> String {
-    let full = (value * BAR / 1000) as usize;
-    let (on, off) = ("█".repeat(full), "░".repeat(BAR as usize - full));
+    let full = (value * BAR_WIDTH / 1000) as usize;
+    let (on, off) = ("█".repeat(full), "░".repeat(BAR_WIDTH as usize - full));
     let value_text = format_power(value);
     if !color {
         return format!("{on}{off} {value_text}");
@@ -47,7 +47,7 @@ pub fn bar(value: u64, color: bool) -> String {
 /// The last steps, stretched so small changes are visible.
 pub fn sparkline(powers: &[u64]) -> String {
     const LEVELS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
-    let recent = &powers[powers.len().saturating_sub(SPARKS)..];
+    let recent = &powers[powers.len().saturating_sub(SPARKLINE_STEPS)..];
     let (Some(min), Some(max)) = (recent.iter().min(), recent.iter().max()) else {
         return String::new();
     };

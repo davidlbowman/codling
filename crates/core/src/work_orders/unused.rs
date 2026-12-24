@@ -1,12 +1,12 @@
 use super::{Effort, NO_NEW_DEBT, OrderWriter, WorkOrder};
-use crate::{Kind, Spot};
+use crate::{DebtKind, Spot};
 
 impl OrderWriter<'_> {
     pub(super) fn unused(&self, spot: &Spot) -> WorkOrder {
         let f = spot.function;
         let debt = self.limits.needless_debt(f.own_lines);
         WorkOrder {
-            kind: Kind::Unused,
+            kind: DebtKind::Unused,
             path: spot.path.to_string(),
             line: f.line,
             name: f.name.clone(),

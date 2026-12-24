@@ -1,7 +1,7 @@
 use crate::output::{Out, print, print_json};
 use crate::repo::Repo;
 use anyhow::Result;
-use codling_core::{Assessment, Debts, Health, Kind, SCHEMA_VERSION, Spot, format_power};
+use codling_core::{Assessment, DebtKind, Debts, Health, SCHEMA_VERSION, Spot, format_power};
 use serde::Serialize;
 use std::cmp::Reverse;
 
@@ -16,7 +16,7 @@ struct DebtReport {
 
 #[derive(Serialize)]
 struct DebtItem {
-    kind: Kind,
+    kind: DebtKind,
     path: String,
     name: String,
     debt: u64,
@@ -43,7 +43,7 @@ pub fn run(repo: &Repo, json: bool, top: usize) -> Result<()> {
             format_power(health.power()),
             health.lines
         )?;
-        for kind in Kind::ALL {
+        for kind in DebtKind::ALL {
             Section::new(kind, &assessment, top).write(out, &health)?;
         }
         Ok(())
@@ -69,28 +69,28 @@ fn items(assessment: &Assessment) -> Vec<DebtItem> {
 /// The worst debt of one kind.
 struct Section {
     title: &'static str,
-    kind: Kind,
+    kind: DebtKind,
     count: usize,
     unit: &'static str,
     lines: Vec<String>,
 }
 
 impl Section {
-    fn new(kind: Kind, found: &Assessment, top: usize) -> Self {
+    fn new(kind: DebtKind, found: &Assessment, top: usize) -> Self {
         let (title, count, unit, lines) = match kind {
-            Kind::Tangled => {
+            DebtKind::Tangled => {
                 let lines = tangled_lines(found, top);
                 ("Tangled", found.tangled.len(), "functions", lines)
             }
-            Kind::Copied => {
+            DebtKind::Copied => {
                 let lines = copied_lines(found, top);
                 ("Copied", found.copied.len(), "groups", lines)
             }
-            Kind::Circular => {
+            DebtKind::Circular => {
                 let lines = circular_lines(found, top);
                 ("Circular", found.circular.len(), "knots", lines)
             }
-            Kind::Unused => {
+            DebtKind::Unused => {
                 let lines = found.unused.iter().take(top).map(place).collect();
                 ("Unused", found.unused.len(), "functions", lines)
             }

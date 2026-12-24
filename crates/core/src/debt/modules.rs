@@ -17,13 +17,13 @@ const SCRIPT_EXTENSIONS: [&str; 9] = [
 /// A file that is imported, by index, and what is taken from it.
 pub(super) type Target = (usize, Vec<String>);
 
-pub(super) struct Modules<'a> {
+pub(super) struct ModuleIndex<'a> {
     files: HashMap<&'a str, usize>,
     /// Python files by module name, such as `shop.cart`.
     python: HashMap<String, usize>,
 }
 
-impl<'a> Modules<'a> {
+impl<'a> ModuleIndex<'a> {
     pub fn new(scan: &'a Scan) -> Self {
         let paths = scan.files.iter().map(|f| f.path.as_str());
         let files: HashMap<&str, usize> = paths.zip(0..).collect();

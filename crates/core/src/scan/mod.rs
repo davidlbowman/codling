@@ -21,7 +21,7 @@ use std::sync::Arc;
 /// Goes up whenever the shape or meaning of [`Scan`] changes.
 pub const SCHEMA_VERSION: u32 = 4;
 
-const MAX_BYTES: usize = 5 * 1024 * 1024;
+const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Scan {
@@ -125,7 +125,7 @@ fn measure_bytes(path: String, bytes: &[u8]) -> Outcome {
     };
     if is_generated(&path, bytes) {
         Outcome::Generated(path, count_words(bytes))
-    } else if bytes.len() > MAX_BYTES {
+    } else if bytes.len() > MAX_FILE_BYTES {
         Outcome::TooLarge(path)
     } else {
         Outcome::Measured(Arc::new(measure(path, language, bytes)))

@@ -1,5 +1,5 @@
 use super::unused::find_unused;
-use super::{CopyGroup, CopyIndex, Cycle, Debts, Health, Kind, Limits, find_cycles};
+use super::{CopyGroup, CopyIndex, Cycle, DebtKind, Debts, Health, Limits, find_cycles};
 use crate::paths::package_of;
 use crate::{Scan, Spot};
 use std::collections::{BTreeMap, HashSet};
@@ -19,7 +19,7 @@ pub struct Assessment<'a> {
 /// Where debt is. The name is the function, and empty for cycles.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DebtKey {
-    pub kind: Kind,
+    pub kind: DebtKind,
     pub path: String,
     pub name: String,
 }
@@ -68,18 +68,18 @@ impl<'a> Assessment<'a> {
         };
         for Spot { path, function } in &self.tangled {
             let debt = self.limits.tangled_debt(function);
-            add(Kind::Tangled, path, &function.name, debt);
+            add(DebtKind::Tangled, path, &function.name, debt);
         }
         for Spot { path, function } in self.copied.iter().flat_map(|g| &g.others) {
             let debt = self.limits.needless_debt(function.own_lines);
-            add(Kind::Copied, path, &function.name, debt);
+            add(DebtKind::Copied, path, &function.name, debt);
         }
         for file in self.circular.iter().flat_map(|c| &c.files) {
-            add(Kind::Circular, file, "", Cycle::DEBT_PER_FILE);
+            add(DebtKind::Circular, file, "", Cycle::DEBT_PER_FILE);
         }
         for Spot { path, function } in &self.unused {
             let debt = self.limits.needless_debt(function.own_lines);
-            add(Kind::Unused, path, &function.name, debt);
+            add(DebtKind::Unused, path, &function.name, debt);
         }
         by_key
     }

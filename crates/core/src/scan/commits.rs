@@ -9,7 +9,7 @@ use std::io;
 use std::path::Path;
 
 /// How many files each git process reads. Several run side by side.
-const BATCH: usize = 200;
+const FILES_PER_PROCESS: usize = 200;
 
 /// Scans commits without checking them out. Files that did not change between
 /// commits are measured once.
@@ -39,7 +39,7 @@ impl CommitScanner {
             .filter(|f| !self.measured.contains_key(f))
             .collect();
         let batches: Vec<Vec<(CommittedFile, Outcome)>> = new
-            .par_chunks(BATCH)
+            .par_chunks(FILES_PER_PROCESS)
             .map(|batch| measure_batch(root, batch))
             .collect::<io::Result<_>>()?;
         self.measured.extend(batches.into_iter().flatten());

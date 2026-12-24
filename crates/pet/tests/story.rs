@@ -1,6 +1,6 @@
-use codling_core::{Debts, Health, Kind, Step};
+use codling_core::{DebtKind, Debts, Health, Step};
 use codling_pet::{
-    Form, Mood, SIZE, Story, draw_creature, draw_egg, draw_foe, render_svg, render_terminal,
+    Form, Mood, SPRITE_SIZE, Story, draw_creature, draw_egg, draw_foe, render_svg, render_terminal,
 };
 
 fn steps(debts: &[(u64, u64, u64)]) -> Vec<Step> {
@@ -69,16 +69,16 @@ fn growing_does_not_cost_power() {
 fn pictures_have_the_right_size_and_no_color_when_asked() {
     let baby = story(&[(0, 0, 0)]);
     let mut all = vec![draw_egg(), draw_creature(&baby, 0), draw_creature(&baby, 1)];
-    all.extend(Kind::ALL.map(draw_foe));
+    all.extend(DebtKind::ALL.map(draw_foe));
     for sprite in &all {
-        assert_eq!(sprite.rows.len(), SIZE);
-        assert!(sprite.rows.iter().all(|r| r.len() == SIZE));
+        assert_eq!(sprite.rows.len(), SPRITE_SIZE);
+        assert!(sprite.rows.iter().all(|r| r.len() == SPRITE_SIZE));
         let lines = render_terminal(sprite, false);
-        assert_eq!(lines.len(), SIZE / 2);
+        assert_eq!(lines.len(), SPRITE_SIZE / 2);
         assert!(
             lines
                 .iter()
-                .all(|l| !l.contains('\x1b') && l.chars().count() == SIZE)
+                .all(|l| !l.contains('\x1b') && l.chars().count() == SPRITE_SIZE)
         );
     }
     let card = render_svg(&all[1], "A & \"B\" <C>", 725, "");

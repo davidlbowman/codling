@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A hash found in more functions than this is boilerplate.
-const BOILERPLATE: usize = 50;
+const MOST_HOLDERS: usize = 50;
 /// How alike two functions must be, in percent.
 const LEAST_SIMILARITY: usize = 75;
 /// Copies with fewer lines than this are not worth sharing.
@@ -139,11 +139,11 @@ impl<'a> CopyIndex<'a> {
             let start = self.by_hash.partition_point(|(h, _)| h < hash);
             let holders: Vec<usize> = self.by_hash[start..]
                 .iter()
-                .take(BOILERPLATE + 1)
+                .take(MOST_HOLDERS + 1)
                 .take_while(|(h, _)| h == hash)
                 .map(|(_, i)| *i as usize)
                 .collect();
-            if holders.len() <= BOILERPLATE {
+            if holders.len() <= MOST_HOLDERS {
                 for other in holders.into_iter().filter(|o| *o != this) {
                     *shared_hashes.entry(other).or_default() += 1;
                 }

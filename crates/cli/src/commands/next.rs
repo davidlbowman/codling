@@ -3,12 +3,12 @@ use crate::output::{Out, print, print_json};
 use crate::repo::Repo;
 use anyhow::{Context, Result};
 use codling_core::{
-    Assessment, Coverage, Debts, History, Kind, SCHEMA_VERSION, WorkOrder, WorkOrders,
+    Assessment, Coverage, DebtKind, Debts, History, SCHEMA_VERSION, WorkOrder, WorkOrders,
 };
 use serde::Serialize;
 
 /// How many commits of history count as recent. Chosen with `codling-eval`.
-const WINDOW: usize = 2000;
+const HISTORY_WINDOW: usize = 2000;
 const RELATED_SHOWN: usize = 6;
 
 #[derive(Serialize)]
@@ -33,7 +33,10 @@ pub fn run(repo: &Repo, args: &NextArgs) -> Result<()> {
 }
 
 pub fn find_work(repo: &Repo, query: &NextQuery) -> Result<NextReport> {
-    let (history, scan) = rayon::join(|| History::read(&repo.root, "HEAD", WINDOW), || repo.scan());
+    let (history, scan) = rayon::join(
+        || History::read(&repo.root, "HEAD", HISTORY_WINDOW),
+        || repo.scan(),
+    );
     let history = history.context("work orders need a git repo with at least one commit")?;
     let scan = scan?;
     let coverage = query
@@ -113,7 +116,7 @@ fn write_tests(out: Out, order: &WorkOrder) -> Result<()> {
     let (label, row) = match (&order.test, order.coverage) {
         (_, Some(share)) => ("Tests", format!("cover {share}% of it")),
         (Some(test), None) => ("Tests", format!("maybe {test}")),
-        (None, None) if order.kind == Kind::Tangled => {
+        (None, None) if order.kind == DebtKind::Tangled => {
             ("Risk", "no test file with a matching name".into())
         }
         (None, None) => return Ok(()),

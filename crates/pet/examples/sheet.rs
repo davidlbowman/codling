@@ -1,6 +1,6 @@
 //! Prints every sprite as `name x y rrggbb`, to look at the art outside a terminal.
 
-use codling_core::{Kind, Language};
+use codling_core::{DebtKind, Language};
 use codling_pet::{Form, Mood, Sprite, Story, draw_creature, draw_egg, draw_foe, foe_name};
 
 fn main() {
@@ -20,7 +20,7 @@ fn main() {
         let story = story(Form::Sproutling, mood, None);
         print_sprite(&format!("{mood:?}"), &draw_creature(&story, 0));
     }
-    for kind in Kind::ALL {
+    for kind in DebtKind::ALL {
         print_sprite(foe_name(kind), &draw_foe(kind));
     }
 }
@@ -41,11 +41,7 @@ fn story(form: Form, mood: Mood, language: Option<Language>) -> Story {
 
 fn print_sprite(name: &str, sprite: &Sprite) {
     let name = name.replace(' ', "-");
-    for (y, row) in sprite.rows.iter().enumerate() {
-        for (x, pixel) in row.iter().enumerate() {
-            if let Some((r, g, b)) = pixel {
-                println!("{name} {x} {y} {r:02x}{g:02x}{b:02x}");
-            }
-        }
+    for (x, y, (r, g, b)) in sprite.pixels() {
+        println!("{name} {x} {y} {r:02x}{g:02x}{b:02x}");
     }
 }

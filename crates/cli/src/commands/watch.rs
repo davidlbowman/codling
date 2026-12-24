@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-const FRAME: Duration = Duration::from_millis(400);
+const FRAME_TIME: Duration = Duration::from_millis(400);
 /// How often to look for changes.
-const LOOK: Duration = Duration::from_secs(2);
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Keeps the codling on screen, and reacts when the code or the commit changes.
 pub fn run(repo: &Repo) -> Result<()> {
@@ -44,7 +44,7 @@ fn animate(mut home: Home, updates: &Receiver<Result<Home>>) -> Result<()> {
         }
         let footer = problem.as_deref().unwrap_or("q to leave");
         draw(&lines, footer)?;
-        if event::poll(FRAME)? && wants_to_leave(&event::read()?) {
+        if event::poll(FRAME_TIME)? && wants_to_leave(&event::read()?) {
             break;
         }
     }
@@ -90,7 +90,7 @@ fn look_for_changes(root: PathBuf) -> Receiver<Result<Home>> {
     std::thread::spawn(move || {
         let mut last = git_state(&root);
         loop {
-            std::thread::sleep(LOOK);
+            std::thread::sleep(POLL_INTERVAL);
             let now = git_state(&root);
             if now == last {
                 continue;

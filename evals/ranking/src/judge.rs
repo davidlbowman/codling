@@ -2,14 +2,14 @@ use crate::Subject;
 use crate::rankings::Score;
 
 /// About as many work orders as a team might look at.
-const TOP: usize = 20;
+const JUDGED_FIRST: usize = 20;
 
 /// How well a ranking predicted later fixes.
 pub struct Judgement {
     pub area: f64,
-    /// Later fixes in the first [`TOP`].
+    /// Later fixes in the first [`JUDGED_FIRST`].
     pub caught: f64,
-    /// How many of the first [`TOP`] were fixed at all.
+    /// How many of the first [`JUDGED_FIRST`] were fixed at all.
     pub hits: usize,
 }
 
@@ -29,7 +29,7 @@ pub fn judge(subjects: &[Subject], score: Score) -> Judgement {
         area += (found + gain / 2.0) / order.len() as f64;
         found += gain;
     }
-    let first = &order[..order.len().min(TOP)];
+    let first = &order[..order.len().min(JUDGED_FIRST)];
     Judgement {
         area,
         caught: first.iter().map(|s| s.later_fixes).sum(),

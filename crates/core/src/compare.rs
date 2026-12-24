@@ -1,6 +1,6 @@
 //! What changed in the debt between two versions.
 
-use crate::{Assessment, Debts, Kind};
+use crate::{Assessment, DebtKind, Debts};
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap};
@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 /// Debt that is different between two versions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Change {
-    pub kind: Kind,
+    pub kind: DebtKind,
     pub path: String,
     /// Empty for whole files.
     pub name: String,
@@ -60,7 +60,7 @@ fn changes(before: &Assessment, after: &Assessment) -> Vec<Change> {
 
 /// Moving a function to another file is neither better nor worse.
 fn without_moves(changes: Vec<Change>) -> Vec<Change> {
-    let mut gone: HashMap<(Kind, &str, u64), Vec<usize>> = HashMap::new();
+    let mut gone: HashMap<(DebtKind, &str, u64), Vec<usize>> = HashMap::new();
     for (i, c) in changes.iter().enumerate().filter(|(_, c)| c.after == 0) {
         gone.entry((c.kind, &c.name, c.before)).or_default().push(i);
     }

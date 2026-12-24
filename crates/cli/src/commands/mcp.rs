@@ -3,7 +3,7 @@ use super::next::find_work;
 use crate::args::NextQuery;
 use crate::repo::Repo;
 use anyhow::{Error, Result, bail};
-use codling_core::Kind;
+use codling_core::DebtKind;
 use serde_json::{Value, json};
 use std::io::{BufRead, Write, stdin, stdout};
 use std::path::Path;
@@ -65,7 +65,7 @@ fn introduction() -> Value {
 }
 
 fn tools() -> Value {
-    let kinds = Kind::ALL.map(Kind::name);
+    let kinds = DebtKind::ALL.map(DebtKind::name);
     json!([
         {
             "name": "next_debt",

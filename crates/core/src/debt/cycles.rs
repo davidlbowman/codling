@@ -1,5 +1,5 @@
 use super::knots::find_knots;
-use super::modules::Modules;
+use super::modules::ModuleIndex;
 use crate::{Scan, is_test};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -71,7 +71,7 @@ struct ImportEdge {
 
 impl<'a> ImportGraph<'a> {
     fn new(scan: &'a Scan) -> Self {
-        let modules = Modules::new(scan);
+        let modules = ModuleIndex::new(scan);
         let mut imports = Vec::with_capacity(scan.files.len());
         for (importer, file) in scan.files.iter().enumerate() {
             let mut edges: BTreeMap<usize, ImportEdge> = BTreeMap::new();

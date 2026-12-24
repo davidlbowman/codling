@@ -1,5 +1,5 @@
 use codling_core::{
-    Assessment, History, Kind, Limits, Settings, Touch, WorkOrders, cost, rank, scan,
+    Assessment, DebtKind, History, Limits, Settings, Touch, WorkOrders, cost, rank, scan,
 };
 use codling_testing::{TestRepo, tangled};
 
@@ -70,10 +70,10 @@ fn every_kind_of_debt_gets_a_turn() {
     assert_eq!(
         turns,
         [
-            (Kind::Tangled, "b"),
-            (Kind::Circular, "import of b.py"),
-            (Kind::Unused, "_gone"),
-            (Kind::Tangled, "a"),
+            (DebtKind::Tangled, "b"),
+            (DebtKind::Circular, "import of b.py"),
+            (DebtKind::Unused, "_gone"),
+            (DebtKind::Tangled, "a"),
         ]
     );
 }

@@ -33,7 +33,7 @@ pub(super) fn imports(root: Node, language: Language, source: &[u8]) -> Vec<Impo
         .filter_map(|node| match node.kind() {
             "import_statement" => import_statement(node, source, used_values.as_ref()),
             "export_statement" => Some(module_clause(node, source)?.import),
-            _ => required(node, source),
+            _ => require_call(node, source),
         })
         .collect()
 }
@@ -153,7 +153,7 @@ impl ModuleClause {
 }
 
 /// `const x = require("./x")`, also with `.y` behind it, or without `const x`.
-fn required(node: Node, source: &[u8]) -> Option<Import> {
+fn require_call(node: Node, source: &[u8]) -> Option<Import> {
     let mut call = match node.kind() {
         "expression_statement" => node.named_child(0)?,
         "lexical_declaration" | "variable_declaration" => {

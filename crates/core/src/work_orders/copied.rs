@@ -1,6 +1,6 @@
 use super::{Effort, NO_NEW_DEBT, OrderWriter, RelatedCode, SAME_BEHAVIOR, TESTS_PASS, WorkOrder};
 use super::{by_commit, cost};
-use crate::{CopyGroup, Kind, Touch, count_fixes};
+use crate::{CopyGroup, DebtKind, Touch, count_fixes};
 
 impl OrderWriter<'_> {
     pub(super) fn copied(&self, group: &CopyGroup) -> WorkOrder {
@@ -12,7 +12,7 @@ impl OrderWriter<'_> {
             .collect();
         let commits = by_commit(touches.iter().copied());
         WorkOrder {
-            kind: Kind::Copied,
+            kind: DebtKind::Copied,
             path: first.path.to_string(),
             line: first.function.line,
             name: first.function.name.clone(),

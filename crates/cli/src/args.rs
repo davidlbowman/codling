@@ -1,7 +1,7 @@
 //! What people can type.
 
 use clap::{Args, Parser, Subcommand};
-use codling_core::Kind;
+use codling_core::DebtKind;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -75,7 +75,7 @@ pub struct NextArgs {
 pub struct NextQuery {
     /// Only this kind of debt: tangled, copied, circular or unused
     #[arg(long)]
-    pub kind: Option<Kind>,
+    pub kind: Option<DebtKind>,
     /// Test results as LCOV or a Go cover profile
     #[arg(long)]
     pub coverage: Option<PathBuf>,

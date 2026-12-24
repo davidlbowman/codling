@@ -9,7 +9,9 @@ mod unused;
 
 pub use rank::{Finding, cost, heat, rank};
 
-use crate::{Assessment, CopyIndex, Coverage, History, Kind, Limits, Scan, Settings, Spot, Touch};
+use crate::{
+    Assessment, CopyIndex, Coverage, DebtKind, History, Limits, Scan, Settings, Spot, Touch,
+};
 use serde::Serialize;
 use test_files::TestFiles;
 
@@ -19,7 +21,7 @@ const SAME_BEHAVIOR: &str = "Keep behavior the same and add no features";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct WorkOrder {
-    pub kind: Kind,
+    pub kind: DebtKind,
     pub path: String,
     pub line: usize,
     /// The function, or the import to remove for a cycle.
@@ -111,21 +113,21 @@ impl WorkOrders {
         orders
     }
 
-    pub fn of(&self, kind: Kind) -> &[WorkOrder] {
+    pub fn of(&self, kind: DebtKind) -> &[WorkOrder] {
         match kind {
-            Kind::Tangled => &self.tangled,
-            Kind::Copied => &self.copied,
-            Kind::Circular => &self.circular,
-            Kind::Unused => &self.unused,
+            DebtKind::Tangled => &self.tangled,
+            DebtKind::Copied => &self.copied,
+            DebtKind::Circular => &self.circular,
+            DebtKind::Unused => &self.unused,
         }
     }
 
     /// The best of each kind takes turns, because nothing we can measure says
     /// how a cycle compares with a copy.
     pub fn in_turns(&self) -> Vec<&WorkOrder> {
-        let longest = Kind::ALL.iter().map(|k| self.of(*k).len()).max();
+        let longest = DebtKind::ALL.iter().map(|k| self.of(*k).len()).max();
         (0..longest.unwrap_or(0))
-            .flat_map(|i| Kind::ALL.iter().filter_map(move |k| self.of(*k).get(i)))
+            .flat_map(|i| DebtKind::ALL.iter().filter_map(move |k| self.of(*k).get(i)))
             .collect()
     }
 }

@@ -3,7 +3,7 @@
 /// Tarjan's strongly connected components, without recursion. `edges` holds the
 /// nodes each node leads to. Knots of one node are left out.
 pub(super) fn find_knots(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
-    let mut search = Search {
+    let mut search = KnotSearch {
         order: vec![None; edges.len()],
         lowest: vec![0; edges.len()],
         is_open: vec![false; edges.len()],
@@ -40,7 +40,7 @@ pub(super) fn find_knots(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
     knots
 }
 
-struct Search {
+struct KnotSearch {
     /// When each node was first seen.
     order: Vec<Option<usize>>,
     /// The earliest open node each node can reach.
@@ -51,7 +51,7 @@ struct Search {
     seen: usize,
 }
 
-impl Search {
+impl KnotSearch {
     fn enter(&mut self, node: usize) {
         self.order[node] = Some(self.seen);
         self.lowest[node] = self.seen;

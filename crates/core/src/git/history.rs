@@ -12,7 +12,7 @@ use std::path::Path;
 const CACHE_VERSION: u32 = 2;
 
 /// How many commits each git process reads. Several run side by side.
-const BATCH: usize = 64;
+const COMMITS_PER_PROCESS: usize = 64;
 
 /// One commit that touched a file or function.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,7 +140,7 @@ fn read_changes(root: &Path, commits: &[&str]) -> io::Result<HashMap<String, Com
         return Ok(changes);
     }
     let batches: Vec<Vec<(String, CommitChanges)>> = missing
-        .par_chunks(BATCH)
+        .par_chunks(COMMITS_PER_PROCESS)
         .map(|batch| read_batch(root, batch))
         .collect::<io::Result<_>>()?;
     changes.extend(batches.into_iter().flatten());

@@ -37,16 +37,12 @@ pub fn render_svg(sprite: &Sprite, title: &str, power: u64, note: &str) -> Strin
     };
     let (title, note) = (escape(title), escape(note));
     let mut pixels = String::new();
-    for (y, row) in sprite.rows.iter().enumerate() {
-        for (x, pixel) in row.iter().enumerate() {
-            if let Some((r, g, b)) = pixel {
-                let (x, y) = (12 + x * 4, 9 + y * 4);
-                let _ = write!(
-                    pixels,
-                    "<rect x=\"{x}\" y=\"{y}\" width=\"4\" height=\"4\" fill=\"#{r:02x}{g:02x}{b:02x}\"/>"
-                );
-            }
-        }
+    for (x, y, (r, g, b)) in sprite.pixels() {
+        let (x, y) = (12 + x * 4, 9 + y * 4);
+        let _ = write!(
+            pixels,
+            "<rect x=\"{x}\" y=\"{y}\" width=\"4\" height=\"4\" fill=\"#{r:02x}{g:02x}{b:02x}\"/>"
+        );
     }
     let bar = 200 * power / 1000;
     let shown = format_power(power);
