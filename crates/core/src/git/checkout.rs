@@ -9,10 +9,10 @@ use std::process::Command;
 /// returns where `root` is in it. Files that stay the same are left alone, so
 /// tools can reuse what they built there last time.
 pub fn check_out(root: &Path, commit: &str) -> io::Result<PathBuf> {
-    let ask = |what: &str| git(root, &["rev-parse", what]);
-    let kept = root.join(ask("--git-common-dir")?).join("codling");
-    std::fs::create_dir_all(&kept)?;
-    let kept = kept.canonicalize()?;
+    // Full paths as git writes them. On Windows it cannot read the ones that
+    // Rust makes.
+    let ask = |what: &str| git(root, &["rev-parse", "--path-format=absolute", what]);
+    let kept = Path::new(&ask("--git-common-dir")?).join("codling");
     let files = kept.join("files");
     std::fs::create_dir_all(&files)?;
     let output = Command::new("git")
