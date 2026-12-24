@@ -2,7 +2,7 @@
 
 use crate::repo::Repo;
 use crate::trace::in_span;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use codling_core::{LintFinding, Place, Rewritten, Standards, check_out, snapshot};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -40,8 +40,11 @@ pub(crate) fn places_in_commit(
     let mut places = standards.places_in_commit(&repo.root, commit, &repo.settings)?;
     if now.iter().any(|place| standards.is_lint(place)) {
         let files = check_out(&repo.root, commit)?;
-        places.extend(lint_places(repo, standards, &files)?);
-        places.sort();
+        // It may be from before there was any Rust.
+        if files.join("Cargo.toml").exists() {
+            places.extend(lint_places(repo, standards, &files)?);
+            places.sort();
+        }
     }
     Ok(places)
 }
@@ -131,7 +134,7 @@ fn clippy(
         command.arg("--all-targets");
     }
     if fix {
-        command.args(["--fix", "--allow-dirty", "--allow-staged", "--allow-no-vcs"]);
+        command.args(["--fix", "--allow-dirty", "--allow-staged"]);
     }
     command.args(["--", "--cap-lints=warn"]);
     command.args(OFF.iter().flat_map(|lint| ["-A", lint]));
@@ -142,33 +145,47 @@ fn clippy(
     );
     let output =
         in_span("clippy", || command.output()).with_context(|| format!("cannot run `{own}`"))?;
-    let messages = String::from_utf8_lossy(&output.stdout);
-    let messages: Vec<Value> = messages
-        .lines()
-        .filter_map(|line| {
-            serde_json::from_str::<Value>(line)
-                .ok()?
-                .get("message")
-                .cloned()
-        })
-        .collect();
-    let text = |m: &Value| m["message"].as_str().unwrap_or_default().to_string();
-    if let Some(unknown) = messages
-        .iter()
-        .map(text)
-        .find(|t| t.starts_with("unknown lint"))
-    {
-        bail!("clippy does not know that: {unknown}");
+    let messages = messages(&String::from_utf8_lossy(&output.stdout));
+    if output.status.success() {
+        ensure_known(&messages)?;
+        let found: BTreeSet<LintFinding> = messages.iter().flat_map(findings).collect();
+        return Ok(found.into_iter().collect());
     }
     let error = messages.iter().find(|m| m["level"] == "error").map(text);
-    let error = error.unwrap_or_else(|| String::from_utf8_lossy(&output.stderr).trim().into());
-    ensure!(output.status.success(), "`{own}` failed: {error}");
-    Ok(messages
-        .iter()
-        .flat_map(findings)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect())
+    let error = error.unwrap_or_else(|| first_error(&String::from_utf8_lossy(&output.stderr)));
+    let advice = match repo.settings.clippy {
+        None => "\nIf this code needs another command, set `clippy` in codling.toml to it.",
+        Some(_) => "",
+    };
+    bail!("`{own}` failed: {error}{advice}")
+}
+
+/// Everything the compiler has to say. Each line is about one thing.
+fn messages(output: &str) -> Vec<Value> {
+    let lines = output.lines();
+    let lines = lines.filter_map(|line| serde_json::from_str::<Value>(line).ok());
+    lines
+        .filter_map(|line| line.get("message").cloned())
+        .collect()
+}
+
+fn text(message: &Value) -> String {
+    message["message"].as_str().unwrap_or_default().to_string()
+}
+
+fn ensure_known(messages: &[Value]) -> Result<()> {
+    let unknown = messages.iter().map(text);
+    match unknown.into_iter().find(|t| t.starts_with("unknown lint")) {
+        Some(unknown) => bail!("clippy does not know that: {unknown}"),
+        None => Ok(()),
+    }
+}
+
+/// What went wrong, without the whole log of a build.
+fn first_error(log: &str) -> String {
+    let mut lines = log.lines().map(str::trim);
+    let error = lines.find_map(|line| line.strip_prefix("error: "));
+    error.unwrap_or_else(|| log.trim()).to_string()
 }
 
 fn findings(message: &Value) -> Vec<LintFinding> {

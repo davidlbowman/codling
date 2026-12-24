@@ -309,6 +309,16 @@ fn clippy_finds_and_fixes_what_its_lints_are_about() {
     let (worked, text) = codling(&repo, &["standard"]);
     assert!(!worked && text.contains("`cargo nope` failed"), "{text}");
     repo.write("codling.toml", "");
+    repo.write("Cargo.toml", "[package]\n");
+    let (worked, text) = codling(&repo, &["standard"]);
+    assert!(
+        !worked && text.contains("set `clippy` in codling.toml"),
+        "{text}"
+    );
+    repo.write(
+        "Cargo.toml",
+        "[package]\nname = \"a\"\nedition = \"2024\"\n",
+    );
 
     repo.write(
         "codling/copies.toml",
@@ -316,4 +326,23 @@ fn clippy_finds_and_fixes_what_its_lints_are_about() {
     );
     let (worked, text) = codling(&repo, &["standard"]);
     assert!(!worked && text.contains("clippy does not know"), "{text}");
+}
+
+#[test]
+fn lints_can_be_new_to_a_repo_that_had_no_rust() {
+    let repo = TestRepo::with_commit(&[("README.md", "hi\n")]);
+    let ban = "intent = \"i\"\nban = [\"clippy::implicit_clone\"]\n";
+    repo.write("codling/copies.toml", ban);
+    repo.write(
+        "Cargo.toml",
+        "[package]\nname = \"a\"\nedition = \"2024\"\n",
+    );
+    let old = "pub fn f(a: &std::path::PathBuf) -> std::path::PathBuf {\n    a.to_path_buf()\n}\n";
+    repo.write("src/lib.rs", old);
+    run(&repo, &["standard", "sync"]);
+    let (held, text) = codling(&repo, &["check", "--strict"]);
+    assert!(
+        !held && text.contains("copies  0 -> 1 old places"),
+        "{text}"
+    );
 }
