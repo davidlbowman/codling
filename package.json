@@ -1,0 +1,31 @@
+{
+  "name": "codling",
+  "version": "0.0.1",
+  "description": "Finds the technical debt that costs you most, with a creature that evolves as you fix it. Early development.",
+  "keywords": [
+    "technical-debt",
+    "code-quality",
+    "refactoring",
+    "static-analysis",
+    "cli"
+  ],
+  "license": "MIT",
+  "author": "David Bowman",
+  "bin": {
+    "codling": "bin/codling.js"
+  },
+  "files": [
+    "bin"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/davidlbowman/codling.git"
+  },
+  "homepage": "https://github.com/davidlbowman/codling#readme",
+  "bugs": {
+    "url": "https://github.com/davidlbowman/codling/issues"
+  }
+}
