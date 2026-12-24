@@ -7,8 +7,8 @@ mod codemod;
 mod instructions;
 mod judge;
 mod program;
+mod run_tests;
 mod stream;
-mod tests;
 
 pub use attempt::{Attempt, Task};
 pub use changes::Changes;
@@ -17,7 +17,7 @@ pub use codemod::Codemod;
 pub use instructions::{describe, is_outdated, sync};
 pub use judge::{Goal, Outcome};
 pub use program::Agent;
-pub use tests::Tests;
+pub use run_tests::Tests;
 
 /// How to find and choose a codebase's standard.
 pub const SKILL: &str = include_str!("../../skills/steer-codebase/SKILL.md");

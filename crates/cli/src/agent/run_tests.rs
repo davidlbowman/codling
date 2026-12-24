@@ -1,3 +1,4 @@
+use crate::output::say;
 use crate::repo::Repo;
 use crate::trace::in_span;
 use anyhow::{Context, Result};
@@ -30,12 +31,12 @@ impl<'a> Tests<'a> {
         let Some(command) = self.command else {
             return Ok(true);
         };
-        println!("Running `{command}`.");
+        say!("Running `{command}`.");
         let started = Instant::now();
         let failure = in_span("tests", || run_command(repo, command))?;
         self.time += started.elapsed();
         if let Some(output) = &failure {
-            println!("{output}\n");
+            say!("{output}\n");
         }
         Ok(failure.is_none())
     }

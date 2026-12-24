@@ -1,0 +1,11 @@
+intent = "Nothing but <home> talks to the database, so a change to it stays there."
+except = ["<home>"]
+ban = [
+    "diesel::*",
+    "mongodb::*",
+    "redis::*",
+    "rusqlite::*",
+    "sea_orm::*",
+    "sqlx::*",
+    "tokio_postgres::*",
+]

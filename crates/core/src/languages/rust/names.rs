@@ -266,6 +266,7 @@ impl Reader<'_> {
             range,
             is_macro,
             in_test,
+            is_glob: false,
             import: None,
         });
     }
@@ -286,6 +287,7 @@ impl Reader<'_> {
             };
             self.outline.names.push(Name {
                 line: self.line_at(node, leaf.range.start),
+                is_glob: leaf.alias.is_none(),
                 path: leaf.path,
                 scope,
                 range: leaf.range,

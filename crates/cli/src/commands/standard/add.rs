@@ -2,36 +2,56 @@
 
 use crate::output::say;
 use crate::repo::Repo;
+use crate::reports::standards::from_library;
 use anyhow::{Context, Result, bail, ensure};
-use codling_core::{LIBRARY, STANDARDS_DIRECTORY, Standard, git, standard_files, standard_path};
+use codling_core::{
+    Fit, LIBRARY, STANDARDS_DIRECTORY, Standard, git, needs_home, offers, standard_files,
+    standard_path, with_homes, write_standard,
+};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 /// `source` is a name or group from the library, a file, or another repo.
-pub fn add(repo: &Repo, source: &str) -> Result<()> {
+pub fn add(repo: &Repo, source: &str, homes: &[String]) -> Result<()> {
     let (found, from) = find(source)?;
     // All or nothing, so a mistake does not leave half of them behind.
     let mut new = Vec::new();
-    for (name, text) in &found {
-        Standard::parse(name, text)?;
-        let path = standard_path(&repo.root, name);
-        if path.exists() {
+    for (name, text) in found {
+        if standard_path(&repo.root, &name).exists() {
             say!("Kept your own {name}.");
-        } else {
-            new.push((path, with_origin(name, text, &from)?));
+            continue;
         }
+        let Some(text) = settle(repo, &name, text, homes)? else {
+            say!("Skipped {name}. Say where it belongs: codling standard add {name} --home PATH");
+            continue;
+        };
+        new.push((Standard::parse(&name, &text)?, text));
     }
-    fs::create_dir_all(repo.root.join(STANDARDS_DIRECTORY))?;
-    for (path, text) in &new {
-        fs::write(path, text)?;
-        let name = path.file_name().unwrap_or_default();
-        say!("Added {STANDARDS_DIRECTORY}/{}.", name.to_string_lossy());
-        if let Some(check) = Standard::parse("", text)?.check {
+    for (standard, text) in &new {
+        let name = &standard.name;
+        write_standard(&repo.root, name, text, &from)?;
+        say!("Added {STANDARDS_DIRECTORY}/{name}.toml.");
+        if let Some(check) = &standard.check {
             say!("`codling check --strict` will run `{check}` for it. Read that first.");
         }
     }
     Ok(())
+}
+
+/// Fills in the home, if a standard asks for one. None if nobody knows it.
+fn settle(repo: &Repo, name: &str, text: String, homes: &[String]) -> Result<Option<String>> {
+    if !needs_home(&text) {
+        return Ok(Some(text));
+    }
+    if !homes.is_empty() {
+        return Ok(Some(with_homes(&text, homes)));
+    }
+    let mut offers = offers(&repo.root, &repo.settings)?.into_iter();
+    Ok(match offers.find(|o| o.name == name).map(|o| o.fit) {
+        Some(Fit::Fits { text, .. }) => Some(text),
+        _ => None,
+    })
 }
 
 /// Names and contents, and where they are from.
@@ -44,7 +64,7 @@ fn find(source: &str) -> Result<(BTreeMap<String, String>, String)> {
         .map(|(name, text)| (name.to_string(), text.to_string()))
         .collect();
     if !found.is_empty() {
-        return Ok((found, format!("codling {}", env!("CARGO_PKG_VERSION"))));
+        return Ok((found, from_library()));
     }
     let path = Path::new(source);
     if path.is_dir() {
@@ -81,12 +101,4 @@ fn origin(directory: &Path) -> String {
         Ok(commit) => format!("{name}@{commit}"),
         Err(_) => name.into_owned(),
     }
-}
-
-/// Keeps the first origin, because that is who to ask about it.
-fn with_origin(name: &str, text: &str, from: &str) -> Result<String> {
-    if Standard::parse(name, text)?.from.is_some() {
-        return Ok(text.to_string());
-    }
-    Ok(format!("from = {from:?}\n{}", text.trim_start()))
 }

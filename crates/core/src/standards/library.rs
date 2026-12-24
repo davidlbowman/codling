@@ -1,8 +1,10 @@
-//! Standards that come with Codling, to copy into a codebase. They are only a
-//! start: what matters most is what a team decides for itself.
+//! Standards that come with Codling, to copy into a codebase. They have opinions,
+//! but they are only a start: what matters most is what a team decides for itself.
+//!
+//! `<home>` stands for the one place that may do a job. `onboard.rs` fills it in.
 
 /// Names and contents, by name.
-pub const LIBRARY: [(&str, &str); 8] = [
+pub const LIBRARY: [(&str, &str); 22] = [
     (
         "react-component-in-component",
         include_str!("library/react-component-in-component.toml"),
@@ -23,6 +25,35 @@ pub const LIBRARY: [(&str, &str); 8] = [
         "react-raw-html",
         include_str!("library/react-raw-html.toml"),
     ),
+    ("rust-clock", include_str!("library/rust-clock.toml")),
+    ("rust-database", include_str!("library/rust-database.toml")),
+    (
+        "rust-environment",
+        include_str!("library/rust-environment.toml"),
+    ),
+    ("rust-exit", include_str!("library/rust-exit.toml")),
+    ("rust-files", include_str!("library/rust-files.toml")),
+    ("rust-http", include_str!("library/rust-http.toml")),
+    ("rust-printing", include_str!("library/rust-printing.toml")),
+    (
+        "rust-processes",
+        include_str!("library/rust-processes.toml"),
+    ),
+    ("rust-random", include_str!("library/rust-random.toml")),
+    (
+        "rust-silenced-warnings",
+        include_str!("library/rust-silenced-warnings.toml"),
+    ),
+    (
+        "rust-string-errors",
+        include_str!("library/rust-string-errors.toml"),
+    ),
+    (
+        "rust-unfinished",
+        include_str!("library/rust-unfinished.toml"),
+    ),
+    ("rust-unsafe", include_str!("library/rust-unsafe.toml")),
+    ("rust-unwrap", include_str!("library/rust-unwrap.toml")),
     (
         "typescript-any",
         include_str!("library/typescript-any.toml"),

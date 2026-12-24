@@ -16,6 +16,12 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Start here: write down the standards that fit this codebase
+    Onboard {
+        /// Only show what would be added
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Hatch the codling, and write the settings your team shares
     Init {
         /// What to call it. It picks a name itself if left out
@@ -163,8 +169,12 @@ pub struct StandardArgs {
 pub enum StandardAction {
     /// Copy a standard into this repo
     Add {
-        /// A file, another repo, or a name such as react or typescript-any
+        /// A file, another repo, or a name such as rust or rust-clock
         source: String,
+        /// The file or directory that may do the job, for a standard that says
+        /// where it belongs. Can be repeated. Found by itself if there already is one
+        #[arg(long)]
+        home: Vec<String>,
     },
     /// Choose a way, or change your mind
     Use {

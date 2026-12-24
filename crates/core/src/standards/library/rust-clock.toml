@@ -1,0 +1,12 @@
+intent = "Nothing but <home> reads the clock, so everything else can be tested at any time."
+except = ["<home>"]
+ban = [
+    "std::time::Instant",
+    "std::time::SystemTime",
+    "tokio::time::Instant",
+    "chrono::Local::now",
+    "chrono::Utc::now",
+    "jiff::Timestamp::now",
+    "jiff::Zoned::now",
+    "time::OffsetDateTime::now_utc",
+]

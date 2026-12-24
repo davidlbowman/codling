@@ -50,6 +50,8 @@ pub(crate) struct Name {
     pub range: Range<usize>,
     pub is_macro: bool,
     pub in_test: bool,
+    /// Imports everything that is directly in the path.
+    pub is_glob: bool,
     /// For an import, what to delete to be rid of it. Empty if others can use it
     /// from here.
     pub import: Option<Range<usize>>,

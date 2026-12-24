@@ -38,8 +38,8 @@ pub use scan::{
 pub use settings::{SETTINGS_FILE, Settings};
 pub use source::{FileMetrics, FunctionMetrics, measure};
 pub use standards::{
-    LIBRARY, Place, Rewritten, STANDARDS_DIRECTORY, Standard, StandardChange, Standards, Way,
-    standard_files, standard_path,
+    Fit, LIBRARY, Offer, Place, Rewritten, STANDARDS_DIRECTORY, Standard, StandardChange,
+    Standards, Way, needs_home, offers, standard_files, standard_path, with_homes, write_standard,
 };
 pub use timeline::{Step, timeline};
 pub use work_orders::{Effort, Finding, RelatedCode, WorkOrder, WorkOrders, cost, heat, rank};

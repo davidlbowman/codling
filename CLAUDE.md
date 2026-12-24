@@ -38,5 +38,11 @@ The scores are noisy. Five repos is few, and a difference of 1 or 2 points in sk
 - **Adding a language means writing one file, not searching for every place that treats one differently. Only the creature may, for its colors.** In `crates/core/src`, `crates/cli/src` except `crates/core/src/languages`: do not use `codling_core::Language::*`. (`codling/languages.toml`)
 - **Codling never crashes because nobody reads its output anymore, as in `codling | head`.** In `crates/cli/src`: use `crate::output`, not `std::println!` or `std::print!`. (`codling/printing.toml`)
 - **The same commit always gives the same answer, and only the cli talks to people.** In `crates/core/src`: do not use `std::time::Instant` or `std::time::SystemTime` or `std::net` or `std::print!` or `std::println!` or `std::eprint!` or `std::eprintln!` or `std::dbg!`. (`codling/pure-core.toml`)
+- **Nothing but dev/telemetry/src/export.rs calls other services, so timeouts, retries and errors are handled once.** Everywhere except `dev/telemetry/src/export.rs`: do not use `isahc::*` or `reqwest::*` or `surf::*` or `ureq::*`. (`codling/rust-http.toml`)
+- **Nothing but crates/core/src/git and crates/cli/src/agent starts other programs, so what they can do is decided once.** Everywhere except `crates/core/src/git`, `crates/cli/src/agent`: do not use `std::process::Command` or `tokio::process::Command`. (`codling/rust-processes.toml`)
+- **A silenced warning comes back when there is no reason for it anymore, because it uses expect.** Everywhere: do not use `allow`. (`codling/rust-silenced-warnings.toml`)
+- **An error is a type and not just text, so callers can add to it and tell it apart.** Everywhere: do not use `result-with-string`. (`codling/rust-string-errors.toml`)
+- **What is on the main branch is finished.** Everywhere: do not use `std::dbg!` or `std::todo!` or `std::unimplemented!`. (`codling/rust-unfinished.toml`)
+- **When something that cannot happen does, the message says what was assumed. Only locks are left out.** Everywhere: do not use `unwrap`. (`codling/rust-unwrap.toml`)
 - **Everything in crates/ ships, and nothing in dev/ does.** Everywhere: `dev/ships.sh` has to pass. (`codling/shipped-code.toml`)
 <!-- /codling:standards -->

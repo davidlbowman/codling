@@ -190,3 +190,61 @@ fn output_can_be_cut_off() {
         .unwrap();
     assert!(output.status.success(), "{output:?}");
 }
+
+#[test]
+fn onboarding_writes_down_what_fits() {
+    let package = |name: &str| format!("[package]\nname = \"{name}\"\n");
+    let clock = "pub fn now() { std::time::Instant::now(); }\n";
+    let print = "pub fn f() { println!(); x.unwrap(); }\n";
+    let repo = TestRepo::with_commit(&[
+        ("a/Cargo.toml", &package("a")),
+        ("a/src/lib.rs", print),
+        ("a/src/clock.rs", clock),
+        ("b/Cargo.toml", &package("b")),
+        ("b/src/lib.rs", print),
+    ]);
+    let plan = run(&repo, &["onboard", "--dry-run"]);
+    assert!(plan.contains("Nothing changed") && !repo.root().join("codling").exists());
+
+    let text = run(&repo, &["onboard"]);
+    assert!(
+        text.contains("Nothing but a/src/clock.rs reads the clock"),
+        "{text}"
+    );
+    assert!(text.contains("rust-unwrap  2 places"), "{text}");
+    assert!(
+        text.contains("rust-printing  2 places in 2 files"),
+        "{text}"
+    );
+    assert!(read(&repo, "CLAUDE.md").contains("rust-clock.toml"));
+    assert!(read(&repo, "codling/rust-clock.toml").starts_with("from = "));
+    assert!(
+        codling(&repo, &["check", "--strict"]).0,
+        "old code can stay"
+    );
+    repo.write("b/src/new.rs", clock);
+    assert!(!codling(&repo, &["check", "--strict"]).0, "new code cannot");
+
+    let skipped = run(&repo, &["standard", "add", "rust-printing"]);
+    assert!(skipped.contains("--home PATH"), "{skipped}");
+    let homes = [
+        "standard",
+        "add",
+        "rust-printing",
+        "--home",
+        "a/src/lib.rs",
+        "--home",
+        "./b/src/",
+    ];
+    run(&repo, &homes);
+    let printing = read(&repo, "codling/rust-printing.toml");
+    assert!(
+        printing.contains(r#"except = ["a/src/lib.rs", "b/src"]"#),
+        "{printing}"
+    );
+    let again = run(&repo, &["onboard"]);
+    assert!(
+        again.contains("Added 0") && again.contains("Kept your own"),
+        "{again}"
+    );
+}

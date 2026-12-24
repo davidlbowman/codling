@@ -1,0 +1,4 @@
+from = "codling 0.0.2"
+intent = "Nothing but dev/telemetry/src/export.rs calls other services, so timeouts, retries and errors are handled once."
+except = ["dev/telemetry/src/export.rs"]
+ban = ["isahc::*", "reqwest::*", "surf::*", "ureq::*"]

@@ -2,6 +2,7 @@
 
 use crate::Language;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::io;
 use std::ops::Range;
 use tree_sitter::{Node, Query, QueryCursor, StreamingIterator};
 
@@ -32,7 +33,7 @@ pub(super) struct PatternSource<'a> {
 }
 
 impl Pattern {
-    pub fn new(source: &PatternSource, languages: &[Language]) -> Result<Self, String> {
+    pub fn new(source: &PatternSource, languages: &[Language]) -> io::Result<Self> {
         let mut queries = HashMap::new();
         for language in languages {
             let compile = |text: &str| compile(*language, text);
@@ -99,15 +100,15 @@ pub(super) struct Match<'t> {
     pub captures: HashMap<String, Range<usize>>,
 }
 
-fn compile(language: Language, text: &str) -> Result<Query, String> {
+fn compile(language: Language, text: &str) -> io::Result<Query> {
     let name = format!("{language:?}").to_lowercase();
     let rules = language
         .rules()
-        .ok_or_else(|| format!("{name} cannot be parsed"))?;
+        .ok_or_else(|| io::Error::other(format!("{name} cannot be parsed")))?;
     let query = Query::new(&(rules.grammar)(), text)
-        .map_err(|e| format!("the query does not work for {name}: {e}"))?;
+        .map_err(|e| io::Error::other(format!("the query does not work for {name}: {e}")))?;
     if query.capture_index_for_name(MARK).is_none() {
-        return Err(format!("the query has no @{MARK}"));
+        return Err(io::Error::other(format!("the query has no @{MARK}")));
     }
     Ok(query)
 }

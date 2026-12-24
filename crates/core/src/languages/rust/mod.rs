@@ -36,6 +36,7 @@ pub(super) const RULES: Rules = Rules {
     reach,
     is_shared_name: grammar_says,
     import_kinds: &["use_declaration"],
+    library: &["rust"],
     names: Some(names::NAMES),
     // Modules in one crate are compiled together.
     imports: no_cycles,

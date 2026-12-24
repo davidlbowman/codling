@@ -1,0 +1,9 @@
+intent = "Nothing but <home> makes random values, so everything else does the same thing every time."
+except = ["<home>"]
+ban = [
+    "fastrand::*",
+    "getrandom::*",
+    "rand::*",
+    "uuid::Uuid::new_v4",
+    "uuid::Uuid::now_v7",
+]

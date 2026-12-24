@@ -1,0 +1,9 @@
+intent = "Nothing but <home> reads environment variables, so every setting can be found there."
+except = ["<home>"]
+ban = [
+    "dotenvy::*",
+    "std::env::var",
+    "std::env::var_os",
+    "std::env::vars",
+    "std::env::vars_os",
+]

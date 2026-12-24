@@ -1,0 +1,12 @@
+from = "codling 0.0.2"
+intent = "An error is a type and not just text, so callers can add to it and tell it apart."
+ban = ["result-with-string"]
+
+[find.result-with-string]
+languages = ["rust", "rattle"]
+query = '''
+(generic_type
+  type: [(type_identifier) @name (scoped_type_identifier name: (type_identifier) @name)]
+  (#eq? @name "Result")
+  type_arguments: (type_arguments (_) . (type_identifier) @error (#eq? @error "String") .)) @here
+'''

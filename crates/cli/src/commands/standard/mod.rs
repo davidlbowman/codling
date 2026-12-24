@@ -18,7 +18,7 @@ use std::fs;
 pub fn run(repo: &Repo, args: &StandardArgs) -> Result<()> {
     match &args.action {
         None => {}
-        Some(StandardAction::Add { source }) => add::add(repo, source)?,
+        Some(StandardAction::Add { source, home }) => add::add(repo, source, home)?,
         Some(StandardAction::Use { name, way }) => choose::choose(repo, name, way)?,
         Some(StandardAction::Move { name, dry_run }) => {
             move_code(repo, name, *dry_run)?;
@@ -41,7 +41,7 @@ pub fn run(repo: &Repo, args: &StandardArgs) -> Result<()> {
         return print_json(&report);
     }
     if standards.all.is_empty() {
-        say!("This codebase has no standards yet. Start with one.");
+        say!("This codebase has no standards yet. Start with `codling onboard`.");
     }
     print(|out| report.write(out, args.top))?;
     advise(&advice(repo, &standards, &report));

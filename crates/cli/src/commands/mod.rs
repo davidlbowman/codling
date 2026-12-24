@@ -9,6 +9,7 @@ pub mod hook;
 pub mod init;
 pub mod mcp;
 pub mod next;
+pub mod onboard;
 pub mod react;
 pub mod scan;
 pub mod skill;

@@ -13,7 +13,9 @@ Start small. One standard that is finished beats ten that are half done.
 
 ## 1. Find out what is mixed
 
-Run `codling standard` first. It shows what is decided already, and what still has old code. Finishing one of those usually comes before starting another.
+If there is no `codling/` yet, run `codling onboard`. It writes down every standard that comes with Codling and fits, so you do not have to look for those. Tell the owner what it added, and let them say which to keep. For each job it calls scattered, find out where it should go: `codling standard add rust-clock --home PATH`.
+
+Then run `codling standard`. It shows what is decided already, and what still has old code. Finishing one of those usually comes before starting another.
 
 Read what is written: `CLAUDE.md`, `AGENTS.md`, `README.md`, linter and compiler settings, and CI. Then read what the code really does, starting with the files that change most. For each job below that applies, find every way it is done now:
 
@@ -101,7 +103,7 @@ If another tool knows more than names and queries can say, give its command as `
 
 Then show the counts, and say which way you would choose and how sure you are. Prefer the way that is already most common, unless it causes real problems, because being consistent matters more than being best. Ask them to choose, and stop here until they answer.
 
-They can also borrow a standard. `codling standard add` copies one from a file, another repo on this computer, or the few that come with Codling.
+They can also borrow a standard. `codling standard add` copies one from a file, another repo on this computer, or the ones that come with Codling.
 
 ## 3. Hold it
 

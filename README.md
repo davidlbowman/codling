@@ -73,6 +73,23 @@ Your agent sends code to its own provider, as it always does. It can edit files 
 
 Agents copy the code they find, so a codebase should do each thing one way. [The philosophy](docs/PHILOSOPHY.md) says why. Codling does not decide which way is best. It helps you choose one, and keeps you to it.
 
+**Start here:**
+
+```sh
+codling onboard --dry-run    # what would be added
+codling onboard              # adds it, and commits nothing
+```
+
+Codling tries every standard it has for your languages. It writes down the ones that are true already, and the ones that are not true yet, where old code can stay but nothing new gets added. Some say that one place does a job, such as "nothing but `crates/store/src` talks to the database". Codling finds that place if there is one, and asks you if there is not:
+
+```sh
+codling standard add rust-clock --home crates/app/src/clock.rs
+```
+
+Commit the ones you agree with, and remove or change the rest. Most of the library is for Rust so far.
+
+Then find what only your codebase needs:
+
 **1. Find what is mixed.** Run `codling skill`, then `/steer-codebase` in Claude Code. Or let an agent do it alone:
 
 ```sh
@@ -116,8 +133,8 @@ You can borrow standards too. They are copied, with a note of where they are fro
 
 ```sh
 codling standard add ../other-repo        # everything in its codling/
-codling standard add typescript           # a few that come with Codling
-codling standard remove typescript-any
+codling standard add rust                 # all that come with Codling for Rust
+codling standard remove rust-unwrap
 ```
 
 Standards are separate from health, so going against one does not change power.

@@ -52,6 +52,9 @@ pub(crate) struct Rules {
     pub is_shared_name: fn(Node, &Node) -> bool,
     /// Kinds of nodes that import something, at the top of a file.
     pub import_kinds: &'static [&'static str],
+    /// Which standards of the library are about this language, by how their names
+    /// start.
+    pub library: &'static [&'static str],
     /// How to find out what a name refers to, if we can.
     pub names: Option<NameRules>,
     /// Imports at the top of the file that could form a cycle.

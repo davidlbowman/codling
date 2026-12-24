@@ -1,6 +1,6 @@
 //! Runs what other tools check for a standard.
 
-use super::tests::run_command;
+use super::run_tests::run_command;
 use crate::repo::Repo;
 use anyhow::Result;
 use codling_core::Standards;

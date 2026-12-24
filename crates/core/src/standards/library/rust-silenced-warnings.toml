@@ -1,0 +1,11 @@
+intent = "A silenced warning comes back when there is no reason for it anymore, because it uses expect."
+ban = ["allow"]
+
+[find.allow]
+languages = ["rust", "rattle"]
+query = '''
+[
+  (attribute_item (attribute (identifier) @name (#eq? @name "allow")))
+  (inner_attribute_item (attribute (identifier) @name (#eq? @name "allow")))
+] @here
+'''

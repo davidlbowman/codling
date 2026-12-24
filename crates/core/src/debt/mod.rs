@@ -47,12 +47,13 @@ impl DebtKind {
 }
 
 impl std::str::FromStr for DebtKind {
-    type Err = String;
+    type Err = std::io::Error;
 
-    fn from_str(name: &str) -> Result<Self, String> {
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
         let names = Self::ALL.map(Self::name);
         let found = Self::ALL.into_iter().find(|k| k.name() == name);
-        found.ok_or_else(|| format!("use one of {}", names.join(", ")))
+        let message = || format!("use one of {}", names.join(", "));
+        found.ok_or_else(|| std::io::Error::other(message()))
     }
 }
 

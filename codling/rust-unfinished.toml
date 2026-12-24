@@ -1,0 +1,3 @@
+from = "codling 0.0.2"
+intent = "What is on the main branch is finished."
+ban = ["std::dbg!", "std::todo!", "std::unimplemented!"]

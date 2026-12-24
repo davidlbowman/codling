@@ -1,6 +1,7 @@
 //! One standard: what is banned where, and what to use instead.
 
 use super::names::Target;
+use super::onboard::needs_home;
 use super::pattern::{Pattern, PatternSource};
 use super::rewrite::Rewrite;
 use crate::Language;
@@ -165,6 +166,14 @@ impl StandardSource {
         if self.intent.trim().contains('\n') {
             return Some("`intent` has to fit on one line".into());
         }
+        if self
+            .except
+            .iter()
+            .chain([&self.intent])
+            .any(|text| needs_home(text))
+        {
+            return Some("say which file or directory <home> is".into());
+        }
         let is_decided = self.chosen.is_some() || !self.ban.is_empty();
         if !self.options.is_empty() && is_decided {
             return Some("`options` is for before deciding. Then it is `use` and `ban`".into());
@@ -189,13 +198,13 @@ impl StandardSource {
         Some(format!("nothing uses {unused}"))
     }
 
-    fn way(&self, name: &str) -> Result<Way, String> {
+    fn way(&self, name: &str) -> io::Result<Way> {
         let finder = match self.find.get(name) {
             Some(find) => find.finder(self.tests)?,
             None => Finder::Name(target(name)?),
         };
         let swap = self.swap.get(name);
-        let swap = swap.map(|new| Ok::<_, String>((new.clone(), target(new)?)));
+        let swap = swap.map(|new| Ok::<_, io::Error>((new.clone(), target(new)?)));
         Ok(Way {
             name: name.to_string(),
             finder,
@@ -204,16 +213,15 @@ impl StandardSource {
     }
 }
 
-fn target(name: &str) -> Result<Target, String> {
-    Target::parse(name).ok_or_else(|| {
-        "Codling can only follow full names in Rust so far, such as std::time::Instant. For \
-         anything else, describe the code in [find.NAME], or let another tool `check` it"
-            .into()
-    })
+fn target(name: &str) -> io::Result<Target> {
+    let message = "Codling can only follow full names in Rust so far, such as std::time::Instant, or \
+                   sqlx::* for a whole crate. For anything else, describe the code in \
+                   [find.NAME], or let another tool `check` it";
+    Target::parse(name).ok_or_else(|| io::Error::other(message))
 }
 
 impl FindSource {
-    fn finder(&self, include_tests: bool) -> Result<Finder, String> {
+    fn finder(&self, include_tests: bool) -> io::Result<Finder> {
         let source = PatternSource {
             query: &self.query,
             inside: self.inside.as_deref(),
@@ -221,7 +229,9 @@ impl FindSource {
             include_tests,
         };
         if self.languages.is_empty() {
-            return Err("name at least one of `languages` to search".into());
+            return Err(io::Error::other(
+                "name at least one of `languages` to search",
+            ));
         }
         let pattern = Pattern::new(&source, &self.languages)?;
         let rewrite = self.rewrite.clone().map(|text| Rewrite {
@@ -229,7 +239,7 @@ impl FindSource {
             import: self.import.clone(),
         });
         match rewrite.as_ref().and_then(|r| r.problem(&pattern)) {
-            Some(problem) => Err(problem),
+            Some(problem) => Err(io::Error::other(problem)),
             None => Ok(Finder::Query(Box::new(pattern), rewrite)),
         }
     }

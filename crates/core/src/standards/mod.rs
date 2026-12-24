@@ -6,12 +6,14 @@
 
 mod library;
 mod names;
+mod onboard;
 mod pattern;
 mod rewrite;
 mod standard;
 mod swap;
 
 pub use library::LIBRARY;
+pub use onboard::{Fit, Offer, needs_home, offers, with_homes, write_standard};
 pub use rewrite::Rewritten;
 pub use standard::{Standard, Way};
 

@@ -1,0 +1,4 @@
+from = "codling 0.0.2"
+intent = "Nothing but crates/core/src/git and crates/cli/src/agent starts other programs, so what they can do is decided once."
+except = ["crates/core/src/git", "crates/cli/src/agent"]
+ban = ["std::process::Command", "tokio::process::Command"]

@@ -34,6 +34,11 @@ struct WayCount {
     movable: bool,
 }
 
+/// Where a standard that comes with Codling is from.
+pub fn from_library() -> String {
+    format!("codling {}", env!("CARGO_PKG_VERSION"))
+}
+
 pub fn measure(repo: &Repo, standards: &Standards) -> Result<StandardsReport> {
     let places = standards.places(&repo.root, &repo.settings)?;
     let count = |standard: &Standard, way: &Way| {

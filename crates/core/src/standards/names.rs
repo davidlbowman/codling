@@ -223,17 +223,22 @@ impl Index {
         if !is_everything_in {
             return banned.len() >= meaning.at_least;
         }
-        let Some(part) = path.get(banned.len()) else {
+        // It may come from a module that nobody here can look into. That module's
+        // import counts, and what might be from it does not.
+        if meaning.at_least > banned.len() {
             return false;
+        }
+        let end = self.end_of(&banned.to_vec(), &mut Seen::new());
+        let is_known = self.modules.contains_key(&end);
+        let Some(part) = path.get(banned.len()) else {
+            return name.is_glob && !is_known;
         };
         // Modules in this file count as part of where the name is.
         let mut own = position.module.clone();
         own.extend_from_slice(module_in_file(&position.file.outline, name.scope));
         let is_itself = own.starts_with(banned) && own.get(banned.len()) == Some(part);
         // Nobody knows what is in a module from elsewhere, so that counts.
-        let end = self.end_of(&banned.to_vec(), &mut Seen::new());
-        let is_there = !self.modules.contains_key(&end)
-            || self.exists(&end, part, &mut Seen::new()) != Some(false);
+        let is_there = !is_known || self.exists(&end, part, &mut Seen::new()) != Some(false);
         !is_itself && is_there
     }
 

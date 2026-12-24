@@ -1,0 +1,3 @@
+intent = "Nothing but <home> ends the program, so everything else can fail without taking it down."
+except = ["<home>"]
+ban = ["std::process::abort", "std::process::exit"]

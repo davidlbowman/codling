@@ -163,6 +163,28 @@ fn everything_in_a_module_can_be_kept_apart() {
 }
 
 #[test]
+fn a_whole_crate_can_be_banned() {
+    for code in [
+        "use rusqlite::*;",
+        "use rusqlite::Connection;",
+        "use rusqlite as db;\nfn f() { db::open(); }",
+        "#[derive(rusqlite::Row)] struct A;",
+        "fn f() { rusqlite::params!(1); }",
+    ] {
+        assert!(!lines("rusqlite::*", code).is_empty(), "{code}");
+    }
+    // Only the import is certain, because nobody here knows what is in it.
+    let everything = "use rusqlite::*;\nfn f(a: u8) { Connection::open(b); }";
+    assert_found("rusqlite::*", everything, &[1]);
+    assert_found("rusqlite::Connection", everything, &[2]);
+    assert_found(
+        "rusqlite::*",
+        "mod rusqlite {}\nfn f() { rusqlite::x(); }",
+        &[],
+    );
+}
+
+#[test]
 fn a_swap_changes_every_use_and_its_import() {
     let standard = r#"
 intent = "i"

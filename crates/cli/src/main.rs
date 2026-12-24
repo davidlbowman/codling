@@ -12,8 +12,8 @@ use anyhow::Result;
 use args::{Cli, Command};
 use clap::{CommandFactory, FromArgMatches};
 use commands::{
-    badge, check, debt, fix, home, hook, init, mcp, next, react, scan, skill, standard, steer,
-    team, watch,
+    badge, check, debt, fix, home, hook, init, mcp, next, onboard, react, scan, skill, standard,
+    steer, team, watch,
 };
 use repo::Repo;
 use std::io::{self, ErrorKind};
@@ -35,6 +35,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command {
         None => home::run(&repo)?,
         Some(Command::Init { name, back }) => init::run(repo, name, back)?,
+        Some(Command::Onboard { dry_run }) => onboard::run(&repo, dry_run)?,
         Some(Command::Watch) => watch::run(&repo)?,
         Some(Command::Team { top }) => team::run(&repo, top)?,
         Some(Command::Badge) => badge::run(&repo)?,

@@ -45,6 +45,7 @@ pub(super) const JAVASCRIPT: Rules = Rules {
     reach,
     is_shared_name: grammar_says,
     import_kinds: &["import_statement"],
+    library: &[],
     names: None,
     imports: |root, source| imports(root, false, source),
     import_style: ImportStyle::Path,
@@ -54,12 +55,14 @@ pub(super) const TYPESCRIPT: Rules = Rules {
     extensions: &["ts", "mts", "cts"],
     grammar: || tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
     imports: |root, source| imports(root, true, source),
+    library: &["typescript"],
     ..JAVASCRIPT
 };
 
 pub(super) const TSX: Rules = Rules {
     extensions: &["tsx"],
     grammar: || tree_sitter_typescript::LANGUAGE_TSX.into(),
+    library: &["react", "typescript"],
     ..TYPESCRIPT
 };
 

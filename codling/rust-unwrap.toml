@@ -1,0 +1,11 @@
+from = "codling 0.0.2"
+intent = "When something that cannot happen does, the message says what was assumed. Only locks are left out."
+ban = ["unwrap"]
+
+[find.unwrap]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression function: (field_expression
+  value: (_) @value (#not-match? @value "[.](lock|read|write|into_inner)[(][)]$")
+  field: (field_identifier) @name (#eq? @name "unwrap"))) @here
+'''

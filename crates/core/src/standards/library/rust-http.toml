@@ -1,0 +1,3 @@
+intent = "Nothing but <home> calls other services, so timeouts, retries and errors are handled once."
+except = ["<home>"]
+ban = ["isahc::*", "reqwest::*", "surf::*", "ureq::*"]

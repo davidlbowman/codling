@@ -1,0 +1,3 @@
+intent = "Nothing but <home> prints, so everything else returns what it has to say."
+except = ["<home>"]
+ban = ["std::eprint!", "std::eprintln!", "std::print!", "std::println!"]

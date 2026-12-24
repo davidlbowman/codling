@@ -1,4 +1,4 @@
-use codling_core::{LIBRARY, Place, Settings, Standard, Standards};
+use codling_core::{Fit, LIBRARY, Place, Settings, Standard, Standards, offers, with_homes};
 use codling_testing::TestRepo;
 
 /// `standard way:line` for every place that some standard knows.
@@ -11,7 +11,8 @@ fn found(repo: &TestRepo) -> Vec<String> {
 
 fn add_from_library(repo: &TestRepo, group: &str) {
     for (name, text) in LIBRARY.iter().filter(|(name, _)| name.starts_with(group)) {
-        repo.write(&format!("codling/{name}.toml"), text);
+        let text = with_homes(text, &["src/home.rs".to_string()]);
+        repo.write(&format!("codling/{name}.toml"), &text);
     }
 }
 
@@ -71,6 +72,112 @@ let d: Many = \"any\";
             "typescript-silenced-error ts-ignore:7",
         ]
     );
+}
+
+#[test]
+fn rust_standards_find_what_they_describe() {
+    let source = "use rusqlite::*;
+fn a() -> Result<u8, String> { reqwest::get(x); }
+fn b() -> std::io::Result<String> { std::time::Instant::now(); }
+fn c() { x.unwrap(); x.lock().unwrap(); x.into_inner().unwrap(); x.expect(y); }
+#[allow(unused)] fn d() { rand::random(); }
+#[expect(unused)] fn e() { std::fs::read(x); std::env::var(x); }
+fn f() { std::process::Command::new(x); std::process::exit(1); }
+fn g() { println!(); dbg!(x); unsafe { h() } }
+";
+    let in_tests = "#[cfg(test)] mod tests { fn t() { x.unwrap(); println!(); } }\n";
+    let source = format!("{source}{in_tests}");
+    let repo = TestRepo::with_files(&[("src/a.rs", &source), ("src/home.rs", &source)]);
+    add_from_library(&repo, "rust");
+    let mut found = found(&repo);
+    found.sort_by_key(|f| f.rsplit_once(':').map(|(_, line)| line.to_string()));
+    // Those that are for all code count in both files.
+    found.dedup();
+    assert_eq!(
+        found,
+        [
+            "rust-database rusqlite::*:1",
+            "rust-http reqwest::*:2",
+            "rust-string-errors result-with-string:2",
+            "rust-clock std::time::Instant:3",
+            "rust-unwrap unwrap:4",
+            "rust-random rand::*:5",
+            "rust-silenced-warnings allow:5",
+            "rust-environment std::env::var:6",
+            "rust-files std::fs:6",
+            "rust-exit std::process::exit:7",
+            "rust-processes std::process::Command:7",
+            "rust-printing std::println!:8",
+            "rust-unfinished std::dbg!:8",
+            "rust-unsafe unsafe-block:8",
+        ]
+    );
+}
+
+/// What onboarding says about the clock, given the files that read it.
+fn clock_fit(files: &[&str]) -> String {
+    let manifest = |name: &str| format!("[package]\nname = \"{name}\"\n");
+    let repo = TestRepo::with_files(&[
+        ("core/Cargo.toml", &manifest("core")),
+        ("core/src/lib.rs", "mod a;\n"),
+        ("core/src/a.rs", ""),
+        ("app/Cargo.toml", &manifest("app")),
+        ("app/src/main.rs", "mod x;\n"),
+        ("app/src/x/mod.rs", "mod y;\n"),
+        ("app/src/x/y.rs", ""),
+    ]);
+    for file in files {
+        repo.write(file, "fn f() { std::time::Instant::now(); }\n");
+    }
+    let mut offers = offers(repo.root(), &Settings::default())
+        .unwrap()
+        .into_iter();
+    match offers.find(|o| o.name == "rust-clock").unwrap().fit {
+        Fit::Fits { text, left } => {
+            assert_eq!(left, 0);
+            Standard::parse("rust-clock", &text)
+                .unwrap()
+                .except
+                .join(" ")
+        }
+        Fit::Scattered { places, files } => format!("{places} in {files}"),
+        Fit::Unused => "unused".into(),
+    }
+}
+
+#[test]
+fn a_home_is_the_smallest_part_that_does_a_job_already() {
+    for (files, expected) in [
+        (&[][..], "unused"),
+        (&["app/src/x/y.rs"], "app/src/x/y.rs"),
+        (&["app/src/x/mod.rs"], "app/src/x"),
+        (&["app/src/x/mod.rs", "app/src/x/y.rs"], "app/src/x"),
+        (&["app/src/main.rs", "app/src/x/y.rs"], "app/src"),
+        (&["app/src/main.rs", "core/src/a.rs"], "2 in 2"),
+        (&["app/tests/a.rs", "core/src/a.rs"], "core/src/a.rs"),
+    ] {
+        assert_eq!(clock_fit(files), expected, "{files:?}");
+    }
+}
+
+#[test]
+fn a_whole_codebase_is_no_home() {
+    let code = "fn f() { std::fs::read(x); }\n";
+    let repo = TestRepo::with_files(&[
+        ("Cargo.toml", "[package]\nname = \"a\"\n"),
+        ("src/main.rs", code),
+        ("src/a.rs", code),
+    ]);
+    let offers = offers(repo.root(), &Settings::default()).unwrap();
+    let files = offers.iter().find(|o| o.name == "rust-files").unwrap();
+    assert!(matches!(
+        files.fit,
+        Fit::Scattered {
+            places: 2,
+            files: 2
+        }
+    ));
+    assert!(offers.iter().all(|o| o.name.starts_with("rust-")));
 }
 
 const OUTPUT: &str = r#"
@@ -144,6 +251,10 @@ fn a_standard_that_cannot_be_enforced_is_refused() {
         (
             query("\"i\"", "\"a\\nb\""),
             "`intent` has to fit on one line",
+        ),
+        (
+            query("\"i\"", "\"<home> i\""),
+            "say which file or directory <home> is",
         ),
         ("in = [\"src\"]".into(), "it enforces nothing"),
         ("use = \"std::fs\"".into(), "it enforces nothing"),

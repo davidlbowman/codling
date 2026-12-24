@@ -1,0 +1,7 @@
+intent = "Nothing but <home> has unsafe blocks, so everything else is as safe as the compiler says."
+except = ["<home>"]
+ban = ["unsafe-block"]
+
+[find.unsafe-block]
+languages = ["rust", "rattle"]
+query = '(unsafe_block) @here'

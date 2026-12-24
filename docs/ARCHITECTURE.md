@@ -46,7 +46,7 @@ Inside `crates/core/src`, data flows one way:
 3. `scan` measures every file on disk or in a commit.
 4. `debt` finds the four kinds of debt and adds them up.
 5. `work_orders` ranks debt and says how to fix it, using `git` history.
-6. `standards` finds what a team banned, and moves it where it can. It has no effect on debt. `names.rs` finds out what a name refers to, and refuses to guess.
+6. `standards` finds what a team banned, and moves it where it can. It has no effect on debt. `names.rs` finds out what a name refers to, and refuses to guess. `onboard.rs` finds out which standards of the library fit.
 7. `timeline` and `compare` look at debt over time and between versions.
 
 Inside `crates/cli/src`, commands sit on top and never use each other. What they share is below them:
@@ -69,7 +69,9 @@ Inside `crates/cli/src`, commands sit on top and never use each other. What they
 
 ## Adding a standard to the library
 
-The library is in `crates/core/src/standards/library`, in the same format people write. List new ones in `library.rs`, and cover each in `crates/core/tests/standards.rs`. Keep it small, and leave out what common linters already do well.
+The library is in `crates/core/src/standards/library`, in the same format people write. List new ones in `library.rs`, and cover each in `crates/core/tests/standards.rs`. Every one needs an opinion that most codebases should share, and an `intent` that is true once nothing is banned anymore. A linter may check the same thing, because linters cannot let old code stay while they stop new code. Try each on real repos first, and read what it finds.
+
+`<home>` stands for the one place that may do a job. Onboarding fills it in, and its `intent` has to be true for any home. The name of a standard starts with a group, which the languages list in `library`.
 
 ## Adding a language
 

@@ -1,0 +1,3 @@
+intent = "Nothing but <home> starts other programs, so what they can do is decided once."
+except = ["<home>"]
+ban = ["std::process::Command", "tokio::process::Command"]
