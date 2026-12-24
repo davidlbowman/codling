@@ -83,7 +83,7 @@ fn work_order<'a>(finding: &'a Finding, copies: Vec<Copy>, limits: &Limits) -> W
         done: vec![
             "All tests pass".into(),
             format!(
-                "{} has complexity of at most {}, at most {} lines and nesting of at most {}",
+                "{} has complexity of at most {}, at most {} lines of code and nesting of at most {}",
                 worst.name, limits.complexity, limits.lines, limits.nesting
             ),
             "No other function goes over those limits".into(),
@@ -112,7 +112,7 @@ fn print(out: &mut impl Write, output: &Output) -> Result<()> {
                 worst.complexity as usize,
                 limits.complexity as usize,
             ),
-            ("lines", worst.own_lines, limits.lines),
+            ("lines of code", worst.own_lines, limits.lines),
             ("nesting", worst.nesting as usize, limits.nesting as usize),
         ]
         .into_iter()

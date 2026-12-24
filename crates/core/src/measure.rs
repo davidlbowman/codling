@@ -11,10 +11,14 @@ pub struct FunctionMetrics {
     /// First line, counting from 1.
     pub line: usize,
     pub lines: usize,
-    /// Lines outside nested functions, which are measured on their own.
+    /// Lines with code on them. Comments, blank lines and docstrings do not
+    /// count, nor do nested functions, which are measured on their own.
     pub own_lines: usize,
     /// Cyclomatic complexity: 1 plus every decision point.
     pub complexity: u32,
+    /// How hard the control flow is to follow: branches cost more the deeper
+    /// they are nested, and a run of the same operator counts once.
+    pub cognitive: u32,
     /// Deepest level of nested control flow.
     pub nesting: u32,
     /// Hashes that near copies of this function share.
@@ -82,6 +86,8 @@ pub fn measure(path: String, language: Language, source: &[u8]) -> FileMetrics {
 fn functions(root: Node, language: Language, source: &[u8]) -> Vec<FunctionMetrics> {
     let mut found: Vec<FunctionMetrics> = Vec::new();
     let mut tokens: Vec<Vec<u64>> = Vec::new();
+    // For each function, the first row not yet counted.
+    let mut next_row: Vec<usize> = Vec::new();
     let mut scopes: Vec<String> = Vec::new();
     let mut ancestors: Vec<(Node, Context)> = Vec::new();
     let mut cursor = root.walk();
@@ -97,18 +103,15 @@ fn functions(root: Node, language: Language, source: &[u8]) -> Vec<FunctionMetri
         if language.is_function(node) {
             let scope = context.scope.map(|i| scopes[i].as_str());
             let lines = node.end_position().row - node.start_position().row + 1;
-            if let Some(outer) = context.function {
-                let outer: &mut FunctionMetrics = &mut found[outer];
-                // The outer function keeps the line that starts the inner one.
-                outer.own_lines = outer.own_lines.saturating_sub(lines - 1).max(1);
-            }
             tokens.push(Vec::new());
+            next_row.push(0);
             found.push(FunctionMetrics {
                 name: function_name(node, &ancestors, scope, language, source),
                 line: node.start_position().row + 1,
                 lines,
-                own_lines: lines,
+                own_lines: 0,
                 complexity: 1,
+                cognitive: 0,
                 nesting: 0,
                 fingerprint: Vec::new(),
             });
@@ -120,10 +123,16 @@ fn functions(root: Node, language: Language, source: &[u8]) -> Vec<FunctionMetri
         }
 
         if let Some(function) = context.function {
-            if node.child_count() == 0 && !node.kind().contains("comment") {
+            if node.child_count() == 0 && !is_prose(node, &ancestors) {
                 tokens[function].push(token(node, source));
+                // Tokens come in order, so a row is new if it is past the last.
+                let first = node.start_position().row.max(next_row[function]);
+                let end = node.end_position().row + 1;
+                found[function].own_lines += end.saturating_sub(first);
+                next_row[function] = next_row[function].max(end);
             }
             let function = &mut found[function];
+            function.cognitive += cognitive(language, node, &ancestors, context.nesting);
             if language.is_decision(node.kind(), parent_kind) {
                 function.complexity += 1;
             }
@@ -149,6 +158,41 @@ fn functions(root: Node, language: Language, source: &[u8]) -> Vec<FunctionMetri
     }
 }
 
+/// Is this part of a comment or docstring?
+fn is_prose(node: Node, above: &[(Node, Context)]) -> bool {
+    let mut parents = above.iter().rev().map(|(n, _)| n.kind());
+    let (parent, grandparent) = (parents.next(), parents.next());
+    node.kind().contains("comment")
+        || parent.is_some_and(|p| p.contains("comment"))
+        || (parent == Some("string") && grandparent == Some("expression_statement"))
+}
+
+/// What one node adds to cognitive complexity, after the model G. Ann Campbell
+/// described for SonarSource in 2018. Recursion and labels are left out.
+fn cognitive(language: Language, node: Node, above: &[(Node, Context)], nesting: u32) -> u32 {
+    let parent = above.last().map(|(n, _)| *n);
+    let parent_kind = parent.map_or("", |p| p.kind());
+    match node.kind() {
+        // Handling an error is a branch, but trying is not. The `try` around
+        // this has already added a level.
+        "catch_clause" | "except_clause" => nesting.max(1),
+        "try_statement" => 0,
+        "ternary_expression" | "conditional_expression" => 1 + nesting,
+        "elif" => 1,
+        "else" if matches!(parent_kind, "else_clause" | "if_statement") => 1,
+        "&&" | "||" | "??" | "and" | "or" => {
+            let outer = above.iter().rev().nth(1).map(|(n, _)| *n);
+            let same = outer
+                .filter(|o| parent.is_some_and(|p| p.kind() == o.kind()))
+                .and_then(|o| o.child_by_field_name("operator"))
+                .is_some_and(|o| o.kind() == node.kind());
+            u32::from(language.is_decision(node.kind(), parent_kind) && !same)
+        }
+        kind if language.is_nesting(kind, parent_kind) => 1 + nesting,
+        _ => 0,
+    }
+}
+
 /// Local names and literals are reduced to their kind, so renaming a variable
 /// does not hide a copy. Names of fields and types are kept, because code that
 /// works on different things only looks alike.
@@ -163,7 +207,7 @@ fn token(node: Node, source: &[u8]) -> u64 {
 }
 
 /// FNV-1a. The standard hasher may change between Rust versions.
-fn hash(bytes: &[u8]) -> u64 {
+pub(crate) fn hash(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
         (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
     })

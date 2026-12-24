@@ -1,4 +1,4 @@
-use codling_core::{History, Limits, Touch, cost, is_test, rank, scan};
+use codling_core::{History, Language, Limits, Touch, cost, is_test, rank, scan};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -99,7 +99,12 @@ fn follows_changes_to_each_function() {
 
 #[test]
 fn recent_changes_to_the_function_itself_matter_most() {
-    let at = |age| Touch { age, fix: false };
+    let at = |age| Touch {
+        age,
+        fix: false,
+        author: 1,
+        spread: 1,
+    };
     let recent = cost(1000, &[at(0)], &[at(0)]);
     let old = cost(1000, &[at(1500)], &[at(1500)]);
     let elsewhere = cost(1000, &[], &[at(0)]);
@@ -107,4 +112,15 @@ fn recent_changes_to_the_function_itself_matter_most() {
     assert!(recent > old && old > never);
     assert!(recent > elsewhere && elsewhere > never);
     assert!(cost(4000, &[at(0)], &[]) > cost(1000, &[at(0)], &[]));
+}
+
+#[test]
+fn long_but_simple_functions_are_not_debt() {
+    let debt = |branches, steps| {
+        let source = tangled("a", branches) + &"    step()\n".repeat(steps);
+        let file = codling_core::measure("a.py".into(), Language::Python, source.as_bytes());
+        Limits::default().debt(&file.functions[0])
+    };
+    assert_eq!(debt(2, 200), 0);
+    assert!(debt(8, 200) > 0);
 }

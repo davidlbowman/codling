@@ -1,4 +1,5 @@
 use crate::cache::Cache;
+use crate::measure::hash as hash_bytes;
 use crate::scan::is_generated;
 use crate::{FunctionMetrics, Language, measure};
 use rayon::prelude::*;
@@ -22,6 +23,10 @@ pub struct Touch {
     pub age: usize,
     /// The commit message says it fixed something.
     pub fix: bool,
+    /// Who made it, as a hash, so no addresses are stored.
+    pub author: u64,
+    /// Code files the same commit changed.
+    pub spread: usize,
 }
 
 /// What recent commits changed.
@@ -71,6 +76,8 @@ impl History {
             let touch = Touch {
                 age,
                 fix: changes.fix,
+                author: changes.author,
+                spread: changes.files.len(),
             };
             for file in &changes.files {
                 let files = history.files.entry(file.path.clone()).or_default();
@@ -103,6 +110,7 @@ impl History {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Changes {
     fix: bool,
+    author: u64,
     files: Vec<ChangedFile>,
 }
 
@@ -132,7 +140,7 @@ fn read_batch(root: &Path, commits: &[&str]) -> io::Result<Vec<(String, Changes)
         "--relative",
         "--src-prefix=a/",
         "--dst-prefix=b/",
-        "--format=%x01%H %s",
+        "--format=%x01%H %aE %s",
         "--",
     ];
     let patterns: Vec<String> = Language::PARSED_EXTENSIONS
@@ -158,6 +166,7 @@ fn read_batch(root: &Path, commits: &[&str]) -> io::Result<Vec<(String, Changes)
             let files = commit.files.into_par_iter();
             let changes = Changes {
                 fix: commit.fix,
+                author: commit.author,
                 files: files.map(|f| changed_file(f, &blobs)).collect(),
             };
             (commit.hash, changes)
@@ -187,6 +196,7 @@ fn changed_file(edit: Edit, blobs: &HashMap<String, Vec<u8>>) -> ChangedFile {
 
 struct CommitEdits {
     hash: String,
+    author: u64,
     fix: bool,
     files: Vec<Edit>,
 }
@@ -217,9 +227,11 @@ fn parse_patch(patch: &[u8]) -> Vec<CommitEdits> {
         }
         let line = String::from_utf8_lossy(line);
         if let Some(header) = line.strip_prefix('\x01') {
-            let (hash, subject) = header.split_once(' ').unwrap_or((header, ""));
+            let (hash, rest) = header.split_once(' ').unwrap_or((header, ""));
+            let (author, subject) = rest.split_once(' ').unwrap_or((rest, ""));
             commits.push(CommitEdits {
                 hash: hash.to_string(),
+                author: hash_bytes(author.to_lowercase().as_bytes()),
                 fix: is_fix(subject),
                 files: Vec::new(),
             });

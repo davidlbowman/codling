@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 /// Goes up whenever the same commit would be read differently.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 /// Remembers what each commit changed. Commits never change, so entries stay
 /// valid until the way we read them does.

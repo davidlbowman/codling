@@ -145,5 +145,42 @@ fn lines_of_nested_functions_belong_to_them() {
         .iter()
         .map(|f| (f.lines, f.own_lines))
         .collect();
-    assert_eq!(own, [(8, 5), (4, 4)]);
+    assert_eq!(own, [(8, 4), (4, 4)]);
+}
+
+#[test]
+fn comments_blank_lines_and_docstrings_are_not_code() {
+    let own = |language, source: &str| {
+        let file = measure("x".into(), language, source.as_bytes());
+        file.functions[0].own_lines
+    };
+    let rust =
+        "fn a() {\n    /// Doc\n    /* one\n    two */\n\n    b(); // why\n    c(\"x\n    y\");\n}";
+    assert_eq!(own(Language::Rust, rust), 5);
+    let python =
+        "def a():\n    \"\"\"What\n\n    it does.\"\"\"\n    # why\n    return '''x\n    y'''\n";
+    assert_eq!(own(Language::Python, python), 3);
+}
+
+#[test]
+fn cognitive_complexity_grows_with_nesting() {
+    let cognitive = |language, source: &str| {
+        let file = measure("x".into(), language, source.as_bytes());
+        file.functions[0].cognitive
+    };
+    // A switch costs 1 however many cases it has.
+    let flat =
+        "function a(n) { switch (n) { case 1: return 1; case 2: return 2; default: return 0; } }";
+    assert_eq!(cognitive(Language::JavaScript, flat), 1);
+    // if 1, && 1, || 1, for 2, if 3, else if 1, else 1
+    let deep = "function a(b, c, d) { if (b && c && d || b) { for (;;) { if (b) {} else if (c) {} else {} } } }";
+    assert_eq!(cognitive(Language::JavaScript, deep), 10);
+    // The error handler costs 1, not the try. Inside it, if 2.
+    let python =
+        "def a():\n    try:\n        b()\n    except E:\n        if c:\n            pass\n";
+    assert_eq!(cognitive(Language::Python, python), 3);
+    let go = "func a(x int) { if x > 1 { b() } else if x > 0 { c() } else { d() } }";
+    assert_eq!(cognitive(Language::Go, go), 3);
+    let rust = "fn a(x: u8) { if x > 1 { b() } else if x > 0 { c() } else { d() } }";
+    assert_eq!(cognitive(Language::Rust, rust), 3);
 }

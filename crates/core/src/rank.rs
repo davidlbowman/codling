@@ -6,9 +6,14 @@ use std::collections::HashMap;
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Limits {
     pub complexity: u32,
+    /// Lines of code. Only counts against functions that also branch.
     pub lines: usize,
     pub nesting: u32,
 }
+
+/// A function up to this complex is a list of steps or settings. It can be long
+/// and still easy to follow, and splitting it up rarely helps.
+const PLAIN: u32 = 5;
 
 impl Default for Limits {
     fn default() -> Self {
@@ -25,8 +30,13 @@ impl Limits {
     /// Whole numbers keep results identical on every machine.
     pub fn debt(&self, f: &FunctionMetrics) -> u64 {
         let over = |value: u64, limit: u64| (value * 1000 / limit.max(1)).saturating_sub(1000);
+        let length = if f.complexity > PLAIN {
+            over(f.own_lines as u64, self.lines as u64)
+        } else {
+            0
+        };
         over(f.complexity.into(), self.complexity.into())
-            + over(f.own_lines as u64, self.lines as u64)
+            + length
             + over(f.nesting.into(), self.nesting.into())
     }
 }

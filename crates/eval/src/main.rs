@@ -1,6 +1,8 @@
 //! Goes back in time, ranks the functions with debt, then checks which ranking
 //! best predicted the ones that later needed bug fixes.
 
+mod features;
+
 use anyhow::{Result, ensure};
 use clap::Parser;
 use codling_core::{FunctionMetrics, History, Limits, Touch, cost, is_test, scan};
@@ -17,6 +19,9 @@ struct Cli {
     /// How many commits of history the rankings may use
     #[arg(long, default_value_t = 2000)]
     window: usize,
+    /// Also write what is known about every function to this directory
+    #[arg(long)]
+    features: Option<PathBuf>,
 }
 
 /// A function as it was at the start, and how often it needed fixing later.
@@ -82,6 +87,11 @@ fn compare(repo: &Path, checkout: &Path, past: &str, cli: &Cli) -> Result<()> {
     let history = History::read(checkout, "HEAD", cli.window)?;
     let scan = scan(checkout);
     let limits = Limits::default();
+    if let Some(directory) = &cli.features {
+        let name = repo.file_name().unwrap_or_default().to_string_lossy();
+        let table = features::table(checkout, &scan, &history, &later, &limits)?;
+        std::fs::write(directory.join(format!("{name}.tsv")), table)?;
+    }
     let mut subjects = Vec::new();
     for file in scan.files.iter().filter(|f| !is_test(&f.path)) {
         for function in &file.functions {
