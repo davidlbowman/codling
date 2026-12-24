@@ -28,7 +28,7 @@ pub use debt::{
     NearCopy, find_cycles, health_by_package,
 };
 pub use format::{format_debt, format_power};
-pub use git::{History, Touch, branch_start, count_fixes, git, is_fix, tracked_branch};
+pub use git::{History, Touch, branch_start, count_fixes, git, is_fix, snapshot, tracked_branch};
 pub use paths::is_test;
 pub use scan::{
     CommitScanner, PackageTotals, SCHEMA_VERSION, Scan, Skipped, Spot, Totals, scan, scan_with,

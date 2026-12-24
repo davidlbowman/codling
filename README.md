@@ -59,7 +59,9 @@ It analyzes Go, JavaScript, Python, Rust and TypeScript.
 1. It runs your tests, if you set `test` in `codling.toml`.
 2. It gives the agent one work order.
 3. It runs the tests again and measures the debt. What the agent says does not count.
-4. It shows how your codling feels about it. Nothing gets committed.
+4. It shows how your codling feels about it.
+
+You do not have to commit anything first, and nothing gets committed for you. If you have changes of your own, Codling keeps them apart and shows how to see or undo only what the agent did.
 
 Use `--dry-run` to read the task without starting anything. Use `--agent "codex exec"` or `CODLING_AGENT` for any other agent that reads its task from standard input.
 

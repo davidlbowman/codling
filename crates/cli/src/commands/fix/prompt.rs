@@ -20,7 +20,8 @@ pub fn write(
          as they are.\n\
          - Run `codling check --base {start}` when you are done. The target should be better and \
          nothing worse.\n\
-         - Do not commit. A person will look at your changes.\n",
+         - Do not commit, stash or undo anything. Some uncommitted changes may be from the person you \
+         work for.\n",
         String::from_utf8(work)?
     );
     match test {

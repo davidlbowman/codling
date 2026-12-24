@@ -11,20 +11,17 @@ use crate::output::print;
 use crate::repo::Repo;
 use crate::screen::{beside, use_color};
 use agent::Agent;
-use anyhow::{Context, Result, ensure};
-use codling_core::{SETTINGS_FILE, Standard, WorkOrder, git};
+use anyhow::{Context, Result};
+use codling_core::{SETTINGS_FILE, Standard, WorkOrder, git, snapshot};
 use codling_pet::{Feeling, Form, Story, draw_creature};
 use std::process::{Command, ExitCode, Stdio};
 
 /// How much of a failed test run to show.
 const TEST_LINES_SHOWN: usize = 30;
+const SHORT_HASH: usize = 10;
 
 /// Leaves the changes uncommitted, so a person decides what to keep.
 pub fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
-    ensure!(
-        args.dry_run || git(&repo.root, &["status", "--porcelain"])?.is_empty(),
-        "commit or stash your changes first, so they do not get mixed with the agent's"
-    );
     let query = NextQuery {
         kind: args.kind,
         coverage: None,
@@ -35,32 +32,53 @@ pub fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
         println!("Nothing to fix here. Your codling is thriving.");
         return Ok(ExitCode::SUCCESS);
     };
-    let start = git(&repo.root, &["rev-parse", "HEAD"])?;
-    let standard = Standard::read(&repo.root, &repo.settings)?;
     let test = repo.settings.test.as_deref();
+    if !args.dry_run {
+        show(&draw_next_foe(order, use_color()))?;
+        if !tests_pass_today(repo, test)? {
+            return Ok(ExitCode::FAILURE);
+        }
+    }
+    // Uncommitted work, and files the tests made, are not the agent's doing.
+    let start = snapshot(&repo.root)?;
+    let standard = Standard::read(&repo.root, &repo.settings)?;
     let prompt = prompt::write(order, &standard, test, &start)?;
     if args.dry_run {
         print!("{prompt}");
         return Ok(ExitCode::SUCCESS);
     }
-    show(&draw_next_foe(order, use_color()))?;
-    if let Some(test) = test {
-        println!("Running `{test}` first, to be sure it passes today.");
-        if let Err(output) = run_tests(repo, test)? {
-            println!("{output}\n\nThe tests already fail, so a fix could not be checked.");
-            return Ok(ExitCode::FAILURE);
-        }
-    }
 
     let agent = Agent::new(args.agent.as_deref(), test)?;
     println!("Sending in {}. It uses your own account.", agent.name());
-    let answer = agent.work(&repo.root, &prompt)?;
-    println!("{}\n", answer.trim_end());
-    judge(repo, order, &start)
+    let answer = agent.work(&repo.root, &prompt);
+    let end = snapshot(&repo.root)?;
+    let won = answer.and_then(|answer| {
+        println!("{}\n", answer.trim_end());
+        is_win(repo, order, &start, &end)
+    });
+    // Also when something went wrong, because it may have stopped halfway.
+    explain_changes(repo, &start, &end)?;
+    Ok(if won? {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+fn tests_pass_today(repo: &Repo, test: Option<&str>) -> Result<bool> {
+    let Some(test) = test else {
+        return Ok(true);
+    };
+    println!("Running `{test}` first, to be sure it passes today.");
+    let result = run_tests(repo, test)?;
+    if let Err(output) = &result {
+        println!("{output}\n\nThe tests already fail, so a fix could not be checked.");
+    }
+    Ok(result.is_ok())
 }
 
 /// Believes the measurements and the tests, not what the agent says.
-fn judge(repo: &Repo, order: &WorkOrder, start: &str) -> Result<ExitCode> {
+fn is_win(repo: &Repo, order: &WorkOrder, start: &str, end: &str) -> Result<bool> {
     let report = check(repo, Some(start))?;
     print(|out| write_text(out, &report))?;
     let tests = match &repo.settings.test {
@@ -71,20 +89,20 @@ fn judge(repo: &Repo, order: &WorkOrder, start: &str) -> Result<ExitCode> {
         None => None,
     };
     let story = repo.story()?;
-    let dodges = changes_to_ignore_files(repo, start)?;
+    let dodges = changes_to_ignore_files(repo, start, end)?;
     if !dodges.is_empty() {
         let reason = format!("It changed what Codling looks at: {}.", dodges.join(", "));
         lose(story.as_ref(), order.debt, &reason)?;
-        return Ok(ExitCode::FAILURE);
+        return Ok(false);
     }
     let Some(hit) = best_hit(&report.comparison) else {
         lose(story.as_ref(), order.debt, "The debt is still there.")?;
-        return Ok(ExitCode::FAILURE);
+        return Ok(false);
     };
     if let Some(Err(output)) = &tests {
         println!("{output}");
         lose(story.as_ref(), order.debt, "The tests fail now.")?;
-        return Ok(ExitCode::FAILURE);
+        return Ok(false);
     }
     show(&draw_hit(hit, use_color()))?;
     if let Some(story) = &story {
@@ -96,20 +114,31 @@ fn judge(repo: &Repo, order: &WorkOrder, start: &str) -> Result<ExitCode> {
              checked."
         );
     }
-    println!("Nothing is committed. Look at it with `git diff`, and commit it to keep the win.");
-    Ok(ExitCode::SUCCESS)
+    Ok(true)
 }
 
 /// Hiding a file would look like fixing it.
-fn changes_to_ignore_files(repo: &Repo, start: &str) -> Result<Vec<String>> {
-    let changed = git(&repo.root, &["diff", "--name-only", start])?;
-    let new = git(&repo.root, &["ls-files", "--others", "--exclude-standard"])?;
+fn changes_to_ignore_files(repo: &Repo, start: &str, end: &str) -> Result<Vec<String>> {
+    let changed = git(&repo.root, &["diff", "--name-only", start, end])?;
     let is_ignore_file = |path: &&str| {
         let name = path.rsplit('/').next().unwrap_or(path);
         [".gitignore", ".ignore", SETTINGS_FILE].contains(&name)
     };
-    let paths = changed.lines().chain(new.lines());
-    Ok(paths.filter(is_ignore_file).map(str::to_string).collect())
+    let paths = changed.lines().filter(is_ignore_file);
+    Ok(paths.map(str::to_string).collect())
+}
+
+/// Shows only the agent's changes, even next to someone's own.
+fn explain_changes(repo: &Repo, start: &str, end: &str) -> Result<()> {
+    if git(&repo.root, &["diff", "--name-only", start, end])?.is_empty() {
+        return Ok(());
+    }
+    let (start, end) = (&start[..SHORT_HASH], &end[..SHORT_HASH]);
+    println!(
+        "Nothing is committed.\n  See what the agent did:  git diff {start} {end}\n  \
+         Undo only that:          git diff --binary {start} {end} | git apply -R"
+    );
+    Ok(())
 }
 
 fn win(repo: &Repo, before: &Story, report: &CheckReport) -> Result<()> {
@@ -144,7 +173,7 @@ fn lose(story: Option<&Story>, debt: u64, reason: &str) -> Result<()> {
         let picture = draw_creature(story, Feeling::Hurt, 0);
         show(&beside(&picture, use_color(), &text))?;
     }
-    println!("{reason} The agent's changes are still in your files, so look at `git diff`.");
+    println!("{reason}");
     Ok(())
 }
 

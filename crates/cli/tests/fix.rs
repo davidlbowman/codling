@@ -63,8 +63,38 @@ fn a_good_fix_is_a_win() {
         &task,
         &["a.py:1  a", "Run the tests with `grep -q def a.py`"],
     );
-    // The changes are the agent's, so another run waits for a person.
-    assert_contains(&fix(&repo).1, &["commit or stash your changes first"]);
+}
+
+#[test]
+fn nothing_has_to_be_committed_first() {
+    let repo = repo_with_agent("cp simple.txt a.py; echo x > made-by-agent", "true");
+    repo.write("new.py", "mine = 1\n");
+    repo.write("simple.txt", &tangled("a", 3));
+    let status = || {
+        let output = Command::new("git")
+            .args(["status", "--porcelain"])
+            .current_dir(repo.root())
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let before = status();
+    let (won, text) = fix(&repo);
+    assert!(won, "{text}");
+    assert_eq!(
+        status(),
+        " M a.py\n M simple.txt\n?? made-by-agent\n?? new.py\n"
+    );
+    let undo = text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Undo only that:"));
+    let output = Command::new("sh")
+        .args(["-c", undo.unwrap()])
+        .current_dir(repo.root())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(status(), before, "only the agent's changes are gone");
 }
 
 #[test]
@@ -82,6 +112,8 @@ fn an_agent_cannot_talk_its_way_to_a_win() {
         assert!(!won, "{text}");
         assert_contains(&text, &[reason]);
         assert!(!text.contains("Defeated!"), "{text}");
+        let changed_files = !script.starts_with("echo I");
+        assert_eq!(text.contains("Undo only that:"), changed_files, "{text}");
     }
 }
 

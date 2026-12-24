@@ -4,10 +4,12 @@ mod branch;
 mod cache;
 mod history;
 mod patch;
+mod snapshot;
 
 pub use branch::{branch_start, tracked_branch};
 pub(crate) use cache::{cache_path, read_json_lines, write_json_lines};
 pub use history::{History, Touch, count_fixes, is_fix};
+pub use snapshot::snapshot;
 
 use std::collections::HashMap;
 use std::io::{self, Write};
