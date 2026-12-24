@@ -1,4 +1,5 @@
 use crate::Language;
+use crate::copies::fingerprint;
 use serde::Serialize;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -10,10 +11,15 @@ pub struct FunctionMetrics {
     /// First line, counting from 1.
     pub line: usize,
     pub lines: usize,
+    /// Lines outside nested functions, which are measured on their own.
+    pub own_lines: usize,
     /// Cyclomatic complexity: 1 plus every decision point.
     pub complexity: u32,
     /// Deepest level of nested control flow.
     pub nesting: u32,
+    /// Hashes that near copies of this function share.
+    #[serde(skip)]
+    pub fingerprint: Vec<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -75,6 +81,7 @@ pub fn measure(path: String, language: Language, source: &[u8]) -> FileMetrics {
 /// deeply enough to overflow the real one.
 fn functions(root: Node, language: Language, source: &[u8]) -> Vec<FunctionMetrics> {
     let mut found: Vec<FunctionMetrics> = Vec::new();
+    let mut tokens: Vec<Vec<u64>> = Vec::new();
     let mut scopes: Vec<String> = Vec::new();
     let mut ancestors: Vec<(Node, Context)> = Vec::new();
     let mut cursor = root.walk();
@@ -89,12 +96,21 @@ fn functions(root: Node, language: Language, source: &[u8]) -> Vec<FunctionMetri
 
         if language.is_function(node) {
             let scope = context.scope.map(|i| scopes[i].as_str());
+            let lines = node.end_position().row - node.start_position().row + 1;
+            if let Some(outer) = context.function {
+                let outer: &mut FunctionMetrics = &mut found[outer];
+                // The outer function keeps the line that starts the inner one.
+                outer.own_lines = outer.own_lines.saturating_sub(lines - 1).max(1);
+            }
+            tokens.push(Vec::new());
             found.push(FunctionMetrics {
                 name: function_name(node, &ancestors, scope, language, source),
                 line: node.start_position().row + 1,
-                lines: node.end_position().row - node.start_position().row + 1,
+                lines,
+                own_lines: lines,
                 complexity: 1,
                 nesting: 0,
+                fingerprint: Vec::new(),
             });
             context.function = Some(found.len() - 1);
             context.nesting = 0;
@@ -104,6 +120,9 @@ fn functions(root: Node, language: Language, source: &[u8]) -> Vec<FunctionMetri
         }
 
         if let Some(function) = context.function {
+            if node.child_count() == 0 && !node.kind().contains("comment") {
+                tokens[function].push(token(node, source));
+            }
             let function = &mut found[function];
             if language.is_decision(node.kind(), parent_kind) {
                 function.complexity += 1;
@@ -120,11 +139,34 @@ fn functions(root: Node, language: Language, source: &[u8]) -> Vec<FunctionMetri
         }
         while !cursor.goto_next_sibling() {
             if !cursor.goto_parent() {
+                for (function, tokens) in found.iter_mut().zip(&tokens) {
+                    function.fingerprint = fingerprint(tokens);
+                }
                 return found;
             }
             ancestors.pop();
         }
     }
+}
+
+/// Local names and literals are reduced to their kind, so renaming a variable
+/// does not hide a copy. Names of fields and types are kept, because code that
+/// works on different things only looks alike.
+fn token(node: Node, source: &[u8]) -> u64 {
+    let kind = hash(node.kind().as_bytes());
+    match node.kind() {
+        "field_identifier" | "property_identifier" | "type_identifier" => {
+            kind ^ hash(&source[node.byte_range()]).rotate_left(1)
+        }
+        _ => kind,
+    }
+}
+
+/// FNV-1a. The standard hasher may change between Rust versions.
+fn hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 fn text(node: Node, source: &[u8]) -> String {

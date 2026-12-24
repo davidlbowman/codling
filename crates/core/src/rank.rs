@@ -26,7 +26,7 @@ impl Limits {
     pub fn debt(&self, f: &FunctionMetrics) -> u64 {
         let over = |value: u64, limit: u64| (value * 1000 / limit.max(1)).saturating_sub(1000);
         over(f.complexity.into(), self.complexity.into())
-            + over(f.lines as u64, self.lines as u64)
+            + over(f.own_lines as u64, self.lines as u64)
             + over(f.nesting.into(), self.nesting.into())
     }
 }
@@ -122,11 +122,12 @@ pub fn is_test(path: &str) -> bool {
     directories.split('/').any(|d| {
         matches!(
             d,
-            "test" | "tests" | "__tests__" | "testing" | "testdata" | "fixtures" | "e2e"
-        )
+            "test" | "tests" | "__tests__" | "testdata" | "fixtures" | "e2e"
+        ) || d.ends_with("testing")
     }) || name.starts_with("test_")
         || name.starts_with("tests.")
         || name.contains("_test.")
+        || name.contains("_testing.")
         || name.contains(".test.")
         || name.contains(".spec.")
         || name.contains(".fixture.")

@@ -28,13 +28,21 @@ It analyzes Go, JavaScript, Python, Rust and TypeScript.
 
 ## Does the ranking work?
 
-`codling-eval` goes back in a repo's history, ranks its files, and checks which ones later needed bug fixes:
+`codling-eval` goes back 1,500 commits in a repo, ranks the functions with debt, and checks which ones later needed bug fixes. A score of 0 is random order and 100 is perfect foresight.
+
+| Ranking | 8 repos used for tuning | 4 repos kept aside |
+| --- | --- | --- |
+| **Codling** | **57** | **36** |
+| Longest first | 37 | 31 |
+| Most complex first | 38 | 17 |
+
+The repos kept aside were scrapy, etcd, clap and webpack, checked once after the formula was chosen. A commit counts as a fix if its message says so, which is only approximate.
 
 ```sh
 cargo run --release -p codling-eval -- path/to/repo
 ```
 
-Run it before and after changing the ranking formula.
+Run it before and after changing the ranking formula, and use new repos for the final check.
 
 ## License
 

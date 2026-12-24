@@ -50,7 +50,13 @@ fn code_that_changes_often_outranks_worse_code_nobody_touches() {
 
 #[test]
 fn recognizes_tests_by_path() {
-    for path in ["a/tests/b.rs", "x_test.go", "a/b.spec.ts", "test_a.py"] {
+    for path in [
+        "a/tests/b.rs",
+        "x_test.go",
+        "a/b.spec.ts",
+        "test_a.py",
+        "k/gctesting/a.go",
+    ] {
         assert!(is_test(path), "{path}");
     }
     for path in ["src/latest.rs", "contest/a.py", "src/attest.go"] {

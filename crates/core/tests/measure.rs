@@ -135,3 +135,15 @@ fn broken_and_binary_input_is_flagged_not_fatal() {
     assert!(file.syntax_errors);
     measure("x".into(), Language::Python, &[]);
 }
+
+#[test]
+fn lines_of_nested_functions_belong_to_them() {
+    let source = "const make = () => {\n  const a = 1;\n  function inner() {\n    a;\n    a;\n  }\n  return inner;\n};";
+    let file = measure("x".into(), Language::JavaScript, source.as_bytes());
+    let own: Vec<_> = file
+        .functions
+        .iter()
+        .map(|f| (f.lines, f.own_lines))
+        .collect();
+    assert_eq!(own, [(8, 5), (4, 4)]);
+}

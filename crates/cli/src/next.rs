@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use codling_core::{Finding, History, Limits, rank, scan};
+use codling_core::{Copies, Copy, Finding, History, Limits, rank, scan};
 use serde::Serialize;
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -21,6 +21,7 @@ struct Output<'a> {
 struct WorkOrder<'a> {
     #[serde(flatten)]
     finding: &'a Finding,
+    copies: Vec<Copy>,
     plan: Vec<String>,
     done: Vec<String>,
 }
@@ -29,7 +30,9 @@ pub fn run(root: &Path, json: bool, count: usize) -> Result<()> {
     let history = History::read(root, "HEAD", WINDOW)
         .context("`codling next` needs a git repo with at least one commit")?;
     let limits = Limits::default();
-    let findings = rank(&scan(root), &history, &limits);
+    let scan = scan(root);
+    let findings = rank(&scan, &history, &limits);
+    let copies = Copies::new(&scan);
     let output = Output {
         schema_version: codling_core::SCHEMA_VERSION,
         limits,
@@ -39,7 +42,7 @@ pub fn run(root: &Path, json: bool, count: usize) -> Result<()> {
         work_orders: findings
             .iter()
             .take(count)
-            .map(|f| work_order(f, &limits))
+            .map(|f| work_order(f, copies.of(&f.path, f.function.line), &limits))
             .collect(),
     };
 
@@ -54,7 +57,7 @@ pub fn run(root: &Path, json: bool, count: usize) -> Result<()> {
     Ok(())
 }
 
-fn work_order<'a>(finding: &'a Finding, limits: &Limits) -> WorkOrder<'a> {
+fn work_order<'a>(finding: &'a Finding, copies: Vec<Copy>, limits: &Limits) -> WorkOrder<'a> {
     let worst = &finding.function;
     let mut plan = vec![match &finding.test {
         Some(test) => format!(
@@ -66,12 +69,16 @@ fn work_order<'a>(finding: &'a Finding, limits: &Limits) -> WorkOrder<'a> {
     if worst.nesting > limits.nesting {
         plan.push("Flatten the nesting, for example with early returns".into());
     }
-    if worst.complexity > limits.complexity || worst.lines > limits.lines {
+    if worst.complexity > limits.complexity || worst.own_lines > limits.lines {
         plan.push("Extract steps that make sense on their own, not arbitrary pieces".into());
+    }
+    if !copies.is_empty() {
+        plan.push("Share the logic with its near copies, if they mean the same thing".into());
     }
     plan.push("Keep behavior the same and add no features".into());
     WorkOrder {
         finding,
+        copies,
         plan,
         done: vec![
             "All tests pass".into(),
@@ -105,7 +112,7 @@ fn print(out: &mut impl Write, output: &Output) -> Result<()> {
                 worst.complexity as usize,
                 limits.complexity as usize,
             ),
-            ("lines", worst.lines, limits.lines),
+            ("lines", worst.own_lines, limits.lines),
             ("nesting", worst.nesting as usize, limits.nesting as usize),
         ]
         .into_iter()
@@ -118,6 +125,14 @@ fn print(out: &mut impl Write, output: &Output) -> Result<()> {
             "        changed in {} of the last {} commits, {} of them fixes",
             f.changes, output.commits_considered, f.fixes
         )?;
+        for (i, copy) in order.copies.iter().take(3).enumerate() {
+            let label = if i == 0 { "Copies" } else { "" };
+            writeln!(
+                out,
+                "{label:<7} {}:{}  {} ({}% alike)",
+                copy.path, copy.line, copy.name, copy.similarity
+            )?;
+        }
         match &f.test {
             Some(test) => writeln!(out, "Tests   maybe {test}")?,
             None => writeln!(out, "Risk    no test file with a matching name")?,
