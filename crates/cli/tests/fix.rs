@@ -23,6 +23,8 @@ fn repo_with_agent(script: &str, test: &str) -> TestRepo {
 fn codling(repo: &TestRepo, args: &[&str]) -> (bool, String) {
     let output = Command::new(env!("CARGO_BIN_EXE_codling"))
         .args(args)
+        // Tests are not worth recording.
+        .env_remove("CODLING_OTLP_ENDPOINT")
         .current_dir(repo.root())
         .env_remove("CODLING_AGENT")
         .output()

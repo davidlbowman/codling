@@ -7,6 +7,7 @@ use crate::screen::{bar, beside, sparkline, use_color, what_now};
 use anyhow::Result;
 use codling_core::{Change, Comparison, WorkOrder, format_debt, format_power};
 use codling_pet::{Feeling, Form, Mood, Story, draw_creature, draw_egg, draw_foe, foe_name};
+use codling_telemetry::join;
 
 use std::cmp::Ordering;
 
@@ -40,8 +41,8 @@ impl Home {
             coverage: None,
             count: 1,
         };
-        let ((work, changes), story) = rayon::join(
-            || rayon::join(|| find_work(repo, &query), || check(repo, None).ok()),
+        let ((work, changes), story) = join(
+            || join(|| find_work(repo, &query), || check(repo, None).ok()),
             || repo.story(),
         );
         Ok(Self {

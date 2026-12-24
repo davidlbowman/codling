@@ -7,6 +7,8 @@ use std::process::{Command, Output, Stdio};
 fn codling(repo: &TestRepo, args: &[&str], input: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_codling"))
         .args(args)
+        // Tests are not worth recording.
+        .env_remove("CODLING_OTLP_ENDPOINT")
         .current_dir(repo.root())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

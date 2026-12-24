@@ -11,6 +11,7 @@ repository = "https://github.com/davidlbowman/codling"
 [workspace.dependencies]
 codling-core = { path = "crates/core" }
 codling-pet = { path = "crates/pet" }
+codling-telemetry = { path = "crates/telemetry" }
 codling-testing = { path = "crates/testing" }
 
 anyhow = "1.0.105"

@@ -1,0 +1,27 @@
+[package]
+name = "codling-telemetry"
+description = "Shows where time and money go while developing Codling. Releases leave it out"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Without this, everything here does nothing and nothing below gets built.
+export = [
+    "dep:async-trait",
+    "dep:opentelemetry",
+    "dep:opentelemetry-http",
+    "dep:opentelemetry-otlp",
+    "dep:opentelemetry_sdk",
+    "dep:ureq",
+]
+
+[dependencies]
+async-trait = { version = "0.1", optional = true }
+opentelemetry = { version = "0.33", default-features = false, features = ["trace", "logs"], optional = true }
+opentelemetry-http = { version = "0.33", default-features = false, optional = true }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "trace", "logs"], optional = true }
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "logs"], optional = true }
+rayon = { workspace = true }
+ureq = { version = "3", optional = true }

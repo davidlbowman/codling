@@ -1,0 +1,34 @@
+# The platform for working on Codling. `make help` shows what it can do.
+# Nothing here is part of a release.
+services:
+  # Grafana, Loki, Tempo and a collector.
+  lgtm:
+    image: grafana/otel-lgtm:0.44.0
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3400}:3000"
+      - "127.0.0.1:${OTLP_PORT:-4418}:4318"
+    volumes:
+      # Scores are only useful next to older ones.
+      - history:/data
+
+  dev:
+    build:
+      context: deploy
+    image: codling-dev
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      CODLING_OTLP_ENDPOINT: http://lgtm:4318
+      CODLING_COMMIT: ${CODLING_COMMIT:-}
+      CODLING_EXPERIMENT: ${CODLING_EXPERIMENT:-}
+    volumes:
+      - .:/work
+      - cargo:/cache/cargo
+      - target:/cache/target
+      - repos:/cache/repos
+    profiles: [dev]
+
+volumes:
+  history: {}
+  cargo: {}
+  target: {}
+  repos: {}

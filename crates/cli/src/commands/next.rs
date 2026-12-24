@@ -5,6 +5,7 @@ use anyhow::{Context, Result};
 use codling_core::{
     Assessment, Coverage, DebtKind, Debts, History, SCHEMA_VERSION, WorkOrder, WorkOrders,
 };
+use codling_telemetry::{in_span, join};
 use serde::Serialize;
 
 /// How many commits of history count as recent. Chosen with `codling-eval`.
@@ -33,8 +34,12 @@ pub fn run(repo: &Repo, args: &NextArgs) -> Result<()> {
 }
 
 pub fn find_work(repo: &Repo, query: &NextQuery) -> Result<NextReport> {
-    let (history, scan) = rayon::join(
-        || History::read(&repo.root, "HEAD", HISTORY_WINDOW),
+    let (history, scan) = join(
+        || {
+            in_span("read history", || {
+                History::read(&repo.root, "HEAD", HISTORY_WINDOW)
+            })
+        },
         || repo.scan(),
     );
     let history = history.context("work orders need a git repo with at least one commit")?;
@@ -47,14 +52,16 @@ pub fn find_work(repo: &Repo, query: &NextQuery) -> Result<NextReport> {
                 .with_context(|| format!("cannot use {}", report.display()))
         })
         .transpose()?;
-    let assessment = Assessment::new(&scan, &repo.settings.limits);
-    let orders = WorkOrders::new(
-        &scan,
-        &assessment,
-        &history,
-        coverage.as_ref(),
-        &repo.settings,
-    );
+    let assessment = in_span("assess", || Assessment::new(&scan, &repo.settings.limits));
+    let orders = in_span("rank", || {
+        WorkOrders::new(
+            &scan,
+            &assessment,
+            &history,
+            coverage.as_ref(),
+            &repo.settings,
+        )
+    });
     let wanted = match query.kind {
         Some(kind) => orders.of(kind).iter().collect(),
         None => orders.in_turns(),

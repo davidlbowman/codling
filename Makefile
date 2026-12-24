@@ -1,0 +1,64 @@
+# Commands run in the dev container. `make check RUN=` runs them on this computer.
+export HOST_UID := $(shell id -u)
+export HOST_GID := $(shell id -g)
+export CODLING_COMMIT := $(shell git describe --always --dirty)
+
+RUN ?= docker compose run --rm dev
+REPOS ?= /cache/repos
+REPO ?= .
+OTLP_PORT ?= 4418
+GRAFANA_PORT ?= 3400
+PLATFORM := CODLING_OTLP_ENDPOINT=http://127.0.0.1:$(OTLP_PORT)
+
+.PHONY: help up down shell lint test check eval eval-agent fix scores trace release-build
+
+help:
+	@echo "make up           start Grafana at http://127.0.0.1:$(GRAFANA_PORT)"
+	@echo "make down         stop it. Scores are kept"
+	@echo "make shell        a shell with everything needed to work on Codling"
+	@echo "make check        lint and test"
+	@echo "make eval         score the ranking and the speed on real repos. Free"
+	@echo "make eval-agent   score work orders with real agents. Costs money, needs TASKS and RESULTS"
+	@echo "make fix REPO=..  codling fix on any repo, with a trace of every step. Uses your agent"
+	@echo "make scores       compare every version of Codling on all of the above"
+	@echo "make trace        where the time of the last fix went. ID=... for another"
+	@echo
+	@echo "CODLING_EXPERIMENT=name tags a run, to compare it with others"
+
+up:
+	docker compose up --detach --wait lgtm
+	@echo "Grafana is at http://127.0.0.1:$(GRAFANA_PORT)"
+
+down:
+	docker compose --profile dev down
+
+shell:
+	$(RUN) bash
+
+lint:
+	$(RUN) sh -c 'cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings'
+
+test:
+	$(RUN) cargo test --workspace --locked
+
+check: lint test
+
+eval: up
+	$(RUN) evals/ranking/run.sh $(REPOS)
+
+# Agents need your own login, so these run outside the container.
+eval-agent: up release-build
+	$(PLATFORM) python3 evals/agent/run.py $(TASKS) $(RESULTS) --codling target/release/codling
+
+fix: up
+	$(PLATFORM) cargo run -q --release --locked -p codling --features telemetry --target-dir target/telemetry -- fix $(REPO)
+
+scores:
+	@python3 evals/scores.py
+
+trace:
+	@python3 evals/scores.py trace $(ID)
+
+# Exactly what gets released: only this package, so without telemetry.
+release-build:
+	cargo build --release --locked -p codling

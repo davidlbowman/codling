@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, ensure};
 use codling_core::{Assessment, Language, Scan, Settings, Step, scan_with, timeline};
 use codling_pet::Story;
+use codling_telemetry::in_span;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -22,7 +23,7 @@ impl Repo {
 
     /// Measures the files on disk.
     pub fn scan(&self) -> Result<Scan> {
-        Ok(scan_with(&self.root, &self.settings)?)
+        Ok(in_span("scan", || scan_with(&self.root, &self.settings))?)
     }
 
     /// The codling's story, unless it is still an egg.
@@ -45,7 +46,7 @@ impl Repo {
             return Ok(None);
         }
         let scan = self.scan()?;
-        let mut steps = timeline(&self.root, &self.settings, 0)?;
+        let mut steps = in_span("timeline", || timeline(&self.root, &self.settings, 0))?;
         steps.extend(next(&scan));
         let name = self.settings.name.as_deref();
         Ok(Story::tell(&steps, name, main_language(&scan)))

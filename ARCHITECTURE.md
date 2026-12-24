@@ -1,12 +1,23 @@
 # How Codling is organized
 
-You need Rust and git. The toolchain version is in `rust-toolchain.toml`.
+You need Docker and make. `make help` lists everything.
 
 ```sh
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo run --release -p codling -- check    # what your change does to our own debt
+make check    # lint and test, in a container
+make up       # start the platform that keeps scores and traces
+make eval     # score this version on real repos
+make scores   # compare it with earlier versions
 ```
+
+Without Docker, install Rust and use `make check RUN=`.
+
+## The platform
+
+`compose.yaml` runs Grafana, Loki and Tempo on this computer, and a container with everything needed to build Codling. Evals and `make fix` send scores and traces there, and `evals/scores.py` shows them as text. The scores are kept in a Docker volume.
+
+None of this is in a release. `crates/telemetry` does nothing unless it is built with its `export` feature, and even then only sends to the address in `CODLING_OTLP_ENDPOINT`.
+
+CI checks every push to `main`. Releases are separate: `release.yml` only runs for a version tag, or by hand as a rehearsal that publishes nothing.
 
 ## Where things are
 
@@ -15,9 +26,11 @@ cargo run --release -p codling -- check    # what your change does to our own de
 | `crates/core` | The analysis. No terminal output and no creature |
 | `crates/pet` | The creature: its story, art and rendering. Only reads what core finds |
 | `crates/cli` | The `codling` command, with one module for each subcommand |
+| `crates/telemetry` | Scores and traces for development. Left out of releases |
 | `crates/testing` | Throwaway repos for tests |
 | `evals/ranking` | Checks the ranking against later bug fixes |
 | `evals/agent` | Checks whether work orders help a coding agent. Costs money to run |
+| `compose.yaml`, `deploy`, `Makefile` | The development platform |
 | `bin`, `package.json` | The npm package, which starts the right binary |
 | `action.yml` | The GitHub Action |
 
@@ -34,7 +47,7 @@ Inside `crates/core/src`, data flows one way:
 
 - **Same commit, same answer.** No clock, network or randomness, and no model that scores code. Use whole numbers for anything that is compared.
 - **Being quiet beats being wrong.** Leave out a finding when it might be false.
-- **Test ideas on real repos.** Before and after changing `work_orders/rank.rs`, run `codling-eval`.
+- **Test ideas on real repos.** Before and after changing `work_orders/rank.rs`, run `make eval`.
 - **Raise the version when results change:** `SCHEMA_VERSION` for JSON output, and the `CACHE_VERSION` next to each cache.
 
 ## Adding a rule or adapter

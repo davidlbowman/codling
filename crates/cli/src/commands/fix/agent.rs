@@ -1,19 +1,25 @@
+use super::stream::Report;
 use anyhow::{Context, Result, ensure};
+use codling_telemetry::claude_environment;
 use std::env;
 use std::ffi::OsString;
-use std::io::{IsTerminal, Write, stdout};
+use std::io::{BufRead, BufReader, IsTerminal, Read, Write, stdout};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{ChildStdout, Command, Stdio};
+use std::sync::Mutex;
 use std::thread::{scope, sleep};
 use std::time::{Duration, Instant};
 
 const DEFAULT: &str = "claude";
+const FRAME_TIME: Duration = Duration::from_millis(200);
 
 /// A coding agent that reads its task from standard input. It is never taken
 /// from the repo's settings, so cloning a repo cannot choose what runs.
 pub struct Agent {
     program: String,
     arguments: Vec<String>,
+    /// Does it say what it is doing, in the way Claude Code does?
+    reports: bool,
 }
 
 impl Agent {
@@ -22,24 +28,34 @@ impl Agent {
         let mut words = command.split_whitespace().map(str::to_string);
         let program = words.next().context("the agent needs a command")?;
         let mut arguments: Vec<String> = words.collect();
-        if command == DEFAULT {
+        let reports = command == DEFAULT;
+        if reports {
+            arguments.extend(["-p", "--output-format", "stream-json", "--verbose"].map(Into::into));
             // It may edit files, but only run these. Your own settings still
             // apply, and anything else that would need approval is refused.
-            arguments.extend(["-p", "--permission-mode", "acceptEdits"].map(String::from));
-            arguments.push("--allowedTools".into());
+            arguments
+                .extend(["--permission-mode", "acceptEdits", "--allowedTools"].map(Into::into));
             arguments.push("Bash(codling check:*)".into());
             arguments.extend(test.map(|t| format!("Bash({t}:*)")));
         }
-        Ok(Self { program, arguments })
+        Ok(Self {
+            program,
+            arguments,
+            reports,
+        })
     }
 
     pub fn name(&self) -> &str {
         &self.program
     }
 
-    /// Waits until it is done, and returns what it says.
-    pub fn work(&self, root: &Path, prompt: &str) -> Result<String> {
-        let mut child = Command::new(&self.program)
+    /// Shows what it is doing until it is done.
+    pub fn work(&self, root: &Path, prompt: &str) -> Result<Report> {
+        let mut command = Command::new(&self.program);
+        if self.reports {
+            command.envs(claude_environment());
+        }
+        let mut child = command
             .args(&self.arguments)
             .current_dir(root)
             .env("PATH", path_with_codling()?)
@@ -53,43 +69,63 @@ impl Agent {
                 )
             })?;
         let mut stdin = child.stdin.take().expect("stdin is piped");
-        let output = scope(|threads| {
+        let output = child.stdout.take().expect("stdout is piped");
+        let doing = Mutex::new(String::from("getting ready"));
+        let report = scope(|threads| {
             // An agent that stops early closes its input, which shows up below.
             threads.spawn(move || stdin.write_all(prompt.as_bytes()));
-            let waiting = threads.spawn(|| child.wait_with_output());
+            let reading = threads.spawn(|| self.listen(output, &doing));
             let started = Instant::now();
-            while !waiting.is_finished() {
-                show_time(started.elapsed());
-                sleep(Duration::from_millis(200));
+            while !reading.is_finished() {
+                show_progress(started.elapsed(), &doing.lock().unwrap());
+                sleep(FRAME_TIME);
             }
-            waiting.join().expect("waiting does not panic")
+            reading.join().expect("reading does not panic")
         })?;
         if stdout().is_terminal() {
             print!("\r\x1b[K");
         }
-        let answer = String::from_utf8_lossy(&output.stdout).into_owned();
         ensure!(
-            output.status.success(),
-            "{} stopped with an error. Changes it made are still in your files.\n{answer}",
-            self.program
+            child.wait()?.success(),
+            "{} stopped with an error.\n{}",
+            self.program,
+            report.answer
         );
-        Ok(answer)
+        Ok(report)
+    }
+
+    fn listen(&self, output: ChildStdout, doing: &Mutex<String>) -> Result<Report> {
+        let mut report = Report::default();
+        let mut output = BufReader::new(output);
+        if !self.reports {
+            let mut answer = Vec::new();
+            output.read_to_end(&mut answer)?;
+            report.answer = String::from_utf8_lossy(&answer).into_owned();
+            return Ok(report);
+        }
+        for line in output.lines() {
+            if let Some(now) = report.read(&line?) {
+                *doing.lock().unwrap() = now;
+            }
+        }
+        Ok(report)
     }
 }
 
-fn show_time(elapsed: Duration) {
+fn show_progress(elapsed: Duration, doing: &str) {
     if !stdout().is_terminal() {
         return;
     }
     let moves = ["⚔    ", " ⚔   ", "  ⚔  ", "   ⚔ "];
-    let seconds = elapsed.as_secs();
-    let shown = moves[elapsed.as_millis() as usize / 200 % moves.len()];
-    print!(
-        "\r  {shown} Fighting for {}:{:02}. This can take several minutes",
-        seconds / 60,
-        seconds % 60
-    );
+    let shown = moves[(elapsed.as_millis() / FRAME_TIME.as_millis()) as usize % moves.len()];
+    print!("\r\x1b[K  {shown} {}  {doing}", clock(elapsed));
     let _ = stdout().flush();
+}
+
+/// Such as `2:05`.
+pub fn clock(time: Duration) -> String {
+    let seconds = time.as_secs();
+    format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
 /// Lets the agent run this same `codling`, even if it is not installed.

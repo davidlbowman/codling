@@ -6,6 +6,7 @@ use codling_core::{
     Assessment, Change, CommitScanner, Comparison, RuleChange, SCHEMA_VERSION, Standard,
     branch_start, compare, compare_rules, format_debt, format_power,
 };
+use codling_telemetry::{in_span, join};
 use serde::Serialize;
 use std::cmp::Ordering;
 use std::process::ExitCode;
@@ -56,15 +57,23 @@ pub fn check(repo: &Repo, base: Option<&str>) -> Result<CheckReport> {
         Some(base) => base.to_string(),
         None => branch_start(root, settings).context("cannot find the commit to compare with")?,
     };
-    let (before, after) = rayon::join(
-        || CommitScanner::default().scan(root, &base, settings),
+    let (before, after) = join(
+        || {
+            in_span("scan commit", || {
+                CommitScanner::default().scan(root, &base, settings)
+            })
+        },
         || repo.scan(),
     );
     let (before, after) = (before?, after?);
     let standard = Standard::read(root, settings)?;
-    let (broken_before, broken_after) = rayon::join(
-        || standard.check_commit(root, &base, settings),
-        || standard.check_disk(root, settings),
+    let (broken_before, broken_after) = join(
+        || {
+            in_span("standard in commit", || {
+                standard.check_commit(root, &base, settings)
+            })
+        },
+        || in_span("standard on disk", || standard.check_disk(root, settings)),
     );
     let comparison = compare(
         &Assessment::new(&before, &settings.limits),

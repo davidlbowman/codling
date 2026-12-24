@@ -1,0 +1,5 @@
+https://github.com/celery/celery e24fb61da5c4f12feb76c4480422cbde993db64d
+https://github.com/clap-rs/clap 275db34ea9ac56b0f07bba784ab77a535bb492cc
+https://github.com/vitejs/vite b7d48ab6fa701064221b49f1fb1c4bd653b5af9b
+https://github.com/gohugoio/hugo ee4f6ed622e945f1472c51726d3af7579e046ee1
+https://github.com/rust-lang/cargo 75508e48b607ef099c71f8d8dd618afd1841688a

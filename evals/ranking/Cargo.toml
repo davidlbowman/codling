@@ -11,4 +11,5 @@ repository.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 codling-core.workspace = true
+codling-telemetry = { workspace = true, features = ["export"] }
 tempfile.workspace = true

@@ -6,7 +6,7 @@ mod screen;
 
 use anyhow::Result;
 use args::{Cli, Command};
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches};
 use commands::{
     badge, check, debt, fix, home, hook, init, mcp, next, react, scan, standard, team, watch,
 };
@@ -15,7 +15,10 @@ use std::io::{self, ErrorKind};
 use std::process::ExitCode;
 
 fn main() -> Result<ExitCode> {
-    match run(Cli::parse()) {
+    let matches = Cli::command().get_matches();
+    let name = matches.subcommand_name().unwrap_or("home");
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    match codling_telemetry::record(name, || run(cli)) {
         // `codling scan | head` closes the pipe early, which is fine.
         Err(error) if is_closed_pipe(&error) => Ok(ExitCode::SUCCESS),
         result => result,

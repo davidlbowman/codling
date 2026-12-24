@@ -6,11 +6,16 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Only for working on Codling. Releases must not have it.
+telemetry = ["codling-telemetry/export"]
+
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
 codling-core.workspace = true
 codling-pet.workspace = true
+codling-telemetry.workspace = true
 crossterm = "0.29.0"
 rayon.workspace = true
 serde.workspace = true

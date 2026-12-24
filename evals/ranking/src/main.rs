@@ -10,9 +10,11 @@ use clap::Parser;
 use codling_core::{
     FileMetrics, FunctionMetrics, History, Limits, Scan, Touch, count_fixes, git, is_test, scan,
 };
+use codling_telemetry::{Facts, in_span, record};
 use judge::judge;
 use rankings::rankings;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 #[derive(Parser)]
 struct Cli {
@@ -44,10 +46,12 @@ struct Subject<'a> {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     println!("repo\tranking\tskill\tcatch20\thits20");
-    for repo in &cli.repos {
-        evaluate(repo, &cli)?;
-    }
-    Ok(())
+    record("eval ranking", || {
+        for repo in &cli.repos {
+            evaluate(repo, &cli)?;
+        }
+        Ok(())
+    })
 }
 
 fn evaluate(repo: &Path, cli: &Cli) -> Result<()> {
@@ -71,6 +75,18 @@ fn evaluate(repo: &Path, cli: &Cli) -> Result<()> {
     result
 }
 
+/// Records how long it takes, because being fast is a score too.
+fn timed_scan(repo: &str, checkout: &Path) -> Scan {
+    let started = Instant::now();
+    let scan = scan(checkout);
+    let mut facts = Facts::new();
+    facts.add("codling.repo", repo);
+    facts.add("codling.seconds", started.elapsed().as_secs_f64());
+    facts.add("codling.lines", scan.totals.lines as f64);
+    in_span(&format!("scan {repo}"), || facts.send("codling.eval.speed"));
+    scan
+}
+
 /// A repo as it was, and what happened to it later.
 struct Hindsight {
     name: String,
@@ -85,9 +101,9 @@ impl Hindsight {
     fn read(repo: &Path, checkout: &Path, past: &str, cli: &Cli) -> Result<Self> {
         let name = repo.file_name().unwrap_or_default().to_string_lossy();
         Ok(Self {
+            scan: timed_scan(&name, checkout),
             name: name.into_owned(),
             checkout: checkout.to_path_buf(),
-            scan: scan(checkout),
             limits: Limits::default(),
             history: History::read(checkout, "HEAD", cli.window)?,
             later: History::read(repo, &format!("{past}..HEAD"), i32::MAX as usize)?,
@@ -136,6 +152,14 @@ impl Hindsight {
             // 0 is as good as random order and 100 is perfect foresight.
             let skill = 100.0 * (result.area - 0.5) / (best.area - 0.5);
             let catch = 100.0 * result.caught / best.caught;
+            let mut facts = Facts::new();
+            facts.add("codling.repo", name.as_str());
+            facts.add("codling.ranking", ranking);
+            facts.add("codling.skill", skill);
+            facts.add("codling.catch", catch);
+            in_span(&format!("judge {name} {ranking}"), || {
+                facts.send("codling.eval.ranking");
+            });
             println!("{name}\t{ranking}\t{skill:.1}\t{catch:.1}\t{}", result.hits);
         }
         Ok(())

@@ -18,10 +18,12 @@ most each run may spend.
 import argparse
 import concurrent.futures
 import json
+import os
 import re
 import shutil
 import subprocess
 import time
+import urllib.request
 from pathlib import Path
 
 RULES = """Keep behavior exactly the same and do not add features. Do not change \
@@ -179,7 +181,45 @@ def run(task, arm, args):
     }
     (workspace.directory / "result.json").write_text(json.dumps(result, indent=2))
     print(json.dumps(result), flush=True)
+    send_event(result)
     return result
+
+
+def send_event(result):
+    """Records a result on the development platform, if there is one."""
+    endpoint = os.environ.get("CODLING_OTLP_ENDPOINT")
+    if not endpoint:
+        return
+    facts = {
+        "codling.commit": os.environ.get("CODLING_COMMIT", ""),
+        "codling.task": result["task"],
+        "codling.arm": result["arm"],
+        "codling.tests": "passed" if result["tests_pass"] else "failed",
+        "codling.removed_share": result["removed"] / result["debt_before"],
+        "codling.debt_added": result["added"] / 1000,
+        "codling.agent.cost_usd": result["dollars"],
+        "codling.agent.seconds": float(result["seconds"]),
+    }
+    attributes = [
+        {"key": key, "value": {"doubleValue" if isinstance(value, float) else "stringValue": value}}
+        for key, value in facts.items()
+    ]
+    record = {
+        "timeUnixNano": str(time.time_ns()),
+        "body": {"stringValue": "codling.eval.agent"},
+        "attributes": attributes,
+    }
+    service = {"key": "service.name", "value": {"stringValue": "codling"}}
+    logs = {"resource": {"attributes": [service]}, "scopeLogs": [{"logRecords": [record]}]}
+    request = urllib.request.Request(
+        f"{endpoint}/v1/logs",
+        json.dumps({"resourceLogs": [logs]}).encode(),
+        {"Content-Type": "application/json"},
+    )
+    try:
+        urllib.request.urlopen(request, timeout=5)
+    except OSError as problem:
+        print(f"cannot record {result['task']}: {problem}", flush=True)
 
 
 def print_table(results):
