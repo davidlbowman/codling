@@ -54,3 +54,18 @@ pub fn sparkline(powers: &[u64]) -> String {
     let level = |p: &u64| (p - min) * 7 / (max - min).max(1);
     recent.iter().map(|p| LEVELS[level(p) as usize]).collect()
 }
+
+/// The end of every screen: what someone can do about it, one step a line.
+pub fn what_now(steps: &[(&str, String)]) -> Vec<String> {
+    let width = steps
+        .iter()
+        .map(|(label, _)| label.len())
+        .max()
+        .unwrap_or(0);
+    let steps = steps
+        .iter()
+        .map(|(label, step)| format!("  {label:<width$}   {step}"));
+    std::iter::once("What now?".to_string())
+        .chain(steps)
+        .collect()
+}

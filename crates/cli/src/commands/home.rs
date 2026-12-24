@@ -3,7 +3,7 @@ use super::next::{NextReport, find_work};
 use crate::args::NextQuery;
 use crate::output::print;
 use crate::repo::Repo;
-use crate::screen::{bar, beside, sparkline, use_color};
+use crate::screen::{bar, beside, sparkline, use_color, what_now};
 use anyhow::Result;
 use codling_core::{Change, Comparison, WorkOrder, format_debt, format_power};
 use codling_pet::{Feeling, Form, Mood, Story, draw_creature, draw_egg, draw_foe, foe_name};
@@ -59,6 +59,8 @@ impl Home {
         };
         lines.push(String::new());
         lines.extend(self.draw_battle(color));
+        lines.push(String::new());
+        lines.extend(what_now(&self.advice()));
         lines
     }
 
@@ -72,31 +74,49 @@ impl Home {
         }
     }
 
+    fn advice(&self) -> Vec<(&'static str, String)> {
+        let mut advice = Vec::new();
+        if self.story.is_none() {
+            advice.push(("Hatch your egg", "codling init".into()));
+        }
+        let changes = self.changes.as_ref().map(|c| &c.comparison);
+        if let Some(c) = changes.filter(|c| c.debt_after.total() > c.debt_before.total()) {
+            let (before, after) = (format_power(c.power_before), format_power(c.power_after));
+            let step = format!("codling check   (power {before} -> {after})");
+            advice.push(("See what your changes hurt", step));
+        } else if changes.and_then(best_hit).is_some() {
+            advice.push(("Keep your win", "commit your changes".into()));
+        }
+        if let Some(order) = self.work.work_orders.first() {
+            let agent = format!("codling fix     (your agent does it: {})", order.name);
+            advice.push(("Fix the worst debt", agent));
+            advice.push((
+                "Or fix it yourself",
+                "codling next    (shows the plan)".into(),
+            ));
+        }
+        if advice.is_empty() {
+            advice.push(("Nothing", "go build something".into()));
+        }
+        advice
+    }
+
     /// The foe is the debt you are working on, or else what to fix next.
     fn draw_battle(&self, color: bool) -> Vec<String> {
         let changes = self.changes.as_ref().map(|c| &c.comparison);
-        let mut lines = if let Some(hit) = changes.and_then(best_hit) {
+        if let Some(hit) = changes.and_then(best_hit) {
             draw_hit(hit, color)
         } else if let Some(order) = self.work.work_orders.first() {
             draw_next_foe(order, color)
         } else {
             vec!["No foes left. Your codling is thriving.".into()]
-        };
-        if let Some(c) = changes.filter(|c| c.debt_after.total() > c.debt_before.total()) {
-            lines.push(String::new());
-            lines.push(format!(
-                "Your changes would make it weaker: power {} -> {}. See `codling check`",
-                format_power(c.power_before),
-                format_power(c.power_after)
-            ));
         }
-        lines
     }
 }
 
 fn draw_unhatched(power: u64, color: bool) -> Vec<String> {
     let text = [
-        "An egg! It hatches when you run `codling init`.".into(),
+        "An egg!".into(),
         String::new(),
         format!("Power  {}", bar(power, color)),
     ];
@@ -104,17 +124,19 @@ fn draw_unhatched(power: u64, color: bool) -> Vec<String> {
 }
 
 fn draw_story(story: &Story, feeling: Feeling, beat: usize, color: bool) -> Vec<String> {
-    let state = match story.mood {
-        Mood::Happy => "happy",
-        Mood::Fine => "fine",
-        Mood::Tired => "tired",
-        Mood::Corrupted => "corrupted. Fix some debt to bring it back",
+    let state = match (story.mood, feeling) {
+        (Mood::Corrupted, _) => "Feels corrupted. Fix some debt to bring it back",
+        (Mood::Happy | Mood::Fine, Feeling::Hurt) => "Your uncommitted changes hurt it",
+        (Mood::Fine | Mood::Tired, Feeling::Proud) => "Your uncommitted changes make it proud",
+        (Mood::Happy, _) => "Feels happy",
+        (Mood::Fine, _) => "Feels fine",
+        (Mood::Tired, _) => "Feels tired",
     };
     let text = [
         story.title(),
         format!("\"{}\"", feeling.say(story.powers.len())),
         String::new(),
-        format!("Feels {state}"),
+        state.into(),
         story.reason.clone(),
         String::new(),
         format!("Power  {}", bar(story.power, color)),
@@ -164,10 +186,6 @@ pub fn draw_next_foe(order: &WorkOrder, color: bool) -> Vec<String> {
         format!("{}:{}  {}", order.path, order.line, order.name),
     ];
     text.extend(order.why.iter().take(2).cloned());
-    text.extend([
-        String::new(),
-        format!("HP     {}", bar(FULL_HEALTH, color)),
-        "`codling fix` sends your agent in, `codling next` has the plan".into(),
-    ]);
+    text.extend([String::new(), format!("HP     {}", bar(FULL_HEALTH, color))]);
     beside(&draw_foe(order.kind), color, &text)
 }

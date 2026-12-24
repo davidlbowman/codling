@@ -9,10 +9,10 @@ use super::next::find_work;
 use crate::args::{FixArgs, NextQuery};
 use crate::output::print;
 use crate::repo::Repo;
-use crate::screen::{beside, use_color};
+use crate::screen::{beside, use_color, what_now};
 use agent::Agent;
 use anyhow::{Context, Result};
-use codling_core::{SETTINGS_FILE, Standard, WorkOrder, git, snapshot};
+use codling_core::{DebtKind, SETTINGS_FILE, Standard, WorkOrder, git, snapshot};
 use codling_pet::{Feeling, Form, Story, draw_creature};
 use std::process::{Command, ExitCode, Stdio};
 
@@ -52,17 +52,44 @@ pub fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
     println!("Sending in {}. It uses your own account.", agent.name());
     let answer = agent.work(&repo.root, &prompt);
     let end = snapshot(&repo.root)?;
-    let won = answer.and_then(|answer| {
-        println!("{}\n", answer.trim_end());
-        is_win(repo, order, &start, &end)
-    });
-    // Also when something went wrong, because it may have stopped halfway.
-    explain_changes(repo, &start, &end)?;
-    Ok(if won? {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
+    let changes = Changes { start, end };
+    let outcome = match &answer {
+        Ok(answer) => {
+            println!("{}\n", answer.trim_end());
+            judge(repo, &changes)?
+        }
+        Err(problem) => {
+            println!("{problem:#}\n");
+            Outcome::Lost("The agent did not finish.".into())
+        }
+    };
+    show_outcome(repo, order, &outcome)?;
+    advise(&advice(repo, order, &changes, &outcome)?);
+    Ok(match outcome {
+        Outcome::Won(_) => ExitCode::SUCCESS,
+        _ => ExitCode::FAILURE,
     })
+}
+
+/// Snapshots from before and after the agent worked.
+struct Changes {
+    start: String,
+    end: String,
+}
+
+impl Changes {
+    fn paths(&self, repo: &Repo) -> Result<Vec<String>> {
+        let range = ["diff", "--name-only", &self.start, &self.end];
+        let paths = git(&repo.root, &range)?;
+        Ok(paths.lines().map(str::to_string).collect())
+    }
+}
+
+enum Outcome {
+    Won(CheckReport),
+    Unchanged,
+    /// With the reason.
+    Lost(String),
 }
 
 fn tests_pass_today(repo: &Repo, test: Option<&str>) -> Result<bool> {
@@ -78,70 +105,100 @@ fn tests_pass_today(repo: &Repo, test: Option<&str>) -> Result<bool> {
 }
 
 /// Believes the measurements and the tests, not what the agent says.
-fn is_win(repo: &Repo, order: &WorkOrder, start: &str, end: &str) -> Result<bool> {
-    let report = check(repo, Some(start))?;
+fn judge(repo: &Repo, changes: &Changes) -> Result<Outcome> {
+    let paths = changes.paths(repo)?;
+    if paths.is_empty() {
+        return Ok(Outcome::Unchanged);
+    }
+    if let Some(path) = paths.iter().find(|p| is_ignore_file(p)) {
+        // Hiding a file would look like fixing it.
+        let reason = format!("It changed what Codling looks at, in {path}.");
+        return Ok(Outcome::Lost(reason));
+    }
+    let report = check(repo, Some(&changes.start))?;
     print(|out| write_text(out, &report))?;
-    let tests = match &repo.settings.test {
-        Some(test) => {
-            println!("\nRunning `{test}`.");
-            Some(run_tests(repo, test)?)
+    if let Some(test) = &repo.settings.test {
+        println!("\nRunning `{test}`.");
+        if let Err(output) = run_tests(repo, test)? {
+            println!("{output}");
+            return Ok(Outcome::Lost("The tests fail now.".into()));
         }
-        None => None,
-    };
+    }
+    Ok(match best_hit(&report.comparison) {
+        Some(_) => Outcome::Won(report),
+        None => Outcome::Lost("The debt is still there.".into()),
+    })
+}
+
+fn is_ignore_file(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    [".gitignore", ".ignore", SETTINGS_FILE].contains(&name)
+}
+
+fn show_outcome(repo: &Repo, order: &WorkOrder, outcome: &Outcome) -> Result<()> {
     let story = repo.story()?;
-    let dodges = changes_to_ignore_files(repo, start, end)?;
-    if !dodges.is_empty() {
-        let reason = format!("It changed what Codling looks at: {}.", dodges.join(", "));
-        lose(story.as_ref(), order.debt, &reason)?;
-        return Ok(false);
+    match outcome {
+        Outcome::Won(report) => {
+            if let Some(hit) = best_hit(&report.comparison) {
+                show(&draw_hit(hit, use_color()))?;
+            }
+            match &story {
+                Some(story) => celebrate(repo, story, report),
+                None => Ok(()),
+            }
+        }
+        Outcome::Unchanged => {
+            println!("The agent changed nothing. Its reason is above.");
+            Ok(())
+        }
+        Outcome::Lost(reason) => mourn(story.as_ref(), order, reason),
     }
-    let Some(hit) = best_hit(&report.comparison) else {
-        lose(story.as_ref(), order.debt, "The debt is still there.")?;
-        return Ok(false);
-    };
-    if let Some(Err(output)) = &tests {
-        println!("{output}");
-        lose(story.as_ref(), order.debt, "The tests fail now.")?;
-        return Ok(false);
-    }
-    show(&draw_hit(hit, use_color()))?;
-    if let Some(story) = &story {
-        win(repo, story, &report)?;
-    }
-    if tests.is_none() {
-        println!(
-            "No tests ran. Set `test = \"your test command\"` in {SETTINGS_FILE} to have them \
-             checked."
-        );
-    }
-    Ok(true)
 }
 
-/// Hiding a file would look like fixing it.
-fn changes_to_ignore_files(repo: &Repo, start: &str, end: &str) -> Result<Vec<String>> {
-    let changed = git(&repo.root, &["diff", "--name-only", start, end])?;
-    let is_ignore_file = |path: &&str| {
-        let name = path.rsplit('/').next().unwrap_or(path);
-        [".gitignore", ".ignore", SETTINGS_FILE].contains(&name)
-    };
-    let paths = changed.lines().filter(is_ignore_file);
-    Ok(paths.map(str::to_string).collect())
-}
-
-/// Shows only the agent's changes, even next to someone's own.
-fn explain_changes(repo: &Repo, start: &str, end: &str) -> Result<()> {
-    if git(&repo.root, &["diff", "--name-only", start, end])?.is_empty() {
-        return Ok(());
+/// What to do now, as a label and what to run or change.
+fn advice(
+    repo: &Repo,
+    order: &WorkOrder,
+    changes: &Changes,
+    outcome: &Outcome,
+) -> Result<Vec<(&'static str, String)>> {
+    let mut advice = Vec::new();
+    if !changes.paths(repo)?.is_empty() {
+        let (start, end) = (&changes.start[..SHORT_HASH], &changes.end[..SHORT_HASH]);
+        let look = format!("git diff {start} {end}");
+        let undo = format!("git diff --binary {start} {end} | git apply -R");
+        advice.push(("Look at the changes", look));
+        if matches!(outcome, Outcome::Won(_)) {
+            advice.push(("Keep them", "commit them like your own".into()));
+        }
+        advice.push(("Or undo them", undo));
     }
-    let (start, end) = (&start[..SHORT_HASH], &end[..SHORT_HASH]);
-    println!(
-        "Nothing is committed.\n  See what the agent did:  git diff {start} {end}\n  \
-         Undo only that:          git diff --binary {start} {end} | git apply -R"
-    );
-    Ok(())
+    match outcome {
+        Outcome::Won(_) => {
+            if repo.settings.test.is_none() {
+                let setting =
+                    format!("put test = \"...\" at the top of {SETTINGS_FILE}, no tests ran");
+                advice.push(("Be safer next time", setting));
+            }
+            advice.push(("Fight the next one", "codling fix".into()));
+        }
+        Outcome::Unchanged | Outcome::Lost(_) => {
+            let other = DebtKind::ALL.into_iter().find(|kind| *kind != order.kind);
+            if let Some(kind) = other {
+                let command = format!("codling fix --kind {}", kind.name());
+                advice.push(("Fight something else", command));
+            }
+            let setting = format!(
+                "put ignore = [\"{}\"] at the top of {SETTINGS_FILE}",
+                order.path
+            );
+            advice.push(("Never fix this file", setting));
+        }
+    }
+    Ok(advice)
 }
 
-fn win(repo: &Repo, before: &Story, report: &CheckReport) -> Result<()> {
+fn celebrate(repo: &Repo, before: &Story, report: &CheckReport) -> Result<()> {
     let after = repo.story_if_landed()?;
     let after = after.as_ref().unwrap_or(before);
     let beaten = report.comparison.debt_before.total() - report.comparison.debt_after.total();
@@ -157,24 +214,28 @@ fn win(repo: &Repo, before: &Story, report: &CheckReport) -> Result<()> {
         news,
         progress(after),
     ];
-    show(&beside(
-        &draw_creature(after, Feeling::Proud, 0),
-        use_color(),
-        &text,
-    ))
+    let picture = draw_creature(after, Feeling::Proud, 0);
+    show(&beside(&picture, use_color(), &text))
 }
 
-fn lose(story: Option<&Story>, debt: u64, reason: &str) -> Result<()> {
+fn mourn(story: Option<&Story>, order: &WorkOrder, reason: &str) -> Result<()> {
     if let Some(story) = story {
         let text = [
             story.title(),
-            format!("\"{}\"", Feeling::Hurt.say(debt as usize)),
+            format!("\"{}\"", Feeling::Hurt.say(order.debt as usize)),
         ];
         let picture = draw_creature(story, Feeling::Hurt, 0);
         show(&beside(&picture, use_color(), &text))?;
     }
     println!("{reason}");
     Ok(())
+}
+
+fn advise(advice: &[(&str, String)]) {
+    println!();
+    for line in what_now(advice) {
+        println!("{line}");
+    }
 }
 
 fn show(lines: &[String]) -> Result<()> {

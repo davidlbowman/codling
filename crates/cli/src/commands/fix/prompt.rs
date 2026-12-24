@@ -21,7 +21,9 @@ pub fn write(
          - Run `codling check --base {start}` when you are done. The target should be better and \
          nothing worse.\n\
          - Do not commit, stash or undo anything. Some uncommitted changes may be from the person you \
-         work for.\n",
+         work for.\n\
+         - End with at most four short lines for that person: what you changed, how you checked \
+         it, and anything they must decide. Codling shows the measurements itself.\n",
         String::from_utf8(work)?
     );
     match test {

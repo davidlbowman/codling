@@ -31,7 +31,7 @@ pub(super) fn discover(root: &Path) -> Discovered {
         .git_exclude(false)
         .parents(false)
         .require_git(false)
-        .filter_entry(|e| e.depth() == 0 || !is_vendored(e))
+        .filter_entry(|e| e.depth() == 0 || !(is_vendored(e) || is_other_repo(e)))
         .build_parallel()
         .run(|| {
             Box::new(|entry| {
@@ -54,6 +54,12 @@ pub(super) fn discover(root: &Path) -> Discovered {
 fn is_vendored(entry: &DirEntry) -> bool {
     entry.file_type().is_some_and(|t| t.is_dir())
         && VENDORED.iter().any(|v| entry.file_name() == *v)
+}
+
+/// Submodules and repos within this one. Commits do not include their files
+/// either.
+fn is_other_repo(entry: &DirEntry) -> bool {
+    entry.file_type().is_some_and(|t| t.is_dir()) && entry.path().join(".git").exists()
 }
 
 fn add(root: &Path, entry: &DirEntry, found: &Mutex<Discovered>) {

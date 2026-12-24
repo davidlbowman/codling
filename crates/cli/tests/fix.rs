@@ -55,7 +55,8 @@ fn a_good_fix_is_a_win() {
             "Defeated!",
             "Once this lands, Pip evolves!",
             "Pip the Zephyrling",
-            "Nothing is committed",
+            "What now?",
+            "Keep them",
         ],
     );
     let task = std::fs::read_to_string(repo.root().join("task.txt")).unwrap();
@@ -87,7 +88,7 @@ fn nothing_has_to_be_committed_first() {
     );
     let undo = text
         .lines()
-        .find_map(|l| l.trim().strip_prefix("Undo only that:"));
+        .find_map(|l| l.trim().strip_prefix("Or undo them"));
     let output = Command::new("sh")
         .args(["-c", undo.unwrap()])
         .current_dir(repo.root())
@@ -100,8 +101,9 @@ fn nothing_has_to_be_committed_first() {
 #[test]
 fn an_agent_cannot_talk_its_way_to_a_win() {
     for (script, reason) in [
-        ("echo I fixed everything", "The debt is still there."),
+        ("echo I fixed everything", "The agent changed nothing."),
         ("echo x > a.py", "The tests fail now."),
+        ("echo x > new.txt", "The debt is still there."),
         (
             "echo a.py >> .gitignore",
             "It changed what Codling looks at",
@@ -113,7 +115,7 @@ fn an_agent_cannot_talk_its_way_to_a_win() {
         assert_contains(&text, &[reason]);
         assert!(!text.contains("Defeated!"), "{text}");
         let changed_files = !script.starts_with("echo I");
-        assert_eq!(text.contains("Undo only that:"), changed_files, "{text}");
+        assert_eq!(text.contains("Or undo them"), changed_files, "{text}");
     }
 }
 

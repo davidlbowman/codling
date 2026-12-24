@@ -12,6 +12,11 @@ fn finds_packages_and_skips_what_people_did_not_write() {
         "function b() {}\nfunction c() {}",
     );
     repo.write("packages/apiary/d.js", "function d() {}");
+    // A submodule has a file called .git, and a clone has a directory.
+    repo.write("submodules/one/.git", "gitdir: elsewhere");
+    repo.write("submodules/one/s.js", "function s() {}");
+    repo.write("clone/.git/HEAD", "");
+    repo.write("clone/t.js", "function t() {}");
     repo.write("native.c", "int main() {}");
     repo.write("node_modules/x/index.js", "function x() {}");
     repo.write(

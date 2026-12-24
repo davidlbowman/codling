@@ -29,7 +29,7 @@ codling hook    # let it react to each commit you make
 | `codling mcp` | Lets agents ask for work over the Model Context Protocol |
 | `codling scan` | Measures every function |
 
-It analyzes Go, JavaScript, Python, Rust and TypeScript.
+It analyzes Go, JavaScript, Python, Rust and TypeScript. Submodules, `node_modules`, generated files and everything in `.gitignore` are left out.
 
 ## What counts as debt
 
