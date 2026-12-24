@@ -80,11 +80,22 @@ pub(super) fn fix_lints(repo: &Repo, name: &str) -> Result<Vec<Rewritten>> {
     for (path, count) in before {
         let moved = count.saturating_sub(after.get(&path).copied().unwrap_or(0));
         if moved > 0 {
+            let old = std::fs::read_to_string(repo.root.join(&path))?;
             let text = std::fs::read_to_string(files.join(&path))?;
+            let text = with_line_ends_of(&old, &text);
             fixed.push(Rewritten { path, text, moved });
         }
     }
     Ok(fixed)
+}
+
+/// Git can change how lines end when it checks out a file.
+fn with_line_ends_of(old: &str, text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    match old.contains("\r\n") {
+        true => text.replace('\n', "\r\n"),
+        false => text,
+    }
 }
 
 /// Runs in the repo itself, so that both versions get the same compiler.
