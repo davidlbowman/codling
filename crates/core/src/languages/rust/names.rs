@@ -93,11 +93,12 @@ impl Reader<'_> {
 
     fn visit_children(&mut self, node: Node, scope: usize, in_test: bool) {
         for child in children(node) {
-            self.visit(child, scope, in_test);
+            self.visit(child, node, scope, in_test);
         }
     }
 
-    fn visit(&mut self, node: Node, scope: usize, in_test: bool) {
+    /// Takes the parent, because a node has to search the whole tree for it.
+    fn visit(&mut self, node: Node, parent: Node, scope: usize, in_test: bool) {
         let in_test = in_test || node.kind().ends_with("_item") && is_test(node, &[], self.source);
         match node.kind() {
             "use_declaration" => self.add_imports(node, scope, in_test),
@@ -129,11 +130,12 @@ impl Reader<'_> {
                 self.visit_children(node, inner, in_test);
             }
             "scoped_identifier" | "scoped_type_identifier" => {
-                self.add_path(node, scope, in_test);
+                self.add_path(node, parent, scope, in_test);
             }
-            "identifier" | "type_identifier" if !is_own_name(node) => {
+            "identifier" | "type_identifier" if !is_own_name(node, parent) => {
                 let path = vec![self.text(node)];
-                self.add(path, node.byte_range(), node, scope, in_test);
+                let is_macro = is_macro_name(node, parent);
+                self.add(path, node.byte_range(), node, is_macro, scope, in_test);
             }
             "token_tree" | "token_tree_pattern" => self.add_tokens(node, scope, in_test),
             _ => self.visit_children(node, scope, in_test),
@@ -172,11 +174,12 @@ impl Reader<'_> {
     }
 
     /// `a::b::<C>::d`, and the names in its `<..>`.
-    fn add_path(&mut self, node: Node, scope: usize, in_test: bool) {
+    fn add_path(&mut self, node: Node, parent: Node, scope: usize, in_test: bool) {
         let mut path = Vec::new();
         let is_whole = self.flatten(node, &mut path, scope, in_test);
         if is_whole {
-            self.add(path, node.byte_range(), node, scope, in_test);
+            let is_macro = is_macro_name(node, parent);
+            self.add(path, node.byte_range(), node, is_macro, scope, in_test);
         }
     }
 
@@ -238,11 +241,8 @@ impl Reader<'_> {
             let is_member = at > 0 && tokens[at - 1].kind() == ".";
             if !is_member {
                 let range = token.start_byte()..tokens[end].end_byte();
-                self.add(path, range, token, scope, in_test);
                 let is_macro = tokens.get(end + 1).is_some_and(|t| t.kind() == "!");
-                if let Some(name) = self.outline.names.last_mut() {
-                    name.is_macro = is_macro;
-                }
+                self.add(path, range, token, is_macro, scope, in_test);
             }
             at = end + 1;
         }
@@ -253,12 +253,10 @@ impl Reader<'_> {
         path: Vec<String>,
         range: Range<usize>,
         node: Node,
+        is_macro: bool,
         scope: usize,
         in_test: bool,
     ) {
-        let is_macro = node.parent().is_some_and(|parent| {
-            parent.kind() == "macro_invocation" && parent.child_by_field_name("macro") == Some(node)
-        });
         self.outline.names.push(Name {
             path,
             scope,
@@ -393,11 +391,13 @@ fn is_word(node: Node) -> bool {
 }
 
 /// The name of something that is defined here.
-fn is_own_name(node: Node) -> bool {
-    node.parent().is_some_and(|parent| {
-        let is_definition = parent.kind().ends_with("_item") || parent.kind() == "macro_definition";
-        is_definition && parent.child_by_field_name("name") == Some(node)
-    })
+fn is_own_name(node: Node, parent: Node) -> bool {
+    let is_definition = parent.kind().ends_with("_item") || parent.kind() == "macro_definition";
+    is_definition && parent.child_by_field_name("name") == Some(node)
+}
+
+fn is_macro_name(node: Node, parent: Node) -> bool {
+    parent.kind() == "macro_invocation" && parent.child_by_field_name("macro") == Some(node)
 }
 
 fn module(path: &str) -> Vec<String> {

@@ -83,7 +83,9 @@ struct Position<'a> {
 pub(super) struct LookedUp<'a> {
     index: &'a Index,
     position: Position<'a>,
-    names: Vec<(&'a Name, Vec<Meaning>)>,
+    /// Each with where its meanings are, because most are written many times.
+    names: Vec<(&'a Name, usize)>,
+    meanings: Vec<Vec<Meaning>>,
 }
 
 impl Target {
@@ -145,8 +147,8 @@ impl<'f> LookedUp<'f> {
             self.index
                 .is_banned(&self.position, name, meaning, banned, is_everything_in)
         };
-        let find = |(name, meanings): &(&'f Name, Vec<Meaning>)| {
-            let mut pairs = meanings
+        let find = |(name, meanings): &(&'f Name, usize)| {
+            let mut pairs = self.meanings[*meanings]
                 .iter()
                 .flat_map(|m| meant.iter().map(move |t| (m, t)));
             let (meaning, banned) = pairs.find(|(m, banned)| is_banned(name, m, banned))?;
@@ -223,9 +225,20 @@ impl Index {
             module: self.module_of(file),
             file,
         };
-        let names = file.outline.names.iter();
+        // Everything that `meanings` goes by.
+        let same = |n: &'f Name| (n.scope, &n.path, n.is_macro, n.import.is_some());
+        let mut known = FxHashMap::default();
+        let mut meanings = Vec::new();
+        let mut look_up = |name: &'f Name| {
+            let at = *known.entry(same(name)).or_insert_with(|| {
+                meanings.push(self.meanings(&position, name));
+                meanings.len() - 1
+            });
+            (name, at)
+        };
         LookedUp {
-            names: names.map(|n| (n, self.meanings(&position, n))).collect(),
+            names: file.outline.names.iter().map(&mut look_up).collect(),
+            meanings,
             index: self,
             position,
         }
