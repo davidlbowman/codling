@@ -3,7 +3,7 @@
 //! `.` nothing, `o` outline, `b` body, `d` darker body, `l` belly, `e` eye,
 //! `w` white, `c` cheek, `a` accent, `m` mouth
 
-use crate::{Form, Mood, Story};
+use crate::{Feeling, Form, Mood, Story};
 use codling_core::{DebtKind, Language};
 
 pub type Color = (u8, u8, u8);
@@ -308,7 +308,7 @@ pub fn draw_egg() -> Sprite {
 }
 
 /// `beat` moves the picture. Even beats have the eyes open.
-pub fn draw_creature(story: &Story, beat: usize) -> Sprite {
+pub fn draw_creature(story: &Story, feeling: Feeling, beat: usize) -> Sprite {
     let art = match story.form {
         Form::Sproutling => &SPROUTLING,
         Form::Zephyrling => &ZEPHYRLING,
@@ -330,6 +330,11 @@ pub fn draw_creature(story: &Story, beat: usize) -> Sprite {
     } else {
         paint(art, colors)
     };
+    match feeling {
+        Feeling::Proud => add_sparkles(&mut sprite, beat),
+        Feeling::Calm => {}
+        Feeling::Hurt => add_tears(&mut sprite, art),
+    }
     if story.mood == Mood::Corrupted {
         // Some rows slip sideways, like a bad signal.
         for (i, row) in sprite.rows.iter_mut().enumerate() {
@@ -339,6 +344,32 @@ pub fn draw_creature(story: &Story, beat: usize) -> Sprite {
         }
     }
     sprite
+}
+
+/// Only where nothing else is.
+fn add_sparkles(sprite: &mut Sprite, beat: usize) {
+    const SPARKLE: Color = (255, 224, 120);
+    const PLACES: [[(usize, usize); 4]; 2] = [
+        [(1, 3), (15, 1), (0, 9), (17, 12)],
+        [(2, 1), (16, 4), (0, 12), (17, 8)],
+    ];
+    for (x, y) in PLACES[beat % 2] {
+        sprite.rows[y][x].get_or_insert(SPARKLE);
+    }
+}
+
+/// Runs down from the outer side of each eye.
+fn add_tears(sprite: &mut Sprite, art: &Art) {
+    const TEAR: Color = (110, 196, 255);
+    let Some(eye) = art.iter().rposition(|row| row.contains("ee")) else {
+        return;
+    };
+    let left = art[eye].find("ee").unwrap_or(0);
+    for y in eye + 1..=eye + 2 {
+        for x in [left, SPRITE_SIZE - 1 - left] {
+            sprite.rows[y][x] = Some(TEAR);
+        }
+    }
 }
 
 pub fn draw_foe(kind: DebtKind) -> Sprite {

@@ -3,7 +3,7 @@ use crate::repo::Repo;
 use crate::screen::{beside, use_color};
 use anyhow::{Context, Result, ensure};
 use codling_core::{SETTINGS_FILE, format_power, git, tracked_branch};
-use codling_pet::draw_creature;
+use codling_pet::{Feeling, draw_creature};
 
 /// Writes `codling.toml`, so that the whole team shares one codling.
 pub fn run(mut repo: Repo, name: Option<String>, back: usize) -> Result<()> {
@@ -26,7 +26,11 @@ pub fn run(mut repo: Repo, name: Option<String>, back: usize) -> Result<()> {
     ];
     print(|out| {
         writeln!(out, "\nThe egg cracks open...\n")?;
-        for line in beside(&draw_creature(&story, 0), use_color(), &text) {
+        for line in beside(
+            &draw_creature(&story, Feeling::Proud, 0),
+            use_color(),
+            &text,
+        ) {
             writeln!(out, "{line}")?;
         }
         writeln!(out)?;

@@ -6,7 +6,9 @@ use crate::repo::Repo;
 use crate::screen::{bar, beside, sparkline, use_color};
 use anyhow::Result;
 use codling_core::{Change, Comparison, WorkOrder, format_debt, format_power};
-use codling_pet::{Form, Mood, Story, draw_creature, draw_egg, draw_foe, foe_name};
+use codling_pet::{Feeling, Form, Mood, Story, draw_creature, draw_egg, draw_foe, foe_name};
+
+use std::cmp::Ordering;
 
 const FULL_HEALTH: u64 = 1000;
 
@@ -52,12 +54,22 @@ impl Home {
     /// `beat` moves the picture.
     pub fn draw(&self, beat: usize, color: bool) -> Vec<String> {
         let mut lines = match &self.story {
-            Some(story) => draw_story(story, beat, color),
+            Some(story) => draw_story(story, self.feeling(story), beat, color),
             None => draw_unhatched(self.work.power, color),
         };
         lines.push(String::new());
         lines.extend(self.draw_battle(color));
         lines
+    }
+
+    /// What you are doing now matters more to it than the past.
+    fn feeling(&self, story: &Story) -> Feeling {
+        let changes = self.changes.as_ref().map(|c| &c.comparison);
+        match changes.map(|c| c.debt_after.total().cmp(&c.debt_before.total())) {
+            Some(Ordering::Less) => Feeling::Proud,
+            Some(Ordering::Greater) => Feeling::Hurt,
+            _ => story.mood.into(),
+        }
     }
 
     /// The foe is the debt you are working on, or else what to fix next.
@@ -91,15 +103,8 @@ fn draw_unhatched(power: u64, color: bool) -> Vec<String> {
     beside(&draw_egg(), color, &text)
 }
 
-fn draw_story(story: &Story, beat: usize, color: bool) -> Vec<String> {
-    let beaten = format_debt(story.beaten);
-    let goal = if story.form == Form::Sproutling {
-        let needed = format_debt(story.needed);
-        format!("Beaten {beaten} of {needed} debt until it evolves")
-    } else {
-        format!("Beaten {beaten} debt")
-    };
-    let feeling = match story.mood {
+fn draw_story(story: &Story, feeling: Feeling, beat: usize, color: bool) -> Vec<String> {
+    let state = match story.mood {
         Mood::Happy => "happy",
         Mood::Fine => "fine",
         Mood::Tired => "tired",
@@ -107,23 +112,35 @@ fn draw_story(story: &Story, beat: usize, color: bool) -> Vec<String> {
     };
     let text = [
         story.title(),
-        format!("Feels {feeling}"),
+        format!("\"{}\"", feeling.say(story.powers.len())),
+        String::new(),
+        format!("Feels {state}"),
         story.reason.clone(),
         String::new(),
         format!("Power  {}", bar(story.power, color)),
         format!("       {}", sparkline(&story.powers)),
-        goal,
+        progress(story),
     ];
-    beside(&draw_creature(story, beat), color, &text)
+    beside(&draw_creature(story, feeling, beat), color, &text)
+}
+
+pub fn progress(story: &Story) -> String {
+    let beaten = format_debt(story.beaten);
+    if story.form == Form::Sproutling {
+        let needed = format_debt(story.needed);
+        format!("Beaten {beaten} of {needed} debt until it evolves")
+    } else {
+        format!("Beaten {beaten} debt")
+    }
 }
 
 /// The largest improvement, unless it was undone elsewhere.
-fn best_hit(changes: &Comparison) -> Option<&Change> {
+pub fn best_hit(changes: &Comparison) -> Option<&Change> {
     let landed = changes.debt_after.total() < changes.debt_before.total();
     changes.better.first().filter(|_| landed)
 }
 
-fn draw_hit(hit: &Change, color: bool) -> Vec<String> {
+pub fn draw_hit(hit: &Change, color: bool) -> Vec<String> {
     let place = format!("{}  {}", hit.path, hit.name);
     let left = FULL_HEALTH * hit.after / hit.before.max(1);
     let ending = if hit.after == 0 {
@@ -141,7 +158,7 @@ fn draw_hit(hit: &Change, color: bool) -> Vec<String> {
     beside(&draw_foe(hit.kind), color, &text)
 }
 
-fn draw_next_foe(order: &WorkOrder, color: bool) -> Vec<String> {
+pub fn draw_next_foe(order: &WorkOrder, color: bool) -> Vec<String> {
     let mut text = vec![
         format!("{} blocks the way!", foe_name(order.kind)),
         format!("{}:{}  {}", order.path, order.line, order.name),
@@ -150,7 +167,7 @@ fn draw_next_foe(order: &WorkOrder, color: bool) -> Vec<String> {
     text.extend([
         String::new(),
         format!("HP     {}", bar(FULL_HEALTH, color)),
-        "`codling next` has the battle plan".into(),
+        "`codling fix` sends your agent in, `codling next` has the plan".into(),
     ]);
     beside(&draw_foe(order.kind), color, &text)
 }

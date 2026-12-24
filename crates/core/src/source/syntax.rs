@@ -16,7 +16,7 @@ pub(super) fn text_lossy(node: Node, source: &[u8]) -> String {
 }
 
 /// Counting from 1.
-pub(super) fn first_line(node: Node) -> usize {
+pub(crate) fn first_line(node: Node) -> usize {
     node.start_position().row + 1
 }
 

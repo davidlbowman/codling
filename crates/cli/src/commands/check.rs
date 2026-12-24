@@ -3,8 +3,8 @@ use crate::output::{Out, print, print_json, write_first};
 use crate::repo::Repo;
 use anyhow::{Context, Result};
 use codling_core::{
-    Assessment, Change, CommitScanner, Comparison, SCHEMA_VERSION, branch_start, compare,
-    format_debt, format_power,
+    Assessment, Change, CommitScanner, Comparison, RuleChange, SCHEMA_VERSION, Standard,
+    branch_start, compare, compare_rules, format_debt, format_power,
 };
 use serde::Serialize;
 use std::cmp::Ordering;
@@ -19,19 +19,28 @@ pub struct CheckReport {
     base: String,
     #[serde(flatten)]
     pub comparison: Comparison,
+    /// Rules of the team's standard that are broken more or less often.
+    pub standard: Vec<RuleChange>,
 }
 
-/// Shows what changed. Fails if debt got worse, but only if asked to.
+impl CheckReport {
+    fn got_worse(&self) -> bool {
+        let breaks_more = |rule: &RuleChange| rule.after > rule.before;
+        !self.comparison.worse.is_empty() || self.standard.iter().any(breaks_more)
+    }
+}
+
+/// Shows what changed. Fails if anything got worse, but only if asked to.
 pub fn run(repo: &Repo, args: &CheckArgs) -> Result<ExitCode> {
     let report = check(repo, args.base.as_deref())?;
     if args.json {
         print_json(&report)?;
     } else if args.markdown {
-        print(|out| write_markdown(out, &report.comparison))?;
+        print(|out| write_markdown(out, &report))?;
     } else {
         print(|out| write_text(out, &report))?;
     }
-    let fails = args.strict && !report.comparison.worse.is_empty();
+    let fails = args.strict && report.got_worse();
     Ok(if fails {
         ExitCode::FAILURE
     } else {
@@ -52,6 +61,11 @@ pub fn check(repo: &Repo, base: Option<&str>) -> Result<CheckReport> {
         || repo.scan(),
     );
     let (before, after) = (before?, after?);
+    let standard = Standard::read(root, settings)?;
+    let (broken_before, broken_after) = rayon::join(
+        || standard.check_commit(root, &base, settings),
+        || standard.check_disk(root, settings),
+    );
     let comparison = compare(
         &Assessment::new(&before, &settings.limits),
         &Assessment::new(&after, &settings.limits),
@@ -60,6 +74,7 @@ pub fn check(repo: &Repo, base: Option<&str>) -> Result<CheckReport> {
         schema_version: SCHEMA_VERSION,
         base,
         comparison,
+        standard: compare_rules(&broken_before?, &broken_after?),
     })
 }
 
@@ -91,7 +106,14 @@ fn sections(c: &Comparison) -> impl Iterator<Item = (&'static str, &[Change])> {
         .filter(|(_, changes)| !changes.is_empty())
 }
 
-fn write_text(out: Out, report: &CheckReport) -> Result<()> {
+fn describe_rule(change: &RuleChange) -> String {
+    format!(
+        "{}  broken in {} -> {} places",
+        change.rule, change.before, change.after
+    )
+}
+
+pub fn write_text(out: Out, report: &CheckReport) -> Result<()> {
     let c = &report.comparison;
     writeln!(
         out,
@@ -111,10 +133,19 @@ fn write_text(out: Out, report: &CheckReport) -> Result<()> {
         writeln!(out, "\n{title}, in limits over")?;
         write_first(out, CHANGES_SHOWN, changes.iter().map(describe))?;
     }
+    if !report.standard.is_empty() {
+        writeln!(out, "\nYour standard")?;
+        write_first(
+            out,
+            CHANGES_SHOWN,
+            report.standard.iter().map(describe_rule),
+        )?;
+    }
     Ok(())
 }
 
-fn write_markdown(out: Out, c: &Comparison) -> Result<()> {
+fn write_markdown(out: Out, report: &CheckReport) -> Result<()> {
+    let c = &report.comparison;
     writeln!(
         out,
         "### Codling: {}\n\nPower {} → {}, debt {} → {}",
@@ -127,6 +158,15 @@ fn write_markdown(out: Out, c: &Comparison) -> Result<()> {
     for (title, changes) in sections(c) {
         writeln!(out, "\n**{title}**\n\n```text")?;
         write_first(out, CHANGES_SHOWN, changes.iter().map(describe))?;
+        writeln!(out, "```")?;
+    }
+    if !report.standard.is_empty() {
+        writeln!(out, "\n**Your standard**\n\n```text")?;
+        write_first(
+            out,
+            CHANGES_SHOWN,
+            report.standard.iter().map(describe_rule),
+        )?;
         writeln!(out, "```")?;
     }
     Ok(())

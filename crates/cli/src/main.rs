@@ -7,7 +7,9 @@ mod screen;
 use anyhow::Result;
 use args::{Cli, Command};
 use clap::Parser;
-use commands::{badge, check, debt, home, init, mcp, next, scan, team, watch};
+use commands::{
+    badge, check, debt, fix, home, hook, init, mcp, next, react, scan, standard, team, watch,
+};
 use repo::Repo;
 use std::io::{self, ErrorKind};
 use std::process::ExitCode;
@@ -31,6 +33,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Some(Command::Scan { json, top }) => scan::run(&repo, json, top)?,
         Some(Command::Debt { json, top }) => debt::run(&repo, json, top)?,
         Some(Command::Next(args)) => next::run(&repo, &args)?,
+        Some(Command::Standard { json, top }) => standard::run(&repo, json, top)?,
+        Some(Command::React) => react::run(&repo)?,
+        Some(Command::Hook) => hook::run(&repo)?,
+        Some(Command::Fix(args)) => return fix::run(&repo, &args),
         Some(Command::Check(args)) => return check::run(&repo, &args),
         Some(Command::Mcp) => mcp::run(&repo)?,
     }

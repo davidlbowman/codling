@@ -1,0 +1,24 @@
+# A starting point for TypeScript: places where the types stop helping.
+
+[[rules]]
+name = "any"
+why = "any turns off type checking for everything it touches"
+fix = "Write the real type, or use unknown and check it"
+languages = ["typescript", "tsx"]
+query = '((predefined_type) @here (#eq? @here "any"))'
+
+[[rules]]
+name = "double-cast"
+why = "Casting through unknown can turn any type into any other, even when that is wrong"
+fix = "Check the value where it comes in, so the compiler knows its type"
+languages = ["typescript", "tsx"]
+query = '''
+(as_expression (as_expression (_) (predefined_type) @type) (#eq? @type "unknown")) @here
+'''
+
+[[rules]]
+name = "silenced-error"
+why = "@ts-ignore hides every error on the next line, including ones added later"
+fix = "Fix the error, or use @ts-expect-error with a reason"
+languages = ["typescript", "tsx"]
+query = '((comment) @here (#match? @here "^(//|/\\*)\\s*@ts-(ignore|nocheck)"))'

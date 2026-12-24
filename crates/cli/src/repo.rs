@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, ensure};
-use codling_core::{Language, Scan, Settings, scan_with, timeline};
+use codling_core::{Assessment, Language, Scan, Settings, Step, scan_with, timeline};
 use codling_pet::Story;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -27,12 +27,28 @@ impl Repo {
 
     /// The codling's story, unless it is still an egg.
     pub fn story(&self) -> Result<Option<Story>> {
+        self.tell_story(|_| None)
+    }
+
+    /// The story as it would go on if the files on disk became the next commit.
+    pub fn story_if_landed(&self) -> Result<Option<Story>> {
+        self.tell_story(|scan| {
+            Some(Step {
+                commit: String::new(),
+                health: Assessment::new(scan, &self.settings.limits).health(),
+            })
+        })
+    }
+
+    fn tell_story(&self, next: impl FnOnce(&Scan) -> Option<Step>) -> Result<Option<Story>> {
         if self.settings.since.is_none() {
             return Ok(None);
         }
-        let steps = timeline(&self.root, &self.settings, 0)?;
-        let language = main_language(&self.scan()?);
-        Ok(Story::tell(&steps, self.settings.name.as_deref(), language))
+        let scan = self.scan()?;
+        let mut steps = timeline(&self.root, &self.settings, 0)?;
+        steps.extend(next(&scan));
+        let name = self.settings.name.as_deref();
+        Ok(Story::tell(&steps, name, main_language(&scan)))
     }
 }
 

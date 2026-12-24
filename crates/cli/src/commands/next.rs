@@ -87,7 +87,7 @@ fn write_report(out: Out, report: &NextReport) -> Result<()> {
     Ok(())
 }
 
-fn write_order(out: Out, order: &WorkOrder) -> Result<()> {
+pub fn write_order(out: Out, order: &WorkOrder) -> Result<()> {
     let target = format!("{}:{}  {}", order.path, order.line, order.name);
     write_rows(out, "Target", &[target])?;
     write_rows(out, "Why", &order.why)?;

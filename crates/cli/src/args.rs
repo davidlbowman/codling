@@ -55,8 +55,23 @@ pub enum Command {
     },
     /// Show the debt worth fixing next, as a work order
     Next(NextArgs),
+    /// Send your coding agent to fix the worst debt, and check what it did
+    Fix(FixArgs),
     /// Show what your changes did to the debt
     Check(CheckArgs),
+    /// Show the rules this codebase follows, and where it breaks them
+    Standard {
+        /// Print every violation as JSON
+        #[arg(long)]
+        json: bool,
+        /// How many places to list for each rule
+        #[arg(long, default_value_t = 5)]
+        top: usize,
+    },
+    /// Show how your codling feels about the last commit
+    React,
+    /// Show your codling after each commit you make in this repo
+    Hook,
     /// Let agents ask for work over the Model Context Protocol
     Mcp,
 }
@@ -85,6 +100,20 @@ pub struct NextQuery {
 }
 
 #[derive(Args)]
+pub struct FixArgs {
+    /// Only this kind of debt: tangled, copied, circular or unused
+    #[arg(long)]
+    pub kind: Option<DebtKind>,
+    /// A command that reads its task from standard input, such as "codex exec".
+    /// Claude Code if left out
+    #[arg(long, env = "CODLING_AGENT")]
+    pub agent: Option<String>,
+    /// Print what the agent would be asked, without starting it
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+#[derive(Args)]
 pub struct CheckArgs {
     /// Commit to compare with [default: where your branch left the main one]
     #[arg(long)]
@@ -95,7 +124,7 @@ pub struct CheckArgs {
     /// Print a summary for a pull request
     #[arg(long, conflicts_with = "json")]
     pub markdown: bool,
-    /// Exit with 1 if any debt got worse. Off by default
+    /// Exit with 1 if any debt got worse or more rules are broken. Off by default
     #[arg(long)]
     pub strict: bool,
 }

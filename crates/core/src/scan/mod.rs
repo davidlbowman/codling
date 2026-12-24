@@ -5,12 +5,13 @@ mod discover;
 mod generated;
 
 pub use commits::CommitScanner;
+pub(crate) use commits::read_commit;
 pub(crate) use generated::is_generated;
 
 use crate::paths::{is_test, package_of};
 use crate::source::{WordCounts, count_words};
 use crate::{FileMetrics, FunctionMetrics, Language, Settings, measure};
-use discover::{Source, discover};
+use discover::{Discovered, Source, discover};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
@@ -95,12 +96,36 @@ pub fn scan(root: &Path) -> Scan {
 
 /// Scans the files as they are on disk now.
 pub fn scan_with(root: &Path, settings: &Settings) -> io::Result<Scan> {
-    let ignored = settings.ignored_paths()?;
-    let mut found = discover(root);
-    found.sources.retain(|s| !ignored.contains(&s.relative));
+    let found = discover_wanted(root, settings)?;
     // Rayon keeps the sorted order when it collects.
     let outcomes: Vec<Outcome> = found.sources.into_par_iter().map(measure_file).collect();
     Ok(assemble(outcomes, found.packages, found.errors))
+}
+
+fn discover_wanted(root: &Path, settings: &Settings) -> io::Result<Discovered> {
+    let ignored = settings.ignored_paths()?;
+    let mut found = discover(root);
+    found.sources.retain(|s| !ignored.matches(&s.relative));
+    Ok(found)
+}
+
+/// Calls `read` with the path and contents of every file that people wrote.
+pub(crate) fn read_disk<T: Send>(
+    root: &Path,
+    settings: &Settings,
+    read: impl Fn(&str, &[u8]) -> T + Sync,
+) -> io::Result<Vec<T>> {
+    let sources = discover_wanted(root, settings)?.sources;
+    let results = sources.par_iter().filter_map(|source| {
+        // A scan already reports files that cannot be read.
+        let bytes = std::fs::read(&source.path).ok()?;
+        is_handwritten(&source.relative, &bytes).then(|| read(&source.relative, &bytes))
+    });
+    Ok(results.collect())
+}
+
+fn is_handwritten(path: &str, bytes: &[u8]) -> bool {
+    bytes.len() <= MAX_FILE_BYTES && !is_generated(path, bytes)
 }
 
 /// What came of trying to measure a file.

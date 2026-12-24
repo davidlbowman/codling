@@ -1,7 +1,7 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
     Go,
@@ -39,7 +39,7 @@ impl Language {
         matches!(self, Self::JavaScript | Self::TypeScript | Self::Tsx)
     }
 
-    pub(super) fn grammar(self) -> Option<tree_sitter::Language> {
+    pub(crate) fn grammar(self) -> Option<tree_sitter::Language> {
         Some(match self {
             Self::Go => tree_sitter_go::LANGUAGE.into(),
             Self::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
@@ -55,7 +55,7 @@ impl Language {
     ///
     /// Closures, lambdas and one-expression arrow functions count toward the
     /// function that contains them.
-    pub(super) fn is_function(self, node: tree_sitter::Node) -> bool {
+    pub(crate) fn is_function(self, node: tree_sitter::Node) -> bool {
         match self {
             Self::Rust => node.kind() == "function_item",
             Self::Python => node.kind() == "function_definition",

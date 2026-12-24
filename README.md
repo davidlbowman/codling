@@ -1,6 +1,6 @@
 # Codling
 
-Codling finds technical debt, tells you or your coding agent how to fix it, and checks that the fix worked. Your partner is a codling: a small creature that hatches from your repo, gets weaker when debt piles up, and evolves when you beat it.
+Building new things is fun, so debt gets ignored. Codling makes you feel it. A small creature hatches from your repo. It gets hurt when debt piles up, and it is proud when you beat it. Codling also finds the debt, sends your coding agent to fix it, and checks that the fix worked.
 
 > **Early development.** Everything below works when built from source. The npm package is still an older version.
 
@@ -11,12 +11,17 @@ cargo install --git https://github.com/davidlbowman/codling codling
 cd your-repo
 codling init    # hatch your codling
 codling         # see how it feels and what it is up against
+codling fix     # send your agent to fight the worst debt
+codling hook    # let it react to each commit you make
 ```
 
 | Command | What it does |
 | --- | --- |
+| `codling fix` | Sends your coding agent to fix the worst debt, then runs your tests and measures the result |
 | `codling next` | The debt worth fixing next, as a work order. Add `--json` for agents, `--kind` for one kind of debt |
 | `codling check` | What your changes did to the debt, compared with where your branch started |
+| `codling standard` | The rules your codebase follows, and where it breaks them |
+| `codling hook` | Shows your codling after each commit, on your computer only |
 | `codling watch` | Keeps your codling on screen while you work |
 | `codling debt` | All debt, by kind |
 | `codling team` | How strong each package in a monorepo is |
@@ -37,7 +42,7 @@ It analyzes Go, JavaScript, Python, Rust and TypeScript.
 
 **Power** goes from 0 to 100 and depends on debt per line, so a repo does not get weaker just by growing.
 
-**Results are deterministic.** The same commit always gives the same answer. No AI model scores anything, and no code leaves your machine.
+**Results are deterministic.** The same commit always gives the same answer. No AI model scores anything. Codling itself never sends your code anywhere.
 
 ## The codling
 
@@ -47,7 +52,59 @@ It analyzes Go, JavaScript, Python, Rust and TypeScript.
 - **It gets weaker, but never dies.** Evolutions are kept, and a corrupted codling recovers when debt is fixed.
 - **Cheating does not work.** Adding debt just to remove it again earns nothing.
 
-## With an agent
+## Fixing debt with your agent
+
+`codling fix` runs [Claude Code](https://claude.com/claude-code) on your own account:
+
+1. It runs your tests, if you set `test` in `codling.toml`.
+2. It gives the agent one work order.
+3. It runs the tests again and measures the debt. What the agent says does not count.
+4. It shows how your codling feels about it. Nothing gets committed.
+
+Use `--dry-run` to read the task without starting anything. Use `--agent "codex exec"` or `CODLING_AGENT` for any other agent that reads its task from standard input.
+
+Your agent sends code to its own provider, as it always does. It can edit files and run your test command without asking, so only use this in repos you trust.
+
+## Your own standard
+
+A standard is the set of best practices your codebase follows. It is separate from health, so breaking a rule does not change power. You choose the rules, as in a `tsconfig.json`:
+
+```toml
+# codling.toml
+[standard]
+adapters = ["react", "typescript", "standard/team.toml"]
+
+[standard.rules]
+"react/many-effects" = false
+```
+
+`react` and `typescript` are small starting points, not a replacement for your linter. The rules that matter most are the ones only your team knows. This is a complete adapter:
+
+```toml
+# standard/team.toml
+[[rules]]
+name = "fetch-in-api"
+why = "Requests all over the code each handle errors differently"
+fix = "Use a function from src/api"
+languages = ["typescript", "tsx"]
+except = ["src/api/"]
+query = '''
+(call_expression function: (identifier) @name (#eq? @name "fetch")) @here
+'''
+```
+
+`query` is a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), and `@here` marks the code that breaks the rule. Your agent can write these for you. A rule can also have:
+
+| Field | What it does |
+| --- | --- |
+| `files`, `except` | Where the rule applies, written as in `.gitignore` |
+| `inside` | A second query. Only code within its `@here` can break the rule |
+| `allowed_per_function` | How many are fine in one function |
+| `include_tests` | Also check tests, demos and benchmarks |
+
+`codling check` shows which rules you broke more often. With `--strict`, that fails too. `codling fix` tells the agent about your standard.
+
+## With any agent over MCP
 
 ```sh
 claude mcp add codling -- codling mcp
@@ -66,7 +123,7 @@ Codling never blocks anyone by default. This adds a summary to each pull request
 - uses: davidlbowman/codling@main
 ```
 
-Teams that want a gate can set `strict: true`, which fails when any debt gets worse.
+Teams that want a gate can set `strict: true`, which fails when any debt gets worse or a rule is broken more often.
 
 ## Settings
 
@@ -75,6 +132,7 @@ Teams that want a gate can set `strict: true`, which fails when any debt gets wo
 name = "Pomry"
 since = "0dff9b7d6a19"        # the commit it hatched on
 branch = "main"
+test = "npm test"              # lets `codling fix` check its work
 ignore = ["legacy/", "*.gen.ts"]
 
 [limits]

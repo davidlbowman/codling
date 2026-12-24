@@ -1,6 +1,6 @@
 //! The optional `codling.toml` at the top of a repo.
 
-use crate::Limits;
+use crate::{Limits, StandardSettings};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -23,7 +23,12 @@ pub struct Settings {
     /// Paths to leave out, written as in `.gitignore`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ignore: Vec<String>,
+    /// The command that runs the tests, so `codling fix` can check its work.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub test: Option<String>,
     pub limits: Limits,
+    #[serde(skip_serializing_if = "StandardSettings::is_empty")]
+    pub standard: StandardSettings,
 }
 
 impl Settings {
@@ -46,19 +51,25 @@ impl Settings {
         std::fs::write(root.join(SETTINGS_FILE), text)
     }
 
-    pub(crate) fn ignored_paths(&self) -> io::Result<IgnoredPaths> {
-        let mut builder = GitignoreBuilder::new("");
-        for line in &self.ignore {
-            builder.add_line(None, line).map_err(io::Error::other)?;
-        }
-        builder.build().map(IgnoredPaths).map_err(io::Error::other)
+    pub(crate) fn ignored_paths(&self) -> io::Result<PathPatterns> {
+        PathPatterns::new(&self.ignore)
     }
 }
 
-pub(crate) struct IgnoredPaths(Gitignore);
+/// Paths written as in `.gitignore`.
+#[derive(Debug)]
+pub(crate) struct PathPatterns(Gitignore);
 
-impl IgnoredPaths {
-    pub fn contains(&self, path: &str) -> bool {
+impl PathPatterns {
+    pub fn new(lines: &[String]) -> io::Result<Self> {
+        let mut builder = GitignoreBuilder::new("");
+        for line in lines {
+            builder.add_line(None, line).map_err(io::Error::other)?;
+        }
+        builder.build().map(Self).map_err(io::Error::other)
+    }
+
+    pub fn matches(&self, path: &str) -> bool {
         self.0.matched_path_or_any_parents(path, false).is_ignore()
     }
 }

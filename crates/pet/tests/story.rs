@@ -1,6 +1,7 @@
 use codling_core::{DebtKind, Debts, Health, Step};
 use codling_pet::{
-    Form, Mood, SPRITE_SIZE, Story, draw_creature, draw_egg, draw_foe, render_svg, render_terminal,
+    Feeling, Form, Mood, SPRITE_SIZE, Story, draw_creature, draw_egg, draw_foe, render_svg,
+    render_terminal,
 };
 
 fn steps(debts: &[(u64, u64, u64)]) -> Vec<Step> {
@@ -68,7 +69,14 @@ fn growing_does_not_cost_power() {
 #[test]
 fn pictures_have_the_right_size_and_no_color_when_asked() {
     let baby = story(&[(0, 0, 0)]);
-    let mut all = vec![draw_egg(), draw_creature(&baby, 0), draw_creature(&baby, 1)];
+    let mut all = vec![
+        draw_egg(),
+        draw_creature(&baby, Feeling::Calm, 0),
+        draw_creature(&baby, Feeling::Calm, 1),
+    ];
+    let [proud, hurt] = [Feeling::Proud, Feeling::Hurt].map(|f| draw_creature(&baby, f, 0));
+    assert!(proud != all[1] && hurt != all[1] && proud != hurt);
+    all.extend([proud, hurt]);
     all.extend(DebtKind::ALL.map(draw_foe));
     for sprite in &all {
         assert_eq!(sprite.rows.len(), SPRITE_SIZE);

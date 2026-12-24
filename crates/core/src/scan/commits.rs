@@ -1,5 +1,5 @@
 use super::discover::{is_left_out, is_manifest};
-use super::{Outcome, Scan, assemble, measure_bytes};
+use super::{Outcome, Scan, assemble, is_handwritten, measure_bytes};
 use crate::git::{git_with_input, read_blobs};
 use crate::paths::split;
 use crate::{Language, Settings};
@@ -63,6 +63,29 @@ fn measure_batch(
         .collect())
 }
 
+/// Calls `read` with the path and contents of every file that people wrote.
+pub(crate) fn read_commit<T: Send>(
+    root: &Path,
+    commit: &str,
+    settings: &Settings,
+    read: impl Fn(&str, &[u8]) -> T + Sync,
+) -> io::Result<Vec<T>> {
+    let (files, _) = list_files(root, commit, settings)?;
+    let batches: Vec<Vec<T>> = files
+        .par_chunks(FILES_PER_PROCESS)
+        .map(|batch| {
+            let hashes: Vec<&str> = batch.iter().map(|f| f.blob.as_str()).collect();
+            let blobs = read_blobs(root, &hashes)?;
+            let results = batch.iter().filter_map(|file| {
+                let bytes = blobs.get(&file.blob)?;
+                is_handwritten(&file.path, bytes).then(|| read(&file.path, bytes))
+            });
+            Ok(results.collect())
+        })
+        .collect::<io::Result<_>>()?;
+    Ok(batches.into_iter().flatten().collect())
+}
+
 /// Source files in path order, and directories of packages.
 fn list_files(
     root: &Path,
@@ -80,7 +103,7 @@ fn list_files(
             continue;
         } else if is_manifest(name) {
             packages.push(directory.to_string());
-        } else if Language::from_path(&file.path).is_some() && !ignored.contains(&file.path) {
+        } else if Language::from_path(&file.path).is_some() && !ignored.matches(&file.path) {
             files.push(file);
         }
     }

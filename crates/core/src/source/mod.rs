@@ -14,6 +14,7 @@ pub use functions::FunctionMetrics;
 pub use imports::Import;
 pub use language::Language;
 pub use reach::Reach;
+pub(crate) use syntax::first_line;
 pub(crate) use words::{WordCounts, count_words};
 
 use crate::paths::is_test;
@@ -78,7 +79,7 @@ thread_local! {
     static PARSERS: RefCell<HashMap<Language, Parser>> = RefCell::default();
 }
 
-fn parse(language: Language, source: &[u8]) -> Option<Tree> {
+pub(crate) fn parse(language: Language, source: &[u8]) -> Option<Tree> {
     let grammar = language.grammar()?;
     let tree = PARSERS.with_borrow_mut(|parsers| {
         parsers
