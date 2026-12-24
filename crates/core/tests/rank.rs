@@ -23,8 +23,9 @@ fn code_that_changes_often_outranks_worse_code_nobody_touches() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     git(root, &["init", "-q"]);
-    fs::write(root.join("quiet.py"), tangled("quiet", 40)).unwrap();
+    fs::write(root.join("quiet.py"), tangled("quiet", 30)).unwrap();
     fs::write(root.join("fine.py"), "def fine(): pass\n").unwrap();
+    fs::write(root.join("test_quiet_library.py"), "").unwrap();
     fs::write(root.join("test_busy.py"), tangled("test", 90)).unwrap();
     for i in 0..8 {
         let source = format!("{}# {i}\n", tangled("busy", 20));
@@ -39,7 +40,10 @@ fn code_that_changes_often_outranks_worse_code_nobody_touches() {
     assert_eq!((changes["busy.py"], changes["quiet.py"]), (8, 1));
 
     let findings = rank(&scan(root), &changes, &Limits::default());
-    let names: Vec<_> = findings.iter().map(|f| f.function.name.as_str()).collect();
+    let names: Vec<_> = findings
+        .iter()
+        .map(|f| f.functions[0].name.as_str())
+        .collect();
     assert_eq!(names, ["busy", "quiet"]);
     assert_eq!(findings[0].test.as_deref(), Some("test_busy.py"));
     assert_eq!(findings[1].test, None);

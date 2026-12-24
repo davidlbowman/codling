@@ -146,6 +146,7 @@ dependencies = [
  "anyhow",
  "clap",
  "codling-core",
+ "serde",
  "serde_json",
 ]
 

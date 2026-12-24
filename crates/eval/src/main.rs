@@ -3,7 +3,7 @@
 
 use anyhow::{Result, ensure};
 use clap::Parser;
-use codling_core::{History, Limits, is_test, scan};
+use codling_core::{History, Limits, cost, is_test, scan};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,11 +16,8 @@ struct Cli {
     #[arg(long, default_value_t = 2000)]
     future: usize,
     /// History windows to try, in commits
-    #[arg(long, value_delimiter = ',', default_value = "250,500,1000,2000,4000")]
+    #[arg(long, value_delimiter = ',', default_value = "500,1000,2000,4000")]
     windows: Vec<usize>,
-    /// Share of the code a team could review, in percent
-    #[arg(long, default_value_t = 10)]
-    budget: usize,
 }
 
 struct File {
@@ -82,7 +79,7 @@ fn evaluate(repo: &Path, cli: &Cli) -> Result<()> {
 }
 
 fn compare(repo: &Path, checkout: &Path, past: &str, cli: &Cli) -> Result<()> {
-    let later = History::read(repo, &format!("{past}..HEAD"), usize::MAX >> 1)?;
+    let later = History::read(repo, &format!("{past}..HEAD"), i32::MAX as usize)?;
     let mut fixes: HashMap<&str, u64> = HashMap::new();
     let mut fix_commits = 0;
     for commit in later.commits.iter().filter(|c| is_fix(&c.subject)) {
@@ -112,27 +109,56 @@ fn compare(repo: &Path, checkout: &Path, past: &str, cli: &Cli) -> Result<()> {
         fix_commits,
         fixed
     );
-    println!(
-        "  ranking              fixes in {}% of code   top 20 later fixed",
-        cli.budget
-    );
+    println!("  ranking                  score   top 20 later fixed");
 
-    let report = |name: &str, score: &dyn Fn(&File) -> u64| {
-        let (caught, hits) = judge(&files, score, cli.budget);
-        println!("  {name:<20} {caught:>17.1}%   {hits:>12}/20");
+    let best = area(&files, &|f| f.fixes as f64 / f.lines.max(1) as f64);
+    let report = |name: &str, score: &dyn Fn(&File) -> f64| {
+        // 0 is as good as random order and 100 is perfect foresight.
+        let skill = 100.0 * (area(&files, score) - 0.5) / (best - 0.5);
+        println!(
+            "  {name:<22} {skill:>7.1}   {:>12}/20",
+            top_hits(&files, score)
+        );
     };
-    report("largest first", &|f| f.lines);
-    report("debt only", &|f| f.debt);
+    let per_line = |value: f64, f: &File| value / f.lines.max(1) as f64;
+    report("largest first", &|f| f.lines as f64);
+    report("smallest first", &|f| -(f.lines as f64));
+    report("debt", &|f| f.debt as f64);
+    report("debt/line", &|f| per_line(f.debt as f64, f));
     for window in &cli.windows {
         let history = History::read(checkout, "HEAD", *window)?;
-        let changes = history.changes();
-        let changes = |f: &File| changes.get(f.path.as_str()).copied().unwrap_or(0);
-        report(&format!("changes, {window}"), &|f| changes(f));
-        report(&format!("codling, {window}"), &|f| {
-            f.debt * (changes(f) + 1)
+        let all = history.changes();
+        let mut past_fixes: HashMap<&str, u64> = HashMap::new();
+        for file in history
+            .commits
+            .iter()
+            .filter(|c| is_fix(&c.subject))
+            .flat_map(|c| &c.files)
+        {
+            *past_fixes.entry(file).or_default() += 1;
+        }
+        let get =
+            |m: &HashMap<&str, u64>, f: &File| m.get(f.path.as_str()).copied().unwrap_or(0) as f64;
+        let changes = |f: &File| get(&all, f);
+        let fixes = |f: &File| get(&past_fixes, f);
+        let debt = |f: &File| f.debt as f64 / 1000.0;
+        println!("  -- last {window} commits");
+        report("changes", &changes);
+        report("debt*changes", &|f| debt(f) * (changes(f) + 1.0));
+        report("changes/line", &|f| per_line(changes(f), f));
+        report("fixes/line", &|f| per_line(fixes(f), f));
+        report("changes+fixes/line", &|f| {
+            per_line(changes(f) + fixes(f), f)
+        });
+        report("debt*changes/line", &|f| {
+            per_line(debt(f) * (changes(f) + 1.0), f)
+        });
+        // What `codling next` does: files with debt first, in order of cost.
+        report("codling", &|f| {
+            let cost = cost(f.lines as usize, changes(f) as u64, f.debt) as f64;
+            if f.debt > 0 { cost } else { cost - 1e15 }
         });
     }
-    report("perfect", &|f| f.fixes * 1_000_000 / f.lines.max(1));
     Ok(())
 }
 
@@ -148,22 +174,32 @@ fn is_fix(subject: &str) -> bool {
         })
 }
 
-/// Reads files in ranked order until the budget runs out. Returns the share of
-/// later fixes in those files, and how many of the top 20 were fixed at all.
-fn judge(files: &[File], score: &dyn Fn(&File) -> u64, budget: usize) -> (f64, usize) {
+fn ordered<'a>(files: &'a [File], score: &dyn Fn(&File) -> f64) -> Vec<&'a File> {
     let mut order: Vec<&File> = files.iter().collect();
-    order.sort_by(|a, b| score(b).cmp(&score(a)).then_with(|| a.path.cmp(&b.path)));
-    let hits = order.iter().take(20).filter(|f| f.fixes > 0).count();
+    order.sort_by(|a, b| {
+        score(b)
+            .total_cmp(&score(a))
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    order
+}
 
-    let limit = files.iter().map(|f| f.lines).sum::<u64>() * budget as u64 / 100;
-    let total: u64 = files.iter().map(|f| f.fixes).sum();
-    let (mut read, mut caught) = (0, 0);
-    for file in order {
-        if read + file.lines > limit {
-            break;
-        }
-        read += file.lines;
-        caught += file.fixes;
+fn top_hits(files: &[File], score: &dyn Fn(&File) -> f64) -> usize {
+    let order = ordered(files, score);
+    order.iter().take(20).filter(|f| f.fixes > 0).count()
+}
+
+/// Reads files in ranked order, plotting the share of later fixes found
+/// against the share of code read. Returns the area under that line, so
+/// finding fixes early and in little code both help.
+fn area(files: &[File], score: &dyn Fn(&File) -> f64) -> f64 {
+    let lines: u64 = files.iter().map(|f| f.lines).sum();
+    let fixes: u64 = files.iter().map(|f| f.fixes).sum();
+    let (mut found, mut area) = (0.0, 0.0);
+    for file in ordered(files, score) {
+        let gain = file.fixes as f64 / fixes.max(1) as f64;
+        area += (found + gain / 2.0) * file.lines as f64 / lines.max(1) as f64;
+        found += gain;
     }
-    (100.0 * caught as f64 / total.max(1) as f64, hits)
+    area
 }

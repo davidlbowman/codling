@@ -1,3 +1,5 @@
+mod next;
+
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 use codling_core::{Scan, scan};
@@ -25,11 +27,24 @@ enum Command {
         #[arg(long, default_value_t = 10)]
         top: usize,
     },
+    /// Show the most costly debt to fix next, as a work order
+    Next {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// Print work orders as JSON, for agents
+        #[arg(long)]
+        json: bool,
+        /// How many work orders to show
+        #[arg(long, default_value_t = 1)]
+        count: usize,
+    },
 }
 
 fn main() -> Result<()> {
-    let Command::Scan { path, json, top } = Cli::parse().command;
-    let result = run(&path, json, top);
+    let result = match Cli::parse().command {
+        Command::Scan { path, json, top } => run_scan(&path, json, top),
+        Command::Next { path, json, count } => next::run(&open(&path)?, json, count),
+    };
     // `codling scan | head` closes the pipe early, which is fine.
     match result {
         Err(e)
@@ -42,11 +57,16 @@ fn main() -> Result<()> {
     }
 }
 
-fn run(path: &Path, json: bool, top: usize) -> Result<()> {
+fn open(path: &Path) -> Result<PathBuf> {
     let root = path
         .canonicalize()
         .with_context(|| format!("cannot open {}", path.display()))?;
     ensure!(root.is_dir(), "{} is not a directory", path.display());
+    Ok(root)
+}
+
+fn run_scan(path: &Path, json: bool, top: usize) -> Result<()> {
+    let root = open(path)?;
 
     let started = Instant::now();
     let result = scan(&root);

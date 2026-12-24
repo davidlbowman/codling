@@ -1,5 +1,6 @@
 use crate::{FunctionMetrics, Scan};
 use serde::Serialize;
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 /// What a function may reach before it counts as debt.
@@ -31,67 +32,74 @@ impl Limits {
     }
 }
 
+/// Everything over its limits in one file, worst function first.
 #[derive(Debug, Serialize)]
 pub struct Finding {
     pub path: String,
-    #[serde(flatten)]
-    pub function: FunctionMetrics,
+    pub lines: usize,
     /// Recent commits that touched the file.
     pub changes: u64,
+    /// Total debt, in thousandths of a limit.
     pub debt: u64,
-    /// Debt weighted by how often people have to deal with it.
     pub cost: u64,
-    /// A test file that appears to cover this one, judged by its name.
+    pub functions: Vec<FunctionMetrics>,
+    /// A test file with a matching name. It may still not cover this file.
     pub test: Option<String>,
 }
 
-/// Functions over their limits, most costly first. Tests are left out.
+/// How much a file's debt is likely to hurt: recent changes per line, weighted
+/// by debt. `codling-eval` tests this against later bug fixes, so run it before
+/// and after changing this formula.
+pub fn cost(lines: usize, changes: u64, debt: u64) -> u64 {
+    (1000 + debt) * changes * 1000 / lines.max(1) as u64
+}
+
+/// Files with functions over their limits, most costly first, without tests.
 pub fn rank(scan: &Scan, changes: &HashMap<&str, u64>, limits: &Limits) -> Vec<Finding> {
     let mut findings: Vec<Finding> = Vec::new();
     for file in scan.files.iter().filter(|f| !is_test(&f.path)) {
-        let changes = changes.get(file.path.as_str()).copied().unwrap_or(0);
-        for function in &file.functions {
-            let debt = limits.debt(function);
-            if debt > 0 {
-                findings.push(Finding {
-                    path: file.path.clone(),
-                    function: function.clone(),
-                    changes,
-                    debt,
-                    cost: debt * (changes + 1),
-                    test: None,
-                });
-            }
+        let mut functions: Vec<FunctionMetrics> = file
+            .functions
+            .iter()
+            .filter(|f| limits.debt(f) > 0)
+            .cloned()
+            .collect();
+        if functions.is_empty() {
+            continue;
         }
+        functions.sort_by_key(|f| (Reverse(limits.debt(f)), f.line));
+        let changes = changes.get(file.path.as_str()).copied().unwrap_or(0);
+        let debt = functions.iter().map(|f| limits.debt(f)).sum();
+        findings.push(Finding {
+            path: file.path.clone(),
+            lines: file.lines,
+            changes,
+            debt,
+            cost: cost(file.lines, changes, debt),
+            functions,
+            test: None,
+        });
     }
     findings.sort_by(|a, b| {
         (b.cost, b.debt)
             .cmp(&(a.cost, a.debt))
-            .then_with(|| (&a.path, a.function.line).cmp(&(&b.path, b.function.line)))
+            .then_with(|| a.path.cmp(&b.path))
     });
 
-    let tests: Vec<(&str, String)> = scan
-        .files
-        .iter()
-        .filter(|f| is_test(&f.path))
-        .map(|f| (f.path.as_str(), stem(&f.path).to_lowercase()))
-        .collect();
-    let mut known: HashMap<String, Option<String>> = HashMap::new();
+    let mut tests: HashMap<String, &str> = HashMap::new();
+    for file in scan.files.iter().filter(|f| is_test(&f.path)) {
+        let stem = stem(&file.path).to_lowercase();
+        // Whole names only: `base_command` says nothing about `base`.
+        let bare = [".test", ".spec", "_test"]
+            .iter()
+            .find_map(|end| stem.strip_suffix(end))
+            .or_else(|| stem.strip_prefix("test_"))
+            .unwrap_or(&stem);
+        tests.entry(bare.to_string()).or_insert(&file.path);
+    }
     for finding in &mut findings {
-        finding.test = known
-            .entry(finding.path.clone())
-            .or_insert_with_key(|path| {
-                let subject = subject(path).to_lowercase();
-                tests
-                    .iter()
-                    .find(|(_, test)| {
-                        test.split(|c: char| !c.is_alphanumeric())
-                            .any(|word| word == subject)
-                            || test.trim_start_matches("test_").trim_end_matches("_test") == subject
-                    })
-                    .map(|(path, _)| path.to_string())
-            })
-            .clone();
+        let subject = subject(&finding.path).to_lowercase();
+        finding.test = tests.get(&subject).map(|t| t.to_string());
     }
     findings
 }
