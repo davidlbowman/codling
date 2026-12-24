@@ -1,36 +1,38 @@
 //! Deterministic code measurement.
 //!
-//! The same files always produce the same [`Scan`]: no clock, network,
-//! randomness or machine-specific settings feed into it.
+//! The same files always produce the same results: no clock, network, randomness
+//! or machine-specific settings feed into them.
+//!
+//! Data flows one way: [`scan`] measures files, [`Assessment`] finds the debt in
+//! them, and [`WorkOrders`] says what to do about it. [`History`] adds how often
+//! code changes, and [`timeline`] and [`compare`] look at debt over time.
 
-mod cache;
-mod copies;
+mod compare;
 mod coverage;
-mod cycles;
 mod debt;
-mod discover;
-mod history;
-mod language;
-mod links;
-mod measure;
-mod orders;
-mod rank;
+mod format;
+mod git;
+mod hash;
+mod paths;
 mod scan;
 mod settings;
+mod source;
 mod timeline;
+mod work_orders;
 
-pub use copies::{Copies, Copy};
+pub use compare::{Change, Comparison, compare};
 pub use coverage::Coverage;
-pub use cycles::{Cycle, Link, cycles};
-pub use debt::{Assessment, Debts, Group, Key, Kind, Spot, by_package, length_debt, power, total};
-pub use history::run_git;
-pub use history::{History, Touch, is_fix};
-pub use language::Language;
-pub use links::{Import, Reach};
-pub use measure::{FileMetrics, FunctionMetrics, measure};
-pub use orders::{Effort, Order, Orders, Place};
-pub use rank::{Finding, Limits, cost, is_test, rank};
-pub(crate) use rank::{test_for, tests_by_subject};
-pub use scan::{Commits, PackageTotals, SCHEMA_VERSION, Scan, Skipped, Totals, scan, scan_with};
+pub use debt::{
+    Assessment, CopyGroup, CopyIndex, Cycle, CycleStep, DebtKey, Debts, Health, Kind, Limits,
+    NearCopy, find_cycles, health_by_package,
+};
+pub use format::{format_debt, format_power};
+pub use git::{History, Touch, branch_start, count_fixes, git, is_fix, tracked_branch};
+pub use paths::is_test;
+pub use scan::{
+    CommitScanner, PackageTotals, SCHEMA_VERSION, Scan, Skipped, Spot, Totals, scan, scan_with,
+};
 pub use settings::{SETTINGS_FILE, Settings};
-pub use timeline::{Change, Comparison, Step, base, compare, timeline, tracked_branch};
+pub use source::{FileMetrics, FunctionMetrics, Import, Language, Reach, measure};
+pub use timeline::{Step, timeline};
+pub use work_orders::{Effort, Finding, RelatedCode, WorkOrder, WorkOrders, cost, heat, rank};

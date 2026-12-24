@@ -1,0 +1,156 @@
+use super::check::{CheckReport, check};
+use super::next::{NextReport, find_work};
+use crate::args::NextQuery;
+use crate::output::print;
+use crate::repo::Repo;
+use crate::screen::{bar, beside, sparkline, use_color};
+use anyhow::Result;
+use codling_core::{Change, Comparison, WorkOrder, format_debt, format_power};
+use codling_pet::{Form, Mood, Story, draw_creature, draw_egg, draw_foe, foe_name};
+
+const FULL_HEALTH: u64 = 1000;
+
+/// Shows the codling, how it feels, and who it is fighting.
+pub fn run(repo: &Repo) -> Result<()> {
+    let home = Home::read(repo)?;
+    print(|out| {
+        writeln!(out)?;
+        for line in home.draw(0, use_color()) {
+            writeln!(out, "{line}")?;
+        }
+        writeln!(out)?;
+        Ok(())
+    })
+}
+
+/// Everything on the screen except the animation.
+pub struct Home {
+    story: Option<Story>,
+    work: NextReport,
+    /// Missing if there is no commit to compare with.
+    changes: Option<CheckReport>,
+}
+
+impl Home {
+    pub fn read(repo: &Repo) -> Result<Self> {
+        let query = NextQuery {
+            kind: None,
+            coverage: None,
+            count: 1,
+        };
+        let ((work, changes), story) = rayon::join(
+            || rayon::join(|| find_work(repo, &query), || check(repo, None).ok()),
+            || repo.story(),
+        );
+        Ok(Self {
+            story: story?,
+            work: work?,
+            changes,
+        })
+    }
+
+    /// `beat` moves the picture.
+    pub fn draw(&self, beat: usize, color: bool) -> Vec<String> {
+        let mut lines = match &self.story {
+            Some(story) => draw_story(story, beat, color),
+            None => draw_unhatched(self.work.power, color),
+        };
+        lines.push(String::new());
+        lines.extend(self.draw_battle(color));
+        lines
+    }
+
+    /// The foe is the debt you are working on, or else what to fix next.
+    fn draw_battle(&self, color: bool) -> Vec<String> {
+        let changes = self.changes.as_ref().map(|c| &c.comparison);
+        let mut lines = if let Some(hit) = changes.and_then(best_hit) {
+            draw_hit(hit, color)
+        } else if let Some(order) = self.work.work_orders.first() {
+            draw_next_foe(order, color)
+        } else {
+            vec!["No foes left. Your codling is thriving.".into()]
+        };
+        if let Some(c) = changes.filter(|c| c.debt_after.total() > c.debt_before.total()) {
+            lines.push(String::new());
+            lines.push(format!(
+                "Your changes would make it weaker: power {} -> {}. See `codling check`",
+                format_power(c.power_before),
+                format_power(c.power_after)
+            ));
+        }
+        lines
+    }
+}
+
+fn draw_unhatched(power: u64, color: bool) -> Vec<String> {
+    let text = [
+        "An egg! It hatches when you run `codling init`.".into(),
+        String::new(),
+        format!("Power  {}", bar(power, color)),
+    ];
+    beside(&draw_egg(), color, &text)
+}
+
+fn draw_story(story: &Story, beat: usize, color: bool) -> Vec<String> {
+    let beaten = format_debt(story.beaten);
+    let goal = if story.form == Form::Sproutling {
+        let needed = format_debt(story.needed);
+        format!("Beaten {beaten} of {needed} debt until it evolves")
+    } else {
+        format!("Beaten {beaten} debt")
+    };
+    let feeling = match story.mood {
+        Mood::Happy => "happy",
+        Mood::Fine => "fine",
+        Mood::Tired => "tired",
+        Mood::Corrupted => "corrupted. Fix some debt to bring it back",
+    };
+    let text = [
+        story.title(),
+        format!("Feels {feeling}"),
+        story.reason.clone(),
+        String::new(),
+        format!("Power  {}", bar(story.power, color)),
+        format!("       {}", sparkline(&story.powers)),
+        goal,
+    ];
+    beside(&draw_creature(story, beat), color, &text)
+}
+
+/// The largest improvement, unless it was undone elsewhere.
+fn best_hit(changes: &Comparison) -> Option<&Change> {
+    let landed = changes.debt_after.total() < changes.debt_before.total();
+    changes.better.first().filter(|_| landed)
+}
+
+fn draw_hit(hit: &Change, color: bool) -> Vec<String> {
+    let place = format!("{}  {}", hit.path, hit.name);
+    let left = FULL_HEALTH * hit.after / hit.before.max(1);
+    let ending = if hit.after == 0 {
+        "Defeated! Land it on the main branch to keep the win."
+    } else {
+        "Your changes landed a hit. Keep going!"
+    };
+    let text = [
+        foe_name(hit.kind).into(),
+        place.trim_end().into(),
+        String::new(),
+        format!("HP     {}", bar(left, color)),
+        ending.into(),
+    ];
+    beside(&draw_foe(hit.kind), color, &text)
+}
+
+fn draw_next_foe(order: &WorkOrder, color: bool) -> Vec<String> {
+    let mut text = vec![
+        format!("{} blocks the way!", foe_name(order.kind)),
+        format!("{}:{}  {}", order.path, order.line, order.name),
+    ];
+    text.extend(order.why.iter().take(2).cloned());
+    text.extend([
+        String::new(),
+        format!("HP     {}", bar(FULL_HEALTH, color)),
+        "`codling next` has the battle plan".into(),
+    ]);
+    beside(&draw_foe(order.kind), color, &text)
+}

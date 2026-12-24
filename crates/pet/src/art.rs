@@ -14,6 +14,11 @@ pub struct Sprite {
     pub rows: Vec<Vec<Option<Color>>>,
 }
 
+/// Width and height of every sprite.
+pub const SIZE: usize = 18;
+
+type Art = [&'static str; SIZE];
+
 struct Palette {
     outline: Color,
     body: Color,
@@ -86,7 +91,7 @@ const FOE: Palette = Palette {
     eye: (252, 236, 120),
 };
 
-const EGG: [&str; 18] = [
+const EGG: Art = [
     ".........",
     ".........",
     "......ooo",
@@ -106,7 +111,7 @@ const EGG: [&str; 18] = [
     ".....oooo",
     ".........",
 ];
-const BABY: [&str; 18] = [
+const SPROUTLING: Art = [
     ".......oa",
     "......oaa",
     ".......oa",
@@ -126,7 +131,7 @@ const BABY: [&str; 18] = [
     "...odoooo",
     "....oo...",
 ];
-const SWIFT: [&str; 18] = [
+const ZEPHYRLING: Art = [
     "..o......",
     ".oao..ooo",
     ".oaaoobbb",
@@ -146,7 +151,7 @@ const SWIFT: [&str; 18] = [
     "..odo.odo",
     "..oo..oo.",
 ];
-const CLAW: [&str; 18] = [
+const SNIPCLAW: Art = [
     "..oo.....",
     ".obbo.ooo",
     ".obabobbb",
@@ -166,7 +171,7 @@ const CLAW: [&str; 18] = [
     "...owowo.",
     ".........",
 ];
-const TITAN: [&str; 18] = [
+const OLDROOT: Art = [
     ".o....oaa",
     ".oo..oaaa",
     ".odo.oaao",
@@ -186,7 +191,7 @@ const TITAN: [&str; 18] = [
     "..odddooo",
     "..oooo...",
 ];
-const GUARDIAN: [&str; 18] = [
+const SHELLWARD: Art = [
     "......ooo",
     ".....oaaa",
     "...oooaaa",
@@ -206,7 +211,7 @@ const GUARDIAN: [&str; 18] = [
     "...odddoo",
     "...oooo..",
 ];
-const KNOT: [&str; 18] = [
+const SNARLKNOT: Art = [
     "....oo...",
     "...obbo.o",
     "o.obodboo",
@@ -227,7 +232,7 @@ const KNOT: [&str; 18] = [
     ".......oo",
 ];
 /// Facing itself, because it is its own copy.
-const TWINS: [&str; 18] = [
+const ECHO_TWINS: Art = [
     ".........",
     "..o...o..",
     ".obo.obo.",
@@ -247,7 +252,7 @@ const TWINS: [&str; 18] = [
     "..oo..oo.",
     ".........",
 ];
-const RING: [&str; 18] = [
+const LOOPMAW: Art = [
     ".....oooo",
     "...oobbbb",
     "..obbdddb",
@@ -267,7 +272,7 @@ const RING: [&str; 18] = [
     "....obbww",
     ".....oooo",
 ];
-const GHOST: [&str; 18] = [
+const DUSTWRAITH: Art = [
     ".........",
     ".....oooo",
     "...oollll",
@@ -288,18 +293,18 @@ const GHOST: [&str; 18] = [
     ".........",
 ];
 
-pub fn egg() -> Sprite {
+pub fn draw_egg() -> Sprite {
     paint(&EGG, &MINT)
 }
 
 /// `beat` moves the picture. Even beats have the eyes open.
-pub fn creature(story: &Story, beat: usize) -> Sprite {
+pub fn draw_creature(story: &Story, beat: usize) -> Sprite {
     let art = match story.form {
-        Form::Baby => &BABY,
-        Form::Swift => &SWIFT,
-        Form::Claw => &CLAW,
-        Form::Titan => &TITAN,
-        Form::Guardian => &GUARDIAN,
+        Form::Sproutling => &SPROUTLING,
+        Form::Zephyrling => &ZEPHYRLING,
+        Form::Snipclaw => &SNIPCLAW,
+        Form::Oldroot => &OLDROOT,
+        Form::Shellward => &SHELLWARD,
     };
     let colors = match (story.mood, story.language) {
         (Mood::Corrupted, _) => &GLITCH,
@@ -326,20 +331,20 @@ pub fn creature(story: &Story, beat: usize) -> Sprite {
     sprite
 }
 
-pub fn foe(kind: Kind) -> Sprite {
+pub fn draw_foe(kind: Kind) -> Sprite {
     paint(
         match kind {
-            Kind::Tangled => &KNOT,
-            Kind::Copied => &TWINS,
-            Kind::Circular => &RING,
-            Kind::Unused => &GHOST,
+            Kind::Tangled => &SNARLKNOT,
+            Kind::Copied => &ECHO_TWINS,
+            Kind::Circular => &LOOPMAW,
+            Kind::Unused => &DUSTWRAITH,
         },
         &FOE,
     )
 }
 
 /// The bottom row of the eye stays as a closed lid.
-fn close_eyes(art: &[&str; 18]) -> Vec<String> {
+fn close_eyes(art: &Art) -> Vec<String> {
     let last = art.iter().rposition(|row| row.contains("ee"));
     let close = |(i, row): (usize, &&str)| {
         if Some(i) == last {
@@ -353,13 +358,12 @@ fn close_eyes(art: &[&str; 18]) -> Vec<String> {
 
 fn paint<R: AsRef<str>>(art: &[R], p: &Palette) -> Sprite {
     let color = |c: char| match c {
-        'o' => Some(p.outline),
+        'o' | 'm' => Some(p.outline),
         'b' => Some(p.body),
         'd' => Some(p.dark),
         'l' => Some(p.belly),
         'a' => Some(p.accent),
         'e' => Some(p.eye),
-        'm' => Some(p.outline),
         'w' => Some((255, 255, 255)),
         'c' => Some((255, 150, 160)),
         _ => None,
@@ -367,7 +371,7 @@ fn paint<R: AsRef<str>>(art: &[R], p: &Palette) -> Sprite {
     let rows = art
         .iter()
         .map(|row| {
-            let half: Vec<_> = row.as_ref().chars().take(9).map(color).collect();
+            let half: Vec<_> = row.as_ref().chars().take(SIZE / 2).map(color).collect();
             half.iter().chain(half.iter().rev()).copied().collect()
         })
         .collect();

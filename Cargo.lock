@@ -147,22 +147,22 @@ dependencies = [
  "clap",
  "codling-core",
  "codling-pet",
+ "codling-testing",
  "crossterm",
  "rayon",
  "serde",
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
 name = "codling-core"
 version = "0.0.2"
 dependencies = [
+ "codling-testing",
  "ignore",
  "rayon",
  "serde",
  "serde_json",
- "tempfile",
  "toml",
  "tree-sitter",
  "tree-sitter-go",
@@ -187,6 +187,13 @@ name = "codling-pet"
 version = "0.0.2"
 dependencies = [
  "codling-core",
+]
+
+[[package]]
+name = "codling-testing"
+version = "0.0.2"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]

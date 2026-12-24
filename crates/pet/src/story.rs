@@ -1,4 +1,5 @@
-use codling_core::{Kind, Language, Step};
+use codling_core::{Debts, Kind, Language, Step};
+use std::cmp::Ordering;
 
 /// Debt that comes and goes within this many commits earns nothing, so adding
 /// debt just to remove it does not work.
@@ -6,29 +7,32 @@ const MEMORY: usize = 10;
 /// Staying this healthy for this long is an achievement too.
 const PRISTINE: u64 = 900;
 const PRISTINE_STEPS: usize = 30;
+/// How many commits its mood depends on.
+const RECENT: usize = 20;
 
 /// What it has become. Evolutions are kept for good.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
-    Baby,
+    /// How every codling starts.
+    Sproutling,
     /// Grew by untangling code.
-    Swift,
+    Zephyrling,
     /// Grew by removing copies and unused code.
-    Claw,
+    Snipclaw,
     /// Grew by breaking import cycles.
-    Titan,
+    Oldroot,
     /// Grew by staying healthy.
-    Guardian,
+    Shellward,
 }
 
 impl Form {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Baby => "Sproutling",
-            Self::Swift => "Zephyrling",
-            Self::Claw => "Snipclaw",
-            Self::Titan => "Oldroot",
-            Self::Guardian => "Shellward",
+            Self::Sproutling => "Sproutling",
+            Self::Zephyrling => "Zephyrling",
+            Self::Snipclaw => "Snipclaw",
+            Self::Oldroot => "Oldroot",
+            Self::Shellward => "Shellward",
         }
     }
 }
@@ -60,111 +64,143 @@ pub struct Story {
     pub powers: Vec<u64>,
 }
 
-/// Works out the whole story from the steps since it hatched, so everyone on
-/// the same commit sees the same creature.
-pub fn tell(steps: &[Step], name: Option<&str>, language: Option<Language>) -> Option<Story> {
-    let (first, last) = (steps.first()?, steps.last()?);
-    let powers: Vec<u64> = steps.iter().map(Step::power).collect();
-    let needed = (first.debt.total() / 20).clamp(3000, 20_000);
-
-    let mut form = Form::Baby;
-    let mut beaten = [0; 4];
-    let mut pristine = 0;
-    for (i, step) in steps.iter().enumerate().skip(1) {
-        let earlier = &steps[i.saturating_sub(MEMORY)..i];
-        let least = earlier.iter().map(|s| s.debt.total()).min().unwrap_or(0);
-        let hit = least.saturating_sub(step.debt.total());
-        let before = &steps[i - 1].debt;
-        let drops = Kind::ALL.map(|k| before.of(k).saturating_sub(step.debt.of(k)));
-        let all: u64 = drops.iter().sum();
-        for (total, drop) in beaten.iter_mut().zip(drops) {
-            *total += hit * drop / all.max(1);
+impl Story {
+    /// Works out the whole story from the steps since it hatched, so everyone on
+    /// the same commit sees the same creature. There is none without steps.
+    pub fn tell(steps: &[Step], name: Option<&str>, language: Option<Language>) -> Option<Self> {
+        let first = steps.first()?;
+        let mut growth = Growth::new(first);
+        for i in 1..steps.len() {
+            growth.live_through(&steps[i.saturating_sub(MEMORY)..i], &steps[i]);
         }
-        pristine = if step.power() >= PRISTINE {
-            pristine + 1
-        } else {
-            0
-        };
-        if form == Form::Baby {
-            let [tangled, copied, circular, unused] = beaten;
-            if tangled + copied + circular + unused >= needed {
-                let paths = [
-                    (tangled, Form::Swift),
-                    (copied + unused, Form::Claw),
-                    (circular, Form::Titan),
-                ];
-                form = paths
-                    .into_iter()
-                    .rev()
-                    .max_by_key(|(debt, _)| *debt)
-                    .map_or(form, |(_, form)| form);
-            } else if pristine >= PRISTINE_STEPS {
-                form = Form::Guardian;
-            }
+        let powers: Vec<u64> = steps.iter().map(|s| s.health.power()).collect();
+        let recent = &steps[steps.len().saturating_sub(RECENT + 1)..];
+        Some(Self {
+            name: name.map_or_else(|| pick_name(&first.commit), str::to_string),
+            language,
+            form: growth.form,
+            mood: mood(recent, &powers),
+            power: *powers.last()?,
+            beaten: growth.beaten.total(),
+            needed: growth.needed,
+            reason: reason(recent),
+            powers,
+        })
+    }
+
+    /// Such as `Pomry the Zephyrling`.
+    pub fn title(&self) -> String {
+        format!("{} the {}", self.name, self.form.name())
+    }
+}
+
+/// How it changes as it lives through commits.
+struct Growth {
+    form: Form,
+    beaten: Debts,
+    needed: u64,
+    /// Commits in a row with almost no debt.
+    pristine_steps: usize,
+}
+
+impl Growth {
+    fn new(first: &Step) -> Self {
+        Self {
+            form: Form::Sproutling,
+            beaten: Debts::default(),
+            needed: (first.health.debt.total() / 20).clamp(3000, 20_000),
+            pristine_steps: 0,
         }
     }
 
-    let recent = &steps[steps.len().saturating_sub(21)..];
-    let (mood, reason) = feel(recent, &powers);
-    Some(Story {
-        name: name.map_or_else(|| pick_name(&first.commit), str::to_string),
-        language,
-        form,
-        mood,
-        power: last.power(),
-        beaten: beaten.iter().sum(),
-        needed,
-        reason,
-        powers,
-    })
+    /// `earlier` holds the steps just before this one.
+    fn live_through(&mut self, earlier: &[Step], step: &Step) {
+        let least = earlier.iter().map(|s| s.health.debt.total()).min();
+        let hit = least.unwrap_or(0).saturating_sub(step.health.debt.total());
+        if let Some(before) = earlier.last() {
+            // Every kind that went down gets its share of the hit.
+            let drop = |kind| {
+                let after = step.health.debt.of(kind);
+                before.health.debt.of(kind).saturating_sub(after)
+            };
+            let drops: u64 = Kind::ALL.into_iter().map(drop).sum();
+            for kind in Kind::ALL {
+                self.beaten += (kind, hit * drop(kind) / drops.max(1));
+            }
+        }
+        if step.health.power() >= PRISTINE {
+            self.pristine_steps += 1;
+        } else {
+            self.pristine_steps = 0;
+        }
+        if self.form == Form::Sproutling {
+            self.form = self.evolve();
+        }
+    }
+
+    fn evolve(&self) -> Form {
+        let beaten = &self.beaten;
+        if beaten.total() >= self.needed {
+            // The first wins a tie.
+            let (mut form, mut most) = (Form::Zephyrling, beaten.tangled);
+            for (path, debt) in [
+                (Form::Snipclaw, beaten.copied + beaten.unused),
+                (Form::Oldroot, beaten.circular),
+            ] {
+                if debt > most {
+                    (form, most) = (path, debt);
+                }
+            }
+            form
+        } else if self.pristine_steps >= PRISTINE_STEPS {
+            Form::Shellward
+        } else {
+            Form::Sproutling
+        }
+    }
 }
 
-fn feel(recent: &[Step], powers: &[u64]) -> (Mood, String) {
+fn mood(recent: &[Step], powers: &[u64]) -> Mood {
     let now = powers.last().copied().unwrap_or(0);
     let peak = powers.iter().max().copied().unwrap_or(0);
-    let start = recent.first().map_or(now, Step::power);
-    let mood = match peak - now {
+    let start = recent.first().map_or(now, |s| s.health.power());
+    match peak - now {
         50.. => Mood::Corrupted,
         _ if now > start => Mood::Happy,
         10.. => Mood::Tired,
         _ => Mood::Fine,
-    };
-    let (Some(first), Some(last)) = (recent.first(), recent.last()) else {
-        return (mood, String::new());
+    }
+}
+
+fn reason(recent: &[Step]) -> String {
+    let [first, .., last] = recent else {
+        return "It just hatched.".into();
     };
     let commits = recent.len() - 1;
-    if commits == 0 {
-        return (mood, "It just hatched.".into());
-    }
-    let moved = |a: &Step, b: &Step| b.debt.total().cmp(&a.debt.total());
-    let count = |way| {
-        recent
-            .windows(2)
-            .filter(|w| moved(&w[0], &w[1]) == way)
-            .count()
+    let direction = |from: &Step, to: &Step| to.health.debt.total().cmp(&from.health.debt.total());
+    let overall = direction(first, last);
+    let verb = match overall {
+        Ordering::Greater => "rose",
+        Ordering::Less => "fell",
+        Ordering::Equal => return format!("No change in debt over {commits} commits."),
     };
-    let grew = last.debt.total() > first.debt.total();
-    let most = Kind::ALL.into_iter().max_by_key(|k| {
-        let (a, b) = (first.debt.of(*k), last.debt.of(*k));
-        if grew {
-            b.saturating_sub(a)
+    let same_way = recent
+        .windows(2)
+        .filter(|pair| direction(&pair[0], &pair[1]) == overall)
+        .count();
+    let moved = |kind: &Kind| {
+        let (from, to) = (first.health.debt.of(*kind), last.health.debt.of(*kind));
+        if overall == Ordering::Greater {
+            to.saturating_sub(from)
         } else {
-            a.saturating_sub(b)
+            from.saturating_sub(to)
         }
-    });
-    let kind = most.map_or("", Kind::name);
-    let reason = match last.debt.total().cmp(&first.debt.total()) {
-        std::cmp::Ordering::Greater => format!(
-            "Debt rose in {} of the last {commits} commits, mostly {kind} code.",
-            count(std::cmp::Ordering::Greater)
-        ),
-        std::cmp::Ordering::Less => format!(
-            "Debt fell in {} of the last {commits} commits, mostly {kind} code.",
-            count(std::cmp::Ordering::Less)
-        ),
-        std::cmp::Ordering::Equal => format!("No change in debt over {commits} commits."),
     };
-    (mood, reason)
+    let kind = Kind::ALL.into_iter().max_by_key(moved);
+    format!(
+        "Debt {verb} in {same_way} of the last {commits} commits, mostly {} code.",
+        kind.map_or("", Kind::name)
+    )
 }
 
 /// The commit it hatched on decides its name.

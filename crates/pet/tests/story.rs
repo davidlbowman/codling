@@ -1,33 +1,40 @@
-use codling_core::{Debts, Step};
-use codling_pet::{Form, Mood, Story, creature, egg, foe, svg, tell, terminal};
+use codling_core::{Debts, Health, Kind, Step};
+use codling_pet::{
+    Form, Mood, SIZE, Story, draw_creature, draw_egg, draw_foe, render_svg, render_terminal,
+};
 
 fn steps(debts: &[(u64, u64, u64)]) -> Vec<Step> {
     let step = |(i, (tangled, copied, circular)): (usize, &(u64, u64, u64))| Step {
         commit: format!("{i:040x}"),
-        lines: 10_000,
-        debt: Debts {
-            tangled: *tangled,
-            copied: *copied,
-            circular: *circular,
-            unused: 0,
+        health: Health {
+            lines: 10_000,
+            debt: Debts {
+                tangled: *tangled,
+                copied: *copied,
+                circular: *circular,
+                unused: 0,
+            },
         },
     };
     debts.iter().enumerate().map(step).collect()
 }
 
 fn story(debts: &[(u64, u64, u64)]) -> Story {
-    tell(&steps(debts), None, None).unwrap()
+    Story::tell(&steps(debts), None, None).unwrap()
 }
 
 #[test]
 fn what_you_fix_decides_what_it_becomes() {
     let form = |debts: &[_]| story(debts).form;
-    assert_eq!(form(&[(20_000, 0, 0), (18_000, 0, 0)]), Form::Baby);
-    assert_eq!(form(&[(20_000, 0, 0), (16_000, 0, 0)]), Form::Swift);
-    assert_eq!(form(&[(20_000, 9000, 0), (19_000, 5000, 0)]), Form::Claw);
-    assert_eq!(form(&[(20_000, 0, 9000), (20_000, 0, 5000)]), Form::Titan);
-    assert_eq!(form(&[(100, 0, 0); 31]), Form::Guardian);
-    assert_eq!(form(&[(100, 0, 0); 30]), Form::Baby);
+    assert_eq!(form(&[(20_000, 0, 0), (18_000, 0, 0)]), Form::Sproutling);
+    assert_eq!(form(&[(20_000, 0, 0), (16_000, 0, 0)]), Form::Zephyrling);
+    assert_eq!(
+        form(&[(20_000, 9000, 0), (19_000, 5000, 0)]),
+        Form::Snipclaw
+    );
+    assert_eq!(form(&[(20_000, 0, 9000), (20_000, 0, 5000)]), Form::Oldroot);
+    assert_eq!(form(&[(100, 0, 0); 31]), Form::Shellward);
+    assert_eq!(form(&[(100, 0, 0); 30]), Form::Sproutling);
 }
 
 #[test]
@@ -41,7 +48,10 @@ fn adding_debt_to_remove_it_again_earns_nothing() {
 #[test]
 fn evolutions_are_kept_when_power_is_lost() {
     let after = story(&[(20_000, 0, 0), (10_000, 0, 0), (40_000, 0, 0)]);
-    assert_eq!((after.form, after.mood), (Form::Swift, Mood::Corrupted));
+    assert_eq!(
+        (after.form, after.mood),
+        (Form::Zephyrling, Mood::Corrupted)
+    );
     assert!(after.reason.contains("rose in 1 of the last 2 commits"));
     assert!(after.reason.contains("tangled"));
     let better = story(&[(20_000, 0, 0), (40_000, 0, 0), (19_000, 0, 0)]);
@@ -51,26 +61,26 @@ fn evolutions_are_kept_when_power_is_lost() {
 #[test]
 fn growing_does_not_cost_power() {
     let mut steps = steps(&[(10_000, 0, 0), (20_000, 0, 0)]);
-    steps[1].lines = 20_000;
-    assert_eq!(steps[0].power(), steps[1].power());
+    steps[1].health.lines = 20_000;
+    assert_eq!(steps[0].health.power(), steps[1].health.power());
 }
 
 #[test]
 fn pictures_have_the_right_size_and_no_color_when_asked() {
     let baby = story(&[(0, 0, 0)]);
-    let mut all = vec![egg(), creature(&baby, 0), creature(&baby, 1)];
-    all.extend(codling_core::Kind::ALL.map(foe));
+    let mut all = vec![draw_egg(), draw_creature(&baby, 0), draw_creature(&baby, 1)];
+    all.extend(Kind::ALL.map(draw_foe));
     for sprite in &all {
-        assert_eq!(sprite.rows.len(), 18);
-        assert!(sprite.rows.iter().all(|r| r.len() == 18));
-        let lines = terminal(sprite, false);
-        assert_eq!(lines.len(), 9);
+        assert_eq!(sprite.rows.len(), SIZE);
+        assert!(sprite.rows.iter().all(|r| r.len() == SIZE));
+        let lines = render_terminal(sprite, false);
+        assert_eq!(lines.len(), SIZE / 2);
         assert!(
             lines
                 .iter()
-                .all(|l| !l.contains('\x1b') && l.chars().count() == 18)
+                .all(|l| !l.contains('\x1b') && l.chars().count() == SIZE)
         );
     }
-    let card = svg(&all[1], "A & \"B\" <C>", 725, "");
+    let card = render_svg(&all[1], "A & \"B\" <C>", 725, "");
     assert!(card.contains("A &amp; &quot;B&quot; &lt;C>") && card.contains("72.5"));
 }

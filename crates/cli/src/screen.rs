@@ -1,0 +1,56 @@
+//! Pieces of a picture made of text.
+
+use codling_core::format_power;
+use codling_pet::{SIZE, Sprite, render_terminal};
+use std::io::{self, IsTerminal};
+
+/// How many characters a full bar has.
+const BAR: u64 = 20;
+/// How many steps a sparkline shows.
+const SPARKS: usize = 20;
+
+pub fn use_color() -> bool {
+    io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
+}
+
+/// Puts text next to a picture, centered from top to bottom.
+pub fn beside(sprite: &Sprite, color: bool, text: &[String]) -> Vec<String> {
+    let picture = render_terminal(sprite, color);
+    let blank = " ".repeat(SIZE);
+    let above = picture.len().saturating_sub(text.len()) / 2;
+    (0..picture.len().max(above + text.len()))
+        .map(|i| {
+            let left = picture.get(i).unwrap_or(&blank);
+            let right = i.checked_sub(above).and_then(|i| text.get(i));
+            let line = format!("  {left}   {}", right.map_or("", String::as_str));
+            line.trim_end().to_string()
+        })
+        .collect()
+}
+
+/// A bar for a value from 0 to 1000.
+pub fn bar(value: u64, color: bool) -> String {
+    let full = (value * BAR / 1000) as usize;
+    let (on, off) = ("█".repeat(full), "░".repeat(BAR as usize - full));
+    let value_text = format_power(value);
+    if !color {
+        return format!("{on}{off} {value_text}");
+    }
+    let tint = match value {
+        0..350 => "38;2;240;110;120",
+        350..600 => "38;2;250;200;100",
+        _ => "38;2;122;214;182",
+    };
+    format!("\x1b[{tint}m{on}{off}\x1b[0m {value_text}")
+}
+
+/// The last steps, stretched so small changes are visible.
+pub fn sparkline(powers: &[u64]) -> String {
+    const LEVELS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    let recent = &powers[powers.len().saturating_sub(SPARKS)..];
+    let (Some(min), Some(max)) = (recent.iter().min(), recent.iter().max()) else {
+        return String::new();
+    };
+    let level = |p: &u64| (p - min) * 7 / (max - min).max(1);
+    recent.iter().map(|p| LEVELS[level(p) as usize]).collect()
+}

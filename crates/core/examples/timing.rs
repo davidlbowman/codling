@@ -1,25 +1,23 @@
-use codling_core::*;
+//! Times each stage of the analysis: `cargo run --release --example timing REPO`
+
+use codling_core::{Assessment, CopyIndex, Limits, find_cycles, scan};
+use std::path::Path;
 use std::time::Instant;
+
 fn main() {
-    let root = std::path::PathBuf::from(std::env::args().nth(1).unwrap());
-    let t = Instant::now();
-    let s = scan(&root);
-    eprintln!("scan {:?}", t.elapsed());
-    let t = Instant::now();
-    let c = Copies::new(&s);
-    eprintln!("index {:?}", t.elapsed());
-    let t = Instant::now();
-    let n = c.groups().len();
-    eprintln!("groups {n} {:?}", t.elapsed());
-    let t = Instant::now();
-    let n = cycles(&s).len();
-    eprintln!("cycles {n} {:?}", t.elapsed());
-    let t = Instant::now();
-    let a = Assessment::new(&s, &Limits::default());
-    eprintln!("assess {} {:?}", a.unused.len(), t.elapsed());
-    let t = Instant::now();
-    drop(c);
-    drop(a);
-    drop(s);
-    eprintln!("drop {:?}", t.elapsed());
+    let path = std::env::args().nth(1).expect("pass the path of a repo");
+    let scan = time("scan", || scan(Path::new(&path)));
+    let index = time("index copies", || CopyIndex::new(&scan));
+    time("group copies", || index.groups());
+    time("find cycles", || find_cycles(&scan));
+    time("assess everything", || {
+        Assessment::new(&scan, &Limits::default())
+    });
+}
+
+fn time<T>(stage: &str, run: impl FnOnce() -> T) -> T {
+    let started = Instant::now();
+    let result = run();
+    println!("{stage:<18} {:>9.1?}", started.elapsed());
+    result
 }

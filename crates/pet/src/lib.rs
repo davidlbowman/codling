@@ -1,9 +1,11 @@
 //! The creature. It only reads results, so nothing here can change them.
 
 mod art;
-mod draw;
+mod foes;
+mod render;
 mod story;
 
-pub use art::{Sprite, creature, egg, foe};
-pub use draw::{svg, terminal};
-pub use story::{Form, Mood, Story, tell};
+pub use art::{SIZE, Sprite, draw_creature, draw_egg, draw_foe};
+pub use foes::foe_name;
+pub use render::{render_svg, render_terminal};
+pub use story::{Form, Mood, Story};

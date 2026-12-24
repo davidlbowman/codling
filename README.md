@@ -116,7 +116,11 @@ Claude Sonnet 5.6 did six refactoring tasks in Django and Celery, each twice on 
 - **Codling measured the debt, and only the guided agent could see that measure.** So this shows that agents finish the job Codling describes, not that people prefer the result.
 - **It is a small test:** one run per task, and only the tests closest to each change. We dropped a seventh task after it showed that Codling wrongly flagged thin wrappers as copies. That is now fixed.
 
-The script and tasks are in `evals/agent`. Running them starts real agents, which costs money.
+The script and tasks are in [`evals/agent`](evals/agent). Running them starts real agents, which costs money.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how the code is organized.
 
 ## License
 

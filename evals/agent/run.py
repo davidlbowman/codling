@@ -18,7 +18,6 @@ most each run may spend.
 import argparse
 import concurrent.futures
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -44,130 +43,165 @@ everything under `done` holds and nothing is listed as worse.
 """ + RULES
 
 
-def sh(args, cwd, env=None, timeout=900):
-    env = {**os.environ, **(env or {})}
+ARMS = {"plain": PLAIN, "guided": GUIDED}
+TOOLS = ["Read", "Edit", "Write", "Glob", "Grep"]
+
+
+def sh(args, cwd, timeout=900):
     try:
-        return subprocess.run(
-            args, cwd=cwd, env=env, timeout=timeout, capture_output=True, text=True
-        )
+        return subprocess.run(args, cwd=cwd, timeout=timeout, capture_output=True, text=True)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(args, 124, "", "timed out")
 
 
-def failures(script, copy):
-    """Names of failing tests, and whether the tests ran at all."""
-    result = sh([str(script)], copy)
-    text = result.stdout + result.stderr
-    failed = set(re.findall(r"^(?:FAILED|FAIL:|ERROR:?) +(\S+)", text, re.M))
-    ran = re.search(r"\d+ passed|^Ran \d+ tests", text, re.M) is not None
-    return failed, ran
+class Workspace:
+    """A fresh copy of a task's repo, and a script that runs its tests."""
+
+    def __init__(self, task, directory):
+        self.task = task
+        self.directory = directory
+        self.repo = directory / "repo"
+        self.test_script = directory / "run-tests"
+        shutil.rmtree(directory, ignore_errors=True)
+        directory.mkdir(parents=True)
+        source = str(Path(task["repo"]).resolve())
+        sh(["git", "clone", "-q", "--shared", source, str(self.repo)], directory)
+        if "commit" in task:
+            self.git("checkout", "-q", task["commit"])
+        self.start = self.git("rev-parse", "HEAD").strip()
+        self.test_script.write_text(f"#!/bin/sh\ncd {self.repo} && {task['test']}\n")
+        self.test_script.chmod(0o755)
+
+    def git(self, *args):
+        return sh(["git", *args], self.repo).stdout
+
+    def failing_tests(self):
+        """Names of failing tests, or None if the tests did not run."""
+        result = sh([str(self.test_script)], self.repo)
+        output = result.stdout + result.stderr
+        if not re.search(r"\d+ passed|^Ran \d+ tests", output, re.M):
+            return None
+        return set(re.findall(r"^(?:FAILED|FAIL:|ERROR:?) +(\S+)", output, re.M))
+
+    def restore_tests(self):
+        """Puts the original tests back, and returns the ones that had changed."""
+        changed = self.git("diff", "--name-only", self.start, "--", self.task["tests"])
+        self.git("checkout", "-q", self.start, "--", self.task["tests"])
+        return changed.split()
 
 
-def find_order(codling, repo, task):
-    found = sh([codling, "next", "--json", "--kind", task["kind"], "--count", "50"], repo)
-    for order in json.loads(found.stdout)["work_orders"]:
-        if order["name"] == task["name"] and order["path"] == task["path"]:
+def is_target(task, found):
+    return (found["path"], found["name"]) == (task["path"], task["name"])
+
+
+def find_order(codling, workspace):
+    task = workspace.task
+    command = [codling, "next", "--json", "--kind", task["kind"], "--count", "50"]
+    orders = json.loads(sh(command, workspace.repo).stdout)["work_orders"]
+    for order in orders:
+        if is_target(task, order):
             return order
     raise SystemExit(f"no work order for {task['name']}")
 
 
-def run(task, arm, args):
-    work = args.results.resolve() / f"{task['id']}-{arm}"
-    copy = work / "repo"
-    shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True)
-    sh(["git", "clone", "-q", "--shared", str(Path(task["repo"]).resolve()), str(copy)], work)
-    if "commit" in task:
-        sh(["git", "checkout", "-q", task["commit"]], copy)
-    start = sh(["git", "rev-parse", "HEAD"], copy).stdout.strip()
-
-    script = work / "run-tests"
-    script.write_text(f"#!/bin/sh\ncd {copy} && {task['test']}\n")
-    script.chmod(0o755)
-    known, ran = failures(script, copy)
-    if not ran:
-        raise SystemExit(f"{task['id']}: the tests do not run")
-
-    order = find_order(args.codling, copy, task)
-    if args.dry_run:
-        print(f"{task['id']}-{arm}: ready", flush=True)
-        return None
-    prompt = (GUIDED if arm == "guided" else PLAIN).format(
-        test=script, codling=args.codling, order=json.dumps(order, indent=2),
-        name=task["name"], path=task["path"], line=order["line"],
+def run_agent(workspace, arm, order, args):
+    """Returns the agent's own report, which is empty if it did not finish."""
+    test = str(workspace.test_script)
+    prompt = ARMS[arm].format(
+        test=test, codling=args.codling, order=json.dumps(order, indent=2),
+        name=order["name"], path=order["path"], line=order["line"],
     )
-    allowed = ["Read", "Edit", "Write", "Glob", "Grep", f"Bash({script})", "Bash(git diff:*)"]
+    allowed = [*TOOLS, f"Bash({test})", "Bash(git diff:*)"]
     if arm == "guided":
         allowed.append(f"Bash({args.codling} check:*)")
-    began = time.time()
-    agent = sh(
-        [
-            "claude", "-p", prompt, "--model", args.model, "--output-format", "json",
-            "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
-            "--max-budget-usd", str(args.budget), "--tools", "Read,Edit,Write,Glob,Grep,Bash",
-            "--allowedTools", *allowed,
-        ],
-        copy,
-        timeout=args.timeout,
-    )
-    seconds = round(time.time() - began)
-    (work / "agent.json").write_text(agent.stdout or agent.stderr)
-    try:
-        report = json.loads(agent.stdout)
-    except ValueError:
-        report = {}
-
-    (work / "changes.diff").write_text(sh(["git", "diff", start], copy).stdout)
-    check = json.loads(sh([args.codling, "check", "--json", "--base", start], copy).stdout)
-    # Judge with the original tests, whatever the agent did to them.
-    tests = task.get("tests", "tests")
-    touched_tests = sh(["git", "diff", "--name-only", start, "--", tests], copy).stdout.split()
-    sh(["git", "checkout", "-q", start, "--", tests], copy)
-    failed, ran = failures(script, copy)
-
-    total = lambda debt: sum(debt.values())
-    target = [
-        c for c in check["better"] + check["worse"]
-        if c["kind"] == task["kind"] and (c["path"], c["name"]) == (task["path"], task["name"])
+    command = [
+        "claude", "-p", prompt, "--model", args.model, "--output-format", "json",
+        "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
+        "--max-budget-usd", str(args.budget), "--tools", ",".join([*TOOLS, "Bash"]),
+        "--allowedTools", *allowed,
     ]
+    agent = sh(command, workspace.repo, timeout=args.timeout)
+    (workspace.directory / "agent.json").write_text(agent.stdout or agent.stderr)
+    try:
+        return json.loads(agent.stdout)
+    except ValueError:
+        return {}
+
+
+def measure_debt(workspace, args):
+    """What the agent's changes did to the debt, according to Codling."""
+    command = [args.codling, "check", "--json", "--base", workspace.start]
+    check = json.loads(sh(command, workspace.repo).stdout)
+    before, after = (sum(check[key].values()) for key in ("debt_before", "debt_after"))
+    target = [
+        change["after"] for change in check["better"] + check["worse"]
+        if change["kind"] == workspace.task["kind"] and is_target(workspace.task, change)
+    ]
+    return {
+        "removed": before - after,
+        "added": sum(change["after"] - change["before"] for change in check["worse"]),
+        "target_after": target[0] if target else None,
+    }
+
+
+def run(task, arm, args):
+    name = f"{task['id']}-{arm}"
+    workspace = Workspace(task, args.results.resolve() / name)
+    failed_before = workspace.failing_tests()
+    if failed_before is None:
+        raise SystemExit(f"{task['id']}: the tests do not run")
+    order = find_order(args.codling, workspace)
+    if args.dry_run:
+        print(f"{name}: ready", flush=True)
+        return None
+
+    began = time.time()
+    report = run_agent(workspace, arm, order, args)
+    seconds = round(time.time() - began)
+    (workspace.directory / "changes.diff").write_text(workspace.git("diff", workspace.start))
+    debt = measure_debt(workspace, args)
+    # Judge with the original tests, whatever the agent did to them.
+    changed_tests = workspace.restore_tests()
+    failed_after = workspace.failing_tests()
+    broke = sorted((failed_after or set()) - failed_before)
     result = {
         "task": task["id"],
         "arm": arm,
-        "tests_pass": ran and not failed - known,
-        "broke": sorted(failed - known)[:10],
+        "tests_pass": failed_after is not None and not broke,
+        "broke": broke[:10],
         "debt_before": order["debt"],
-        "removed": total(check["debt_before"]) - total(check["debt_after"]),
-        "added": sum(c["after"] - c["before"] for c in check["worse"]),
-        "target_after": target[0]["after"] if target else None,
-        "changed_tests": touched_tests,
+        **debt,
+        "changed_tests": changed_tests,
         "turns": report.get("num_turns"),
         "dollars": round(report.get("total_cost_usd", 0), 3),
         "seconds": seconds,
         "ended": report.get("subtype", "no report"),
     }
-    (work / "result.json").write_text(json.dumps(result, indent=2))
+    (workspace.directory / "result.json").write_text(json.dumps(result, indent=2))
     print(json.dumps(result), flush=True)
     return result
 
 
-def table(results):
+def print_table(results):
     print(f"\n{'task':24}{'arm':8}{'tests':>7}{'debt':>8}{'removed':>9}{'added':>7}"
           f"{'turns':>7}{'$':>7}{'sec':>6}")
     for r in sorted(results, key=lambda r: (r["task"], r["arm"])):
-        limits = lambda key: f"{r[key] / 1000:.2f}"
-        print(f"{r['task']:24}{r['arm']:8}{'pass' if r['tests_pass'] else 'BROKE':>7}"
-              f"{limits('debt_before'):>8}{limits('removed'):>9}{limits('added'):>7}"
+        debt, removed, added = (r[key] / 1000 for key in ("debt_before", "removed", "added"))
+        tests = "pass" if r["tests_pass"] else "BROKE"
+        print(f"{r['task']:24}{r['arm']:8}{tests:>7}{debt:>8.2f}{removed:>9.2f}{added:>7.2f}"
               f"{r['turns'] or 0:>7}{r['dollars']:>7.2f}{r['seconds']:>6}")
-    for arm in ("plain", "guided"):
-        some = [r for r in results if r["arm"] == arm]
-        if not some:
-            continue
-        good = [r for r in some if r["tests_pass"] and r["removed"] > 0]
-        share = sum(r["removed"] for r in some) / sum(r["debt_before"] for r in some)
-        print(f"\n{arm}: {len(good)} of {len(some)} left less debt and passed the tests, "
-              f"{share:.0%} of the target debt removed, "
-              f"${sum(r['dollars'] for r in some):.2f} in total", end="")
-    print()
+    for arm in ARMS:
+        print_summary(arm, [r for r in results if r["arm"] == arm])
+
+
+def print_summary(arm, results):
+    if not results:
+        return
+    good = [r for r in results if r["tests_pass"] and r["removed"] > 0]
+    share = sum(r["removed"] for r in results) / sum(r["debt_before"] for r in results)
+    dollars = sum(r["dollars"] for r in results)
+    print(f"\n{arm}: {len(good)} of {len(results)} left less debt and passed the tests, "
+          f"{share:.0%} of the target debt removed, ${dollars:.2f} in total")
 
 
 def main():
@@ -184,16 +218,17 @@ def main():
     parser.add_argument("--table", action="store_true", help="only show finished results")
     args = parser.parse_args()
     if args.table:
-        table([json.loads(p.read_text()) for p in sorted(args.results.glob("*/result.json"))])
+        finished = sorted(args.results.glob("*/result.json"))
+        print_table([json.loads(path.read_text()) for path in finished])
         return
     if "/" in args.codling:
         args.codling = str(Path(args.codling).resolve())
     tasks = [t for t in json.loads(args.tasks.read_text()) if (args.only or "") in t["id"]]
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        jobs = [pool.submit(run, t, arm, args) for t in tasks for arm in ("plain", "guided")]
+        jobs = [pool.submit(run, t, arm, args) for t in tasks for arm in ARMS]
         results = [job.result() for job in jobs]
     if not args.dry_run:
-        table(results)
+        print_table(results)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,108 @@
+//! Finds technical debt and adds it up, on one scale for every kind: 1000 is one
+//! whole limit too much.
+
+mod assessment;
+mod copies;
+mod cycles;
+mod knots;
+mod limits;
+mod modules;
+mod unused;
+
+pub use assessment::{Assessment, DebtKey, health_by_package};
+pub use copies::{CopyGroup, CopyIndex, NearCopy};
+pub use cycles::{Cycle, CycleStep, find_cycles};
+pub use limits::Limits;
+
+use serde::{Deserialize, Serialize};
+use std::ops::AddAssign;
+
+/// How much debt per 1000 lines halves the power.
+const HALF_POWER: u64 = 3000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// A function that is hard to follow.
+    Tangled,
+    /// Functions that are near copies of each other.
+    Copied,
+    /// Files that import each other.
+    Circular,
+    /// A function nothing calls.
+    Unused,
+}
+
+impl Kind {
+    pub const ALL: [Self; 4] = [Self::Tangled, Self::Copied, Self::Circular, Self::Unused];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Tangled => "tangled",
+            Self::Copied => "copied",
+            Self::Circular => "circular",
+            Self::Unused => "unused",
+        }
+    }
+}
+
+impl std::str::FromStr for Kind {
+    type Err = String;
+
+    fn from_str(name: &str) -> Result<Self, String> {
+        let names = Self::ALL.map(Self::name);
+        let found = Self::ALL.into_iter().find(|k| k.name() == name);
+        found.ok_or_else(|| format!("use one of {}", names.join(", ")))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Debts {
+    pub tangled: u64,
+    pub copied: u64,
+    pub circular: u64,
+    pub unused: u64,
+}
+
+impl Debts {
+    pub fn of(&self, kind: Kind) -> u64 {
+        match kind {
+            Kind::Tangled => self.tangled,
+            Kind::Copied => self.copied,
+            Kind::Circular => self.circular,
+            Kind::Unused => self.unused,
+        }
+    }
+
+    pub fn total(&self) -> u64 {
+        Kind::ALL.iter().map(|k| self.of(*k)).sum()
+    }
+}
+
+impl AddAssign<(Kind, u64)> for Debts {
+    fn add_assign(&mut self, (kind, debt): (Kind, u64)) {
+        *match kind {
+            Kind::Tangled => &mut self.tangled,
+            Kind::Copied => &mut self.copied,
+            Kind::Circular => &mut self.circular,
+            Kind::Unused => &mut self.unused,
+        } += debt;
+    }
+}
+
+/// How much code there is, and how much debt it carries.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Health {
+    /// Lines that are not blank, without tests and languages we cannot parse.
+    pub lines: usize,
+    pub debt: Debts,
+}
+
+impl Health {
+    /// From 0 to 1000, where 1000 is no debt at all. It depends on debt per line,
+    /// so growing does not make a repo weaker by itself.
+    pub fn power(&self) -> u64 {
+        let density = self.debt.total() * 1000 / (self.lines as u64).max(1);
+        1000 * HALF_POWER / (HALF_POWER + density)
+    }
+}

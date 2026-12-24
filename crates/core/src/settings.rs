@@ -33,7 +33,7 @@ impl Settings {
             Ok(text) => {
                 let settings: Self = toml::from_str(&text)
                     .map_err(|e| io::Error::other(format!("{SETTINGS_FILE}: {e}")))?;
-                settings.ignored()?;
+                settings.ignored_paths()?;
                 Ok(settings)
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
@@ -46,11 +46,19 @@ impl Settings {
         std::fs::write(root.join(SETTINGS_FILE), text)
     }
 
-    pub(crate) fn ignored(&self) -> io::Result<Gitignore> {
+    pub(crate) fn ignored_paths(&self) -> io::Result<IgnoredPaths> {
         let mut builder = GitignoreBuilder::new("");
         for line in &self.ignore {
             builder.add_line(None, line).map_err(io::Error::other)?;
         }
-        builder.build().map_err(io::Error::other)
+        builder.build().map(IgnoredPaths).map_err(io::Error::other)
+    }
+}
+
+pub(crate) struct IgnoredPaths(Gitignore);
+
+impl IgnoredPaths {
+    pub fn contains(&self, path: &str) -> bool {
+        self.0.matched_path_or_any_parents(path, false).is_ignore()
     }
 }

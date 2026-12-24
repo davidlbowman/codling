@@ -1,4 +1,5 @@
-use codling_core::{Language, measure};
+use codling_core::{Language, Limits, measure};
+use codling_testing::tangled;
 
 /// (name, line, lines, complexity, nesting)
 type Row = (&'static str, usize, usize, u32, u32);
@@ -16,7 +17,7 @@ fn check(language: Language, source: &str, expected: &[Row]) {
 
 #[test]
 fn rust() {
-    let source = r#"
+    let source = r"
 impl<T> Stack<T> {
     fn simple(&self) -> u8 { 1 }
     fn busy(&self, a: bool, b: bool) {
@@ -31,7 +32,7 @@ impl<T> Stack<T> {
     }
 }
 trait T { fn no_body(&self); }
-"#;
+";
     // busy: 1 + if + && + for + 2 arms + else if + if in closure
     check(
         Language::Rust,
@@ -42,7 +43,7 @@ trait T { fn no_body(&self); }
 
 #[test]
 fn python() {
-    let source = r#"
+    let source = r"
 class Cart:
     def total(self, items):
         try:
@@ -55,7 +56,7 @@ class Cart:
             return [x for x in items if x]
         def inner():
             return 1 if items else 2
-"#;
+";
     // total: 1 + for + if + and + or + elif + except + comprehension for + if
     check(
         Language::Python,
@@ -66,7 +67,7 @@ class Cart:
 
 #[test]
 fn go() {
-    let source = r#"package main
+    let source = r"package main
 func (s *Server[T]) Handle(a int) {
 	if a > 1 || a < 0 {
 	} else if a == 1 {
@@ -77,7 +78,7 @@ func (s *Server[T]) Handle(a int) {
 	}
 }
 func plain() { go func() { for { } }() }
-"#;
+";
     check(
         Language::Go,
         source,
@@ -87,7 +88,7 @@ func plain() { go func() { for { } }() }
 
 #[test]
 fn typescript() {
-    let source = r#"
+    let source = r"
 class Api {
   load = async (id?: string): Promise<void> => {
     while (id) { if (id) { break } else if (!id) { continue } }
@@ -99,7 +100,7 @@ export const run = function () { try { } catch { } };
 list.forEach(() => { });
 const chat = Effect.gen(function* () { list.map(() => { }); });
 (() => { })();
-"#;
+";
     check(
         Language::TypeScript,
         source,
@@ -183,4 +184,15 @@ fn cognitive_complexity_grows_with_nesting() {
     assert_eq!(cognitive(Language::Go, go), 3);
     let rust = "fn a(x: u8) { if x > 1 { b() } else if x > 0 { c() } else { d() } }";
     assert_eq!(cognitive(Language::Rust, rust), 3);
+}
+
+#[test]
+fn long_but_simple_functions_are_not_debt() {
+    let debt = |branches, steps| {
+        let source = tangled("a", branches) + &"    step()\n".repeat(steps);
+        let file = measure("a.py".into(), Language::Python, source.as_bytes());
+        Limits::default().tangled_debt(&file.functions[0])
+    };
+    assert_eq!(debt(2, 200), 0);
+    assert!(debt(8, 200) > 0);
 }

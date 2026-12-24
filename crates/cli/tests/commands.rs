@@ -1,0 +1,101 @@
+//! Runs the real program, the way people and agents do.
+
+use codling_testing::{TestRepo, tangled};
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
+
+fn codling(repo: &TestRepo, args: &[&str], input: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_codling"))
+        .args(args)
+        .current_dir(repo.root())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    // Commands that do not read input may already have closed it.
+    let _ = stdin.write_all(input.as_bytes());
+    drop(stdin);
+    child.wait_with_output().unwrap()
+}
+
+/// What a command that should succeed prints.
+fn printed(repo: &TestRepo, args: &[&str]) -> String {
+    let output = codling(repo, args, "");
+    assert!(output.status.success(), "{args:?}: {output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn repo_with_debt() -> TestRepo {
+    TestRepo::with_commit(&[("a.py", &tangled("a", 30))])
+}
+
+#[test]
+fn an_egg_hatches_once() {
+    let repo = repo_with_debt();
+    assert!(printed(&repo, &[]).contains("An egg!"));
+    assert!(printed(&repo, &["init", "--name", "Pip"]).contains("It's Pip the Sproutling!"));
+    assert!(printed(&repo, &[]).contains("Pip the Sproutling"));
+    assert!(printed(&repo, &["badge"]).starts_with("<svg"));
+    let again = codling(&repo, &["init"], "");
+    assert!(!again.status.success());
+    assert!(String::from_utf8_lossy(&again.stderr).contains("already hatched"));
+}
+
+#[test]
+fn only_strict_checks_fail_when_debt_gets_worse() {
+    let repo = repo_with_debt();
+    repo.write("a.py", &tangled("a", 40));
+    assert!(printed(&repo, &["check"]).contains("weaker"));
+    assert!(printed(&repo, &["check", "--markdown"]).contains("**Worse**"));
+    assert!(!codling(&repo, &["check", "--strict"], "").status.success());
+    repo.write("a.py", &tangled("a", 5));
+    assert!(printed(&repo, &["check", "--strict"]).contains("stronger"));
+    assert!(printed(&repo, &[]).contains("Defeated!"));
+}
+
+#[test]
+fn work_orders_can_be_filtered_and_read_by_programs() {
+    let repo = repo_with_debt();
+    assert!(printed(&repo, &["next"]).contains("a.py:1  a"));
+    assert!(printed(&repo, &["next", "--kind", "unused"]).contains("Nothing to fix"));
+    assert!(printed(&repo, &["next", "--json"]).contains("\"kind\": \"tangled\""));
+    let unknown = codling(&repo, &["next", "--kind", "ugly"], "");
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("use one of tangled, copied"));
+}
+
+#[test]
+fn every_report_works_on_a_path() {
+    let repo = repo_with_debt();
+    let root = repo.root().to_string_lossy().into_owned();
+    for command in ["scan", "debt", "team"] {
+        assert!(printed(&repo, &[command, &root, "--top", "3"]).contains('1'));
+    }
+}
+
+#[test]
+fn agents_can_ask_for_work() {
+    let repo = repo_with_debt();
+    let input = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"next_debt","arguments":{"kind":"tangled"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"next_debt","arguments":{"kind":"ugly"}}}
+{"jsonrpc":"2.0","id":4,"method":"nonsense"}
+not json
+"#;
+    let output = codling(&repo, &["mcp"], input);
+    let replies = String::from_utf8(output.stdout).unwrap();
+    let replies: Vec<&str> = replies.lines().collect();
+    let expected = [
+        "next_debt",
+        "a.py",
+        "use one of tangled",
+        "unknown method nonsense",
+        "-32700",
+    ];
+    assert_eq!(replies.len(), expected.len(), "notifications get no reply");
+    for (reply, expected) in replies.iter().zip(expected) {
+        assert!(reply.contains(expected), "{reply}");
+    }
+}
