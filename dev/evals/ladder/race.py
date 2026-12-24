@@ -46,6 +46,16 @@ def main():
     race = Path(args.keep) / time.strftime("%Y%m%d-%H%M%S")
     race.mkdir(parents=True)
     copies = {version: race / version for version in VERSIONS}
+    try:
+        run_race(args, race, copies)
+    finally:
+        # They take gigabytes, also when a race fails.
+        if not args.keep_copies:
+            for copy in copies.values():
+                shutil.rmtree(copy, ignore_errors=True)
+
+
+def run_race(args, race, copies):
     with ThreadPoolExecutor(len(VERSIONS)) as pool:
         list(pool.map(lambda v: prepare(args, copies[v], v), VERSIONS))
     changed = git(copies["changed"], "diff", "HEAD", "--shortstat").strip()
@@ -57,9 +67,6 @@ def main():
     (race / "samples.json").write_text(json.dumps(results))
     for run, samples in results.items():
         report(run, samples, SURE / (len(results) * len(MEASURES)))
-    if not args.keep_copies:
-        for copy in copies.values():
-            shutil.rmtree(copy)
 
 
 def parse():
