@@ -3,7 +3,7 @@
 
 use anyhow::{Result, ensure};
 use clap::Parser;
-use codling_core::{FunctionMetrics, History, Limits, Touch, is_test, scan};
+use codling_core::{FunctionMetrics, History, Limits, Touch, cost, is_test, scan};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -155,23 +155,11 @@ fn rankings() -> Vec<(&'static str, Score)> {
         ("sqrt(debt)*changes", |s| {
             s.debt.sqrt() * (0.5 + s.touches.len() as f64)
         }),
-        ("(1+debt)*changes", |s| {
-            (1.0 + s.debt) * (0.1 + s.touches.len() as f64)
-        }),
-        ("ln(debt)*changes", |s| {
-            (2.0 + s.debt).ln() * (0.1 + s.touches.len() as f64)
-        }),
         ("ln(debt)*recent 500", |s| {
             (2.0 + s.debt).ln() * (0.1 + recent(s.touches, 500.0))
         }),
-        ("ln(debt)*recent 1000", |s| {
-            (2.0 + s.debt).ln() * (0.1 + recent(s.touches, 1000.0))
-        }),
-        ("ln(debt)*(changes+file)", |s| {
-            (2.0 + s.debt).ln() * (s.touches.len() as f64 + 0.1 * s.file_touches.len() as f64)
-        }),
-        ("ln(debt)*(recent+file)", |s| {
-            (2.0 + s.debt).ln() * (recent(s.touches, 1000.0) + 0.1 * recent(s.file_touches, 1000.0))
+        ("codling", |s| {
+            cost((s.debt * 1000.0).round() as u64, s.touches, s.file_touches) as f64
         }),
     ]
 }

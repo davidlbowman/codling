@@ -1,6 +1,5 @@
-use crate::{FunctionMetrics, History, Scan};
+use crate::{FunctionMetrics, History, Scan, Touch};
 use serde::Serialize;
-use std::cmp::Reverse;
 use std::collections::HashMap;
 
 /// What a function may reach before it counts as debt.
@@ -32,58 +31,72 @@ impl Limits {
     }
 }
 
-/// Everything over its limits in one file, worst function first.
+/// A function over its limits.
 #[derive(Debug, Serialize)]
 pub struct Finding {
     pub path: String,
-    pub lines: usize,
+    #[serde(flatten)]
+    pub function: FunctionMetrics,
+    /// Recent commits that changed this function.
+    pub changes: usize,
+    /// How many of those say they fixed something.
+    pub fixes: usize,
     /// Recent commits that touched the file.
-    pub changes: u64,
-    /// Total debt, in thousandths of a limit.
+    pub file_changes: usize,
+    /// How far it is over the limits, in thousandths of a limit.
     pub debt: u64,
+    /// What the ranking is based on. Only useful for comparing findings.
     pub cost: u64,
-    pub functions: Vec<FunctionMetrics>,
-    /// A test file with a matching name. It may still not cover this file.
+    /// A test file with a matching name. It may still not cover this function.
     pub test: Option<String>,
 }
 
-/// How much a file's debt is likely to hurt: recent changes per line, weighted
-/// by debt. `codling-eval` tests this against later bug fixes, so run it before
-/// and after changing this formula.
-pub fn cost(lines: usize, changes: u64, debt: u64) -> u64 {
-    (1000 + debt) * changes * 1000 / lines.max(1) as u64
+/// After this many commits, a change counts half as much.
+const HALF: u64 = 250;
+
+/// How much a function's debt is likely to hurt: how often it changes, with
+/// newer commits counting more, weighted by how far it is over the limits.
+///
+/// `codling-eval` tests this against later bug fixes, so run it before and
+/// after changing anything here. Whole numbers keep it exact everywhere.
+pub fn cost(debt: u64, function: &[Touch], file: &[Touch]) -> u64 {
+    let heat = |touches: &[Touch]| -> u64 {
+        let weights = touches.iter().map(|t| 1000 * HALF / (HALF + t.age as u64));
+        weights.sum()
+    };
+    // The constant ranks functions without history by their debt.
+    let heat = heat(function) + heat(file) / 10 + 100;
+    // The square root stops one enormous function from drowning out the rest.
+    ((1000 + debt) * 1000).isqrt() * heat
 }
 
-/// Files with functions over their limits, most costly first, without tests.
+/// Functions over their limits, most costly first. Tests are left out.
 pub fn rank(scan: &Scan, history: &History, limits: &Limits) -> Vec<Finding> {
     let mut findings: Vec<Finding> = Vec::new();
     for file in scan.files.iter().filter(|f| !is_test(&f.path)) {
-        let mut functions: Vec<FunctionMetrics> = file
-            .functions
-            .iter()
-            .filter(|f| limits.debt(f) > 0)
-            .cloned()
-            .collect();
-        if functions.is_empty() {
-            continue;
+        let file_touches = history.file(&file.path);
+        for function in &file.functions {
+            let debt = limits.debt(function);
+            if debt == 0 {
+                continue;
+            }
+            let touches = history.function(&file.path, &function.name);
+            findings.push(Finding {
+                path: file.path.clone(),
+                function: function.clone(),
+                changes: touches.len(),
+                fixes: touches.iter().filter(|t| t.fix).count(),
+                file_changes: file_touches.len(),
+                debt,
+                cost: cost(debt, touches, file_touches),
+                test: None,
+            });
         }
-        functions.sort_by_key(|f| (Reverse(limits.debt(f)), f.line));
-        let changes = history.file(&file.path).len() as u64;
-        let debt = functions.iter().map(|f| limits.debt(f)).sum();
-        findings.push(Finding {
-            path: file.path.clone(),
-            lines: file.lines,
-            changes,
-            debt,
-            cost: cost(file.lines, changes, debt),
-            functions,
-            test: None,
-        });
     }
     findings.sort_by(|a, b| {
         (b.cost, b.debt)
             .cmp(&(a.cost, a.debt))
-            .then_with(|| a.path.cmp(&b.path))
+            .then_with(|| (&a.path, a.function.line).cmp(&(&b.path, b.function.line)))
     });
 
     let mut tests: HashMap<String, &str> = HashMap::new();

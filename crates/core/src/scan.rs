@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 /// Goes up whenever the shape or meaning of [`Scan`] changes.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 const MAX_BYTES: usize = 5 * 1024 * 1024;
 

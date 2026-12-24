@@ -13,7 +13,7 @@ struct Output<'a> {
     limits: Limits,
     commits_considered: usize,
     shallow_history: bool,
-    files_with_debt: usize,
+    functions_with_debt: usize,
     work_orders: Vec<WorkOrder<'a>>,
 }
 
@@ -35,7 +35,7 @@ pub fn run(root: &Path, json: bool, count: usize) -> Result<()> {
         limits,
         commits_considered: history.commits,
         shallow_history: history.shallow,
-        files_with_debt: findings.len(),
+        functions_with_debt: findings.len(),
         work_orders: findings
             .iter()
             .take(count)
@@ -55,7 +55,7 @@ pub fn run(root: &Path, json: bool, count: usize) -> Result<()> {
 }
 
 fn work_order<'a>(finding: &'a Finding, limits: &Limits) -> WorkOrder<'a> {
-    let worst = &finding.functions[0];
+    let worst = &finding.function;
     let mut plan = vec![match &finding.test {
         Some(test) => format!(
             "Check whether {test} covers {}, and add what is missing",
@@ -91,13 +91,13 @@ fn print(out: &mut impl Write, output: &Output) -> Result<()> {
             "Warning: this is a shallow clone, so the ranking may be wrong.\n"
         )?;
     }
-    if output.files_with_debt == 0 {
+    if output.functions_with_debt == 0 {
         writeln!(out, "Nothing is over its limits. Your codling is thriving.")?;
     }
     let limits = &output.limits;
     for order in &output.work_orders {
         let f = order.finding;
-        let worst = &f.functions[0];
+        let worst = &f.function;
         writeln!(out, "Target  {}:{}  {}", f.path, worst.line, worst.name)?;
         let over: Vec<String> = [
             (
@@ -115,18 +115,9 @@ fn print(out: &mut impl Write, output: &Output) -> Result<()> {
         writeln!(out, "Why     {}", over.join(", "))?;
         writeln!(
             out,
-            "        file changed in {} of the last {} commits",
-            f.changes, output.commits_considered
+            "        changed in {} of the last {} commits, {} of them fixes",
+            f.changes, output.commits_considered, f.fixes
         )?;
-        if f.functions.len() > 1 {
-            let others: Vec<_> = f.functions[1..].iter().take(3).map(|f| &*f.name).collect();
-            writeln!(
-                out,
-                "Also    {} more over the limits here: {}",
-                f.functions.len() - 1,
-                others.join(", ")
-            )?;
-        }
         match &f.test {
             Some(test) => writeln!(out, "Tests   maybe {test}")?,
             None => writeln!(out, "Risk    no test file with a matching name")?,

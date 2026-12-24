@@ -1,4 +1,4 @@
-use codling_core::{History, Limits, is_test, rank, scan};
+use codling_core::{History, Limits, Touch, cost, is_test, rank, scan};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -40,10 +40,7 @@ fn code_that_changes_often_outranks_worse_code_nobody_touches() {
     assert_eq!((count("busy.py"), count("quiet.py")), (8, 1));
 
     let findings = rank(&scan(root), &history, &Limits::default());
-    let names: Vec<_> = findings
-        .iter()
-        .map(|f| f.functions[0].name.as_str())
-        .collect();
+    let names: Vec<_> = findings.iter().map(|f| f.function.name.as_str()).collect();
     assert_eq!(names, ["busy", "quiet"]);
     assert_eq!(findings[0].test.as_deref(), Some("test_busy.py"));
     assert_eq!(findings[1].test, None);
@@ -92,4 +89,16 @@ fn follows_changes_to_each_function() {
     assert!(history.function("a.py", "gone").is_empty());
     assert_eq!(history.file("a.py").len(), 5);
     assert_eq!(history.file("z.py").len(), 0);
+}
+
+#[test]
+fn recent_changes_to_the_function_itself_matter_most() {
+    let at = |age| Touch { age, fix: false };
+    let recent = cost(1000, &[at(0)], &[at(0)]);
+    let old = cost(1000, &[at(1500)], &[at(1500)]);
+    let elsewhere = cost(1000, &[], &[at(0)]);
+    let never = cost(1000, &[], &[]);
+    assert!(recent > old && old > never);
+    assert!(recent > elsewhere && elsewhere > never);
+    assert!(cost(4000, &[at(0)], &[]) > cost(1000, &[at(0)], &[]));
 }
