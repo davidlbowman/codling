@@ -1,6 +1,6 @@
 # Working on Codling
 
-Read `ARCHITECTURE.md` for where things are and the rules. `standard/codling.toml` has the rules for its structure, and `make check` fails when one is broken. Fix the structure, not the rule. Commit straight to `main`. There are no outside contributors.
+Read `ARCHITECTURE.md` for where things are and the rules. `standards/` says how its code is organized, and `make check` fails when a change goes against that. Fix the code, not the standard. Commit straight to `main`. There are no outside contributors.
 
 ## Improving it
 
@@ -27,3 +27,14 @@ The scores are noisy. Five repos is few, and a difference of 1 or 2 points in sk
 
 - **Released:** `make release-build`. It has no telemetry in it, and the release workflow checks that.
 - **Development:** `--features telemetry`, which `make fix` uses. Building the whole workspace turns this on too, so never hand someone a binary from `cargo build --workspace`.
+
+<!-- codling:standards. Change standards/ and run `codling standard sync`, not this -->
+## Standards
+
+Do each of these one way, even where older code does not.
+
+- **Depending on commands:** Let only `main.rs` use `commands`. Not a `use` of `crate::commands` anywhere else. Code that commands share cannot depend on one of them.
+- **Treating one language differently:** Add a question to `Rules` in `crates/core/src/languages/rules.rs`, and answer it in each language's file. Not naming a `Language` anywhere else. Adding a language should not mean searching for every place that treats one differently.
+- **Keeping core deterministic:** Core never reads the time, uses randomness or the network, or prints. The same commit has to give the same answer, and only the cli talks to people.
+- **Sharing code between commands:** Put it in `agent`, `reports` or `creature`, below the commands. Not a `use` of another command. When commands use each other, changing one can break another.
+<!-- /codling:standards -->

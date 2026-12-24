@@ -10,7 +10,7 @@ use crate::repo::Repo;
 use crate::reports::next::find_work;
 use crate::screen::{advise, show, use_color};
 use anyhow::Result;
-use codling_core::{Standard, WorkOrder, snapshot};
+use codling_core::{Standards, WorkOrder, snapshot};
 use codling_telemetry::Facts;
 use show::{advice, show_outcome};
 use std::process::ExitCode;
@@ -39,8 +39,8 @@ pub fn run(repo: &Repo, args: &FixArgs) -> Result<ExitCode> {
     }
     // Uncommitted work, and files the tests made, are not the agent's doing.
     let start = snapshot(&repo.root)?;
-    let standard = Standard::read(&repo.root, &repo.settings)?;
-    let prompt = prompt::write(order, &standard, test, &start)?;
+    let standards = Standards::read(&repo.root)?;
+    let prompt = prompt::write(order, &standards, test, &start)?;
     if args.dry_run {
         print!("{prompt}");
         return Ok(ExitCode::SUCCESS);

@@ -40,7 +40,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Some(Command::Scan { json, top }) => scan::run(&repo, json, top)?,
         Some(Command::Debt { json, top }) => debt::run(&repo, json, top)?,
         Some(Command::Next(args)) => next::run(&repo, &args)?,
-        Some(Command::Standard { json, top }) => standard::run(&repo, json, top)?,
+        Some(Command::Standard(args)) => standard::run(&repo, &args)?,
         Some(Command::Skill) => skill::run(&repo)?,
         Some(Command::React) => react::run(&repo)?,
         Some(Command::Hook) => hook::run(&repo)?,

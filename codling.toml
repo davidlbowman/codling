@@ -5,6 +5,3 @@ since = "2ed68e8c2998b7432a14dee4338ef2daf17e86b2"
 complexity = 12
 lines = 60
 nesting = 4
-
-[standard]
-adapters = ["standard/codling.toml"]

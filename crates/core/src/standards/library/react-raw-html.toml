@@ -1,0 +1,13 @@
+job = "Showing HTML in components"
+use = "elements"
+why = "dangerouslySetInnerHTML runs scripts that someone else may have written"
+languages = ["javascript", "tsx"]
+
+[ways.elements]
+how = "Render elements instead, or clean the HTML in one shared component"
+
+[ways.raw-html]
+how = "`dangerouslySetInnerHTML`"
+query = '''
+(jsx_attribute (property_identifier) @name (#eq? @name "dangerouslySetInnerHTML")) @here
+'''

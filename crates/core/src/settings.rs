@@ -1,6 +1,6 @@
 //! The optional `codling.toml` at the top of a repo.
 
-use crate::{Limits, StandardSettings};
+use crate::Limits;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -27,8 +27,6 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub test: Option<String>,
     pub limits: Limits,
-    #[serde(skip_serializing_if = "StandardSettings::is_empty")]
-    pub standard: StandardSettings,
 }
 
 impl Settings {

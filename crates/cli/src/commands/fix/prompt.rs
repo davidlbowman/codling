@@ -1,12 +1,13 @@
+use crate::agent::describe;
 use crate::reports::next::write_order;
 use anyhow::Result;
-use codling_core::{Standard, WorkOrder};
+use codling_core::{Standards, WorkOrder};
 use std::fmt::Write;
 
 /// What the agent is asked to do. `start` is the commit it starts from.
 pub fn write(
     order: &WorkOrder,
-    standard: &Standard,
+    standards: &Standards,
     test: Option<&str>,
     start: &str,
 ) -> Result<String> {
@@ -16,7 +17,7 @@ pub fn write(
         "Fix one piece of technical debt in this repo. Codling measured it and wrote this work \
          order:\n\n{}\n\
          - Stay within this work order. Add no features and change no behavior.\n\
-         - Do not get around the measurement. Leave codling.toml, ignore files and existing tests \
+         - Do not get around the measurement. Leave codling.toml, standards/, ignore files and existing tests \
          as they are.\n\
          - Run `codling check --base {start}` when you are done. The target should be better and \
          nothing worse.\n\
@@ -30,11 +31,9 @@ pub fn write(
         Some(test) => writeln!(prompt, "- Run the tests with `{test}`. They pass now.")?,
         None => writeln!(prompt, "- Say how you checked that behavior is the same.")?,
     }
-    if !standard.rules.is_empty() {
-        writeln!(prompt, "\nThis codebase has a standard. Follow it:\n")?;
-        for rule in &standard.rules {
-            writeln!(prompt, "- {}: {}. {}.", rule.id, rule.why, rule.fix)?;
-        }
+    let decided = describe(standards);
+    if !decided.is_empty() {
+        writeln!(prompt, "\nThis codebase does these one way:\n\n{decided}")?;
     }
     Ok(prompt)
 }

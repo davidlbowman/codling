@@ -5,7 +5,7 @@
 //!
 //! Data flows one way: [`scan`] measures files, [`Assessment`] finds the debt in
 //! them, and [`WorkOrders`] says what to do about it. [`History`] adds how often
-//! code changes, [`Standard`] checks the rules a team chose, and [`timeline`] and [`compare`] look at debt over time.
+//! code changes, [`Standards`] checks what a team decided, and [`timeline`] and [`compare`] look at debt over time.
 
 mod compare;
 mod coverage;
@@ -18,7 +18,7 @@ mod paths;
 mod scan;
 mod settings;
 mod source;
-mod standard;
+mod standards;
 mod timeline;
 mod work_orders;
 
@@ -37,6 +37,9 @@ pub use scan::{
 };
 pub use settings::{SETTINGS_FILE, Settings};
 pub use source::{FileMetrics, FunctionMetrics, measure};
-pub use standard::{Rule, RuleChange, Standard, StandardSettings, Violation, compare_rules};
+pub use standards::{
+    LIBRARY, Place, STANDARDS_DIRECTORY, Standard, StandardChange, Standards, Way, standard_files,
+    standard_path,
+};
 pub use timeline::{Step, timeline};
 pub use work_orders::{Effort, Finding, RelatedCode, WorkOrder, WorkOrders, cost, heat, rank};

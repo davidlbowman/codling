@@ -110,6 +110,10 @@ fn an_agent_cannot_talk_its_way_to_a_win() {
             "echo a.py >> .gitignore",
             "It changed what Codling looks at",
         ),
+        (
+            "mkdir standards; echo x > standards/a.toml",
+            "It changed what Codling looks at, in standards/a.toml",
+        ),
         ("cp simple.txt a.py; exit 3", "stopped with an error"),
     ] {
         let (won, text) = fix(&repo_with_agent(script, "grep -q def a.py"));
@@ -159,21 +163,4 @@ fn it_reacts_to_commits() {
     assert_contains(&commit(), &["Snarlknot is gone from a.py a"]);
     repo.write("simple.txt", "nothing");
     assert!(!commit().contains("Pip"));
-}
-
-#[test]
-fn strict_checks_hold_the_standard() {
-    let repo = repo_with_agent("true", "true");
-    let (_, text) = codling(&repo, &["standard"]);
-    assert_contains(&text, &["no standard yet", "\"react\""]);
-    repo.write("b.ts", "let b: any;\n");
-    repo.write("codling.toml", "[standard]\nadapters = [\"typescript\"]\n");
-    repo.commit("follow a standard");
-    let (_, text) = codling(&repo, &["standard"]);
-    assert_contains(&text, &["✗ typescript/any, broken in 1 place", "b.ts:1"]);
-    assert!(codling(&repo, &["check", "--strict"]).0);
-    repo.write("b.ts", "let b: any;\nlet c: any;\n");
-    let (passed, text) = codling(&repo, &["check", "--strict"]);
-    assert!(!passed);
-    assert_contains(&text, &["typescript/any  broken in 1 -> 2 places"]);
 }

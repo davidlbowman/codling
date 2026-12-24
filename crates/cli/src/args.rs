@@ -61,15 +61,8 @@ pub enum Command {
     Steer(SteerArgs),
     /// Show what your changes did to the debt
     Check(CheckArgs),
-    /// Show the rules this codebase follows, and where it breaks them
-    Standard {
-        /// Print every violation as JSON
-        #[arg(long)]
-        json: bool,
-        /// How many places to list for each rule
-        #[arg(long, default_value_t = 5)]
-        top: usize,
-    },
+    /// Show, add, change and remove what this codebase does one way
+    Standard(StandardArgs),
     /// Add a skill that helps your agent find and choose this codebase's standard
     Skill,
     /// Show how your codling feels about the last commit
@@ -122,7 +115,7 @@ pub struct SteerArgs {
     /// Only this job, such as "handling errors". The agent chooses if left out
     #[arg(long)]
     pub job: Option<String>,
-    /// Only recommend, and change nothing
+    /// Only write down what is mixed, so you can choose
     #[arg(long)]
     pub plan: bool,
     /// A command the agent may run without asking, such as "cargo clippy".
@@ -152,4 +145,39 @@ pub struct CheckArgs {
     /// Exit with 1 if any debt got worse or more rules are broken. Off by default
     #[arg(long)]
     pub strict: bool,
+}
+
+#[derive(Args)]
+pub struct StandardArgs {
+    #[command(subcommand)]
+    pub action: Option<StandardAction>,
+    /// Print every place as JSON
+    #[arg(long)]
+    pub json: bool,
+    /// How many places to list for each standard
+    #[arg(long, default_value_t = 5)]
+    pub top: usize,
+}
+
+#[derive(Subcommand)]
+pub enum StandardAction {
+    /// Copy a standard into this repo
+    Add {
+        /// A file, another repo, or a name such as react or typescript-any
+        source: String,
+    },
+    /// Choose a way, or change your mind
+    Use {
+        /// The standard, such as http-client
+        name: String,
+        /// One of its ways
+        way: String,
+    },
+    /// Drop a standard
+    Remove {
+        /// The standard, such as http-client
+        name: String,
+    },
+    /// Tell agents about the standards, after changing them by hand
+    Sync,
 }

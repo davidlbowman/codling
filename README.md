@@ -21,8 +21,8 @@ codling hook    # let it react to each commit you make
 | `codling steer` | Sends your coding agent to settle on one way to do something, enforce it and move the old code over. `--plan` only recommends |
 | `codling next` | The debt worth fixing next, as a work order. Add `--json` for agents, `--kind` for one kind of debt |
 | `codling check` | What your changes did to the debt, compared with where your branch started |
-| `codling standard` | The rules your codebase follows, and where it breaks them |
-| `codling skill` | Adds a skill that helps your agent find and choose that standard |
+| `codling standard` | What your codebase does one way, what is still mixed, and how much old code is left |
+| `codling skill` | Adds a skill that helps your agent find what is mixed, and helps you choose |
 | `codling hook` | Shows your codling after each commit, on your computer only |
 | `codling watch` | Keeps your codling on screen while you work |
 | `codling debt` | All debt, by kind |
@@ -69,56 +69,69 @@ Use `--dry-run` to read the task without starting anything. Use `--agent "codex 
 
 Your agent sends code to its own provider, as it always does. It can edit files and run your test command without asking, so only use this in repos you trust.
 
-## Your own standard
+## Your standards
 
-Agents copy the code they find, so a codebase should do each thing one way. [PHILOSOPHY.md](PHILOSOPHY.md) says why. Run `codling skill`, then `/steer-codebase` in Claude Code. It finds how your code does things today, recommends one way and a tool to enforce it, and writes down what you choose.
+Agents copy the code they find, so a codebase should do each thing one way. [PHILOSOPHY.md](PHILOSOPHY.md) says why. Codling does not decide which way is best. It helps you choose one, and keeps you to it.
 
-`codling steer` does the same without asking you anything, so it also works in a script:
+**1. Find what is mixed.** Run `codling skill`, then `/steer-codebase` in Claude Code. Or let an agent do it alone:
 
 ```sh
-codling steer --plan                        # only recommend
-codling steer --allow "cargo clippy"        # make one choice, and finish it
-codling steer --job "handling errors"       # say what it is about
+codling steer --plan
 ```
 
-It only counts if your tests pass, there is no more debt than before, and the choice is in `CLAUDE.md` or `AGENTS.md`. Name each command the agent may run with `--allow`, such as your linter.
+**2. Choose.** Codling counts every way, so you decide with numbers:
 
-A standard is the set of best practices your codebase follows. It is separate from health, so breaking a rule does not change power. You choose the rules, as in a `tsconfig.json`:
-
-```toml
-# codling.toml
-[standard]
-adapters = ["react", "typescript", "standard/team.toml"]
-
-[standard.rules]
-"react/many-effects" = false
+```sh
+codling standard                          # what is mixed, decided and left
+codling standard use http-client client   # choose one
 ```
 
-`react` and `typescript` are small starting points, not a replacement for your linter. The rules that matter most are the ones only your team knows. This is a complete adapter:
+**3. Hold it.** `codling check --strict` fails when a change adds old code. What is already there can stay for now. Your agents are told in `CLAUDE.md` or `AGENTS.md`.
+
+**4. Finish it.** `codling steer` sends your agent to move the old code over.
+
+**5. Grow.** Add the next one. When you find a better way, choose it, and the old choice becomes the old code.
+
+Each standard is one file, so adding or deleting the file is all it takes:
 
 ```toml
-# standard/team.toml
-[[rules]]
-name = "fetch-in-api"
-why = "Requests all over the code each handle errors differently"
-fix = "Use a function from src/api"
+# standards/http-client.toml
+job = "Calling other services"
+use = "client"                     # leave this out until you decide
+why = "Each fetch handles errors and retries differently"
 languages = ["typescript", "tsx"]
+
+[ways.client]
+how = "Use a function from src/api"
+
+[ways.fetch]
+how = "calling `fetch`"
 except = ["src/api/"]
 query = '''
 (call_expression function: (identifier) @name (#eq? @name "fetch")) @here
 '''
 ```
 
-`query` is a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), and `@here` marks the code that breaks the rule. Your agent can write these for you. A rule can also have:
+`query` is a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), and `@here` marks the place to count. Your agent can write these for you. If your compiler or linter checks it already, write `checked_by = "clippy"` in place of a query. [The skill](skills/steer-codebase/SKILL.md) lists every field.
 
-| Field | What it does |
-| --- | --- |
-| `files`, `except` | Where the rule applies, written as in `.gitignore` |
-| `inside` | A second query. Only code within its `@here` can break the rule |
-| `allowed_per_function` | How many are fine in one function |
-| `include_tests` | Also check tests, demos and benchmarks |
+You can borrow standards too. They are copied, with a note of where they are from, so nobody can change them under you:
 
-`codling check` shows which rules you broke more often. With `--strict`, that fails too. Both versions are checked with your current rules, so when you change direction, it holds the new one right away. `codling fix` tells the agent about your standard.
+```sh
+codling standard add ../other-repo        # everything in its standards/
+codling standard add typescript           # a few that come with Codling
+codling standard remove typescript-any
+```
+
+Standards are separate from health, so going against one does not change power.
+
+### Without anyone there
+
+```sh
+codling steer --allow "cargo clippy"        # decide on one thing, and finish it
+codling steer --job "handling errors"       # say what it is about
+```
+
+It only counts if your tests pass, there is no more debt than before, old code went away, and agents are told. Name each command the agent may run with `--allow`, such as your linter.
 
 ## With any agent over MCP
 
@@ -139,7 +152,7 @@ Codling never blocks anyone by default. This adds a summary to each pull request
 - uses: davidlbowman/codling@main
 ```
 
-Teams that want a gate can set `strict: true`, which fails when any debt gets worse or a rule is broken more often.
+Teams that want a gate can set `strict: true`, which fails when any debt gets worse or a change adds code that goes against a standard.
 
 ## Settings
 

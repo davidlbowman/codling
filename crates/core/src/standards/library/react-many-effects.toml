@@ -1,0 +1,17 @@
+job = "Running effects in components"
+use = "few-effects"
+why = "More than 3 useEffect calls in one component are hard to follow, because each can trigger the others"
+languages = ["javascript", "typescript", "tsx"]
+
+[ways.few-effects]
+how = "Move effects that belong together into a custom hook, and remove the ones that only compute values"
+
+[ways.many-effects]
+how = "more than 3 `useEffect` in one component"
+allowed_per_function = 3
+query = '''
+(call_expression function: [
+  (identifier) @name
+  (member_expression property: (property_identifier) @name)
+] (#eq? @name "useEffect")) @here
+'''

@@ -3,10 +3,12 @@
 
 use crate::agent::{Agent, Attempt, Goal, Outcome, SKILL, Task, Tests};
 use crate::args::SteerArgs;
+use crate::output::print;
 use crate::repo::Repo;
+use crate::reports::standards::measure;
 use crate::screen::advise;
 use anyhow::Result;
-use codling_core::snapshot;
+use codling_core::{Standards, snapshot};
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -25,7 +27,8 @@ pub fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
 
-    let agent = Agent::new(args.agent.as_deref(), test)?.allow(&args.allow);
+    let agent = Agent::new(args.agent.as_deref(), test)?;
+    let agent = agent.allow(&["codling standard".into()]).allow(&args.allow);
     let task = Task {
         goal: if args.plan { Goal::Plan } else { Goal::OneWay },
         prompt: &prompt,
@@ -43,9 +46,16 @@ pub fn run(repo: &Repo, args: &SteerArgs) -> Result<ExitCode> {
             false
         }
     };
+    let mut advice = Vec::new();
+    if matches!(attempt.outcome, Outcome::Planned) {
+        let report = measure(repo, &Standards::read(&repo.root)?)?;
+        print(|out| report.write(out, 0))?;
+        advice.extend(report.how_to_decide());
+    }
     println!("{}", attempt.describe_time(started.elapsed(), &tests));
     if !attempt.changes.paths(repo)?.is_empty() {
-        advise(&attempt.changes.look_and_undo(is_good));
+        advice.extend(attempt.changes.look_and_undo(is_good));
+        advise(&advice);
     }
 
     let mut facts = attempt.facts(repo, started.elapsed(), &tests)?;
@@ -66,18 +76,23 @@ fn write_prompt(args: &SteerArgs, test: Option<&str>, start: &str) -> String {
          where it says to ask, decide yourself.\n\n{job}\n\n"
     );
     if args.plan {
-        prompt += "Do steps 1 and 2 only. Change no files. End with the table, and one line \
-                   that says which choice you would make first and why.\n";
+        prompt += "Do steps 1 and 2 only. Write one file in standards/ for each of the three jobs \
+                   that matter most, or fewer, and leave out `use`, because a person decides. \
+                   Run `codling standard` to see that each one works and its counts are right. \
+                   Change no other files. End with one line for each job: which way you would \
+                   choose, and why. Codling shows the counts itself.\n";
     } else {
         prompt += &format!(
             "Then make one choice, and only one: the first in that order that you can finish now. \
-             Do steps 3 and 4 for it until no old code is left.\n\n\
+             Do steps 3 and 4 for it until no old code is left. If a standard there already has old places left, finish that \
+             one instead.\n\n\
              - Change only what the choice needs. Add no features, and change no behavior except \
              a bug that the choice is there to stop. Name each one you stopped.\n\
-             - The choice has to be in the file agents always read, and a check has to fail when \
-             someone goes against it. Prove that once by breaking the rule, then undo that.\n\
-             - Leave the limits, `ignore` and `test` in codling.toml, and ignore files, as they \
-             are.\n\
+             - The choice has to be in a file in standards/, and its old places have to go down. \
+             Run `codling standard sync` so that agents know. If another tool checks it, prove \
+             that once by breaking the rule, then undo that.\n\
+             - Leave codling.toml, ignore files and the standards there already as they are, \
+             unless you finish one of those.\n\
              - Run `codling check --base {start}` when you are done. Debt should not be worse.\n\
              - Do not commit, stash or undo anything that was there before you.\n\
              - End with at most eight short lines: what you chose and why, how many places you \

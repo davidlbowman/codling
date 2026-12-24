@@ -1,0 +1,13 @@
+job = "Depending on commands"
+use = "commands-last"
+why = "Code that commands share cannot depend on one of them"
+languages = ["rust"]
+files = ["crates/cli/src/"]
+
+[ways.commands-last]
+how = "Let only `main.rs` use `commands`"
+
+[ways.from-below]
+how = "a `use` of `crate::commands` anywhere else"
+query = '((use_declaration) @here (#match? @here "crate::commands"))'
+except = ["crates/cli/src/commands/"]

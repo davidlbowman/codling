@@ -2,6 +2,7 @@
 
 mod attempt;
 mod changes;
+mod instructions;
 mod judge;
 mod program;
 mod stream;
@@ -9,6 +10,7 @@ mod tests;
 
 pub use attempt::{Attempt, Task};
 pub use changes::Changes;
+pub use instructions::{describe, is_outdated, sync};
 pub use judge::{Goal, Outcome};
 pub use program::Agent;
 pub use tests::Tests;

@@ -1,0 +1,19 @@
+job = "Loading data in components"
+use = "data-library"
+why = "Fetching in an effect needs its own handling of races, errors, loading and caching"
+languages = ["javascript", "typescript", "tsx"]
+
+[ways.data-library]
+how = "Load data with your framework or a data library"
+
+[ways.fetch-in-effect]
+how = "`fetch` inside `useEffect`"
+query = '''
+(call_expression function: (identifier) @name (#eq? @name "fetch")) @here
+'''
+inside = '''
+(call_expression function: [
+  (identifier) @name
+  (member_expression property: (property_identifier) @name)
+] (#eq? @name "useEffect")) @here
+'''

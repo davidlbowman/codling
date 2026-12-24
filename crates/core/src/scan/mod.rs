@@ -20,7 +20,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 /// Goes up whenever the shape or meaning of [`Scan`] changes.
-pub const SCHEMA_VERSION: u32 = 5;
+pub const SCHEMA_VERSION: u32 = 6;
 
 const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
 

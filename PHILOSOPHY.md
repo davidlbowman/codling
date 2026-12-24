@@ -30,4 +30,4 @@ This is where Codling starts, not a standard for everyone. Your codebase should 
 
 Agents change quickly, so every belief here can go. It should go when an experiment with current agents says so: the same task in two versions of a repo, comparing success, what broke and how long it took. Number 7 will probably be the first.
 
-The same goes for your codebase. Choosing a new direction should be a normal thing to do: change the rule, move the old code over, and the check holds the new line.
+The same goes for your codebase. Choosing a new direction should be a normal thing to do: change the standard, move the old code over, and the check holds the new line.

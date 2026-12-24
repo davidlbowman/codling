@@ -1,7 +1,8 @@
+//! Finds code that does something in one particular way.
+
 use crate::Language;
 use crate::languages::first_line;
 use crate::settings::PathPatterns;
-use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io;
 use tree_sitter::{Node, Query, QueryCursor, StreamingIterator};
@@ -9,100 +10,58 @@ use tree_sitter::{Node, Query, QueryCursor, StreamingIterator};
 /// The capture that marks the code a query is about.
 const MARK: &str = "here";
 
-/// A rule as people write it.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct RuleSource {
-    pub name: String,
-    /// Why it is a problem.
-    why: String,
-    /// What to do instead.
-    fix: String,
-    languages: Vec<Language>,
-    /// A tree-sitter query. `@here` marks what breaks the rule.
-    query: String,
-    /// Another query. Only code within its `@here` can break the rule.
-    #[serde(default)]
-    inside: Option<String>,
-    /// Allow this many in each function.
-    #[serde(default)]
-    allowed_per_function: usize,
-    /// Only these paths, written as in `.gitignore`. All of them if empty.
-    #[serde(default)]
-    files: Vec<String>,
-    /// Paths where it is fine.
-    #[serde(default)]
-    except: Vec<String>,
-    /// Tests, demos and benchmarks are left out unless this is set.
-    #[serde(default)]
-    include_tests: bool,
-}
-
-/// One best practice.
+/// Where one way of doing something is used.
 #[derive(Debug)]
-pub struct Rule {
-    /// Its adapter and name, such as `react/many-states`.
-    pub id: String,
-    pub why: String,
-    pub fix: String,
+pub(super) struct Pattern {
     queries: HashMap<Language, Queries>,
     allowed_per_function: usize,
-    files: Option<PathPatterns>,
     except: PathPatterns,
-    include_tests: bool,
 }
 
 /// Queries only work with the language they were made for.
 #[derive(Debug)]
 struct Queries {
-    broken: Query,
+    found: Query,
     inside: Option<Query>,
 }
 
-impl Rule {
-    pub(super) fn new(id: String, source: RuleSource) -> io::Result<Self> {
-        let fail = |message: String| io::Error::other(format!("rule {id}: {message}"));
-        if source.languages.is_empty() {
-            return Err(fail("name at least one language".into()));
-        }
+/// A pattern as people write it.
+pub(super) struct PatternSource<'a> {
+    pub query: &'a str,
+    pub inside: Option<&'a str>,
+    pub allowed_per_function: usize,
+    pub except: &'a [String],
+}
+
+impl Pattern {
+    pub fn new(source: &PatternSource, languages: &[Language]) -> io::Result<Self> {
         let mut queries = HashMap::new();
-        for language in source.languages {
-            let compile = |text: &str| compile(language, text).map_err(fail);
+        for language in languages {
+            let compile = |text: &str| compile(*language, text).map_err(io::Error::other);
             let pair = Queries {
-                broken: compile(&source.query)?,
-                inside: source.inside.as_deref().map(compile).transpose()?,
+                found: compile(source.query)?,
+                inside: source.inside.map(compile).transpose()?,
             };
-            queries.insert(language, pair);
+            queries.insert(*language, pair);
         }
-        let files = match source.files.as_slice() {
-            [] => None,
-            lines => Some(PathPatterns::new(lines)?),
-        };
         Ok(Self {
-            id,
-            why: source.why,
-            fix: source.fix,
             queries,
             allowed_per_function: source.allowed_per_function,
-            files,
-            except: PathPatterns::new(&source.except)?,
-            include_tests: source.include_tests,
+            except: PathPatterns::new(source.except)?,
         })
     }
 
-    pub(super) fn applies_to(&self, path: &str, language: Language, is_test: bool) -> bool {
-        self.queries.contains_key(&language)
-            && (self.include_tests || !is_test)
-            && self.files.as_ref().is_none_or(|f| f.matches(path))
-            && !self.except.matches(path)
-    }
-
-    /// Lines that break the rule. When some are allowed in each function, only
-    /// the ones beyond that count.
-    pub(super) fn broken_lines(&self, root: Node, language: Language, source: &[u8]) -> Vec<usize> {
-        let queries = &self.queries[&language];
+    /// Lines that match. When some are allowed in each function, only the ones
+    /// beyond that count.
+    pub fn lines(&self, path: &str, root: Node, language: Language, source: &[u8]) -> Vec<usize> {
+        let Some(queries) = self.queries.get(&language) else {
+            return Vec::new();
+        };
+        if self.except.matches(path) {
+            return Vec::new();
+        }
         let is_function = |node| language.rules().is_some_and(|r| (r.is_function)(node));
-        let mut found = marked(&queries.broken, root, source);
+        let mut found = marked(&queries.found, root, source);
         if let Some(inside) = &queries.inside {
             let around: HashSet<usize> = marked(inside, root, source)
                 .iter()

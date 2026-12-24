@@ -1,0 +1,7 @@
+job = "Keeping core deterministic"
+use = "no-clock"
+why = "The same commit has to give the same answer, and only the cli talks to people"
+checked_by = "clippy, with crates/core/clippy.toml"
+
+[ways.no-clock]
+how = "Core never reads the time, uses randomness or the network, or prints"

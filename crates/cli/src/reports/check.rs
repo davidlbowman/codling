@@ -1,11 +1,12 @@
 //! What changed in the debt and the standard since another commit.
 
+use crate::agent::is_outdated;
 use crate::output::{Out, write_first};
 use crate::repo::Repo;
 use anyhow::{Context, Result};
 use codling_core::{
-    Assessment, Change, CommitScanner, Comparison, RuleChange, SCHEMA_VERSION, Standard,
-    branch_start, compare, compare_rules, format_debt, format_power,
+    Assessment, Change, CommitScanner, Comparison, SCHEMA_VERSION, StandardChange, Standards,
+    branch_start, compare, format_debt, format_power,
 };
 use codling_telemetry::{in_span, join};
 use serde::Serialize;
@@ -13,6 +14,8 @@ use std::cmp::Ordering;
 
 const CHANGES_SHOWN: usize = 20;
 const SHORT_HASH: usize = 10;
+const OUTDATED: &str =
+    "Your agents do not know your standards as they are now. Run `codling standard sync`.";
 
 #[derive(Serialize)]
 pub struct CheckReport {
@@ -20,14 +23,18 @@ pub struct CheckReport {
     base: String,
     #[serde(flatten)]
     pub comparison: Comparison,
-    /// Rules of the team's standard that are broken more or less often.
-    pub standard: Vec<RuleChange>,
+    /// Standards with more or fewer old places than before.
+    pub standards: Vec<StandardChange>,
+    /// The files that agents read say something else than the standards do.
+    pub instructions_outdated: bool,
 }
 
 impl CheckReport {
     pub fn got_worse(&self) -> bool {
-        let breaks_more = |rule: &RuleChange| rule.after > rule.before;
-        !self.comparison.worse.is_empty() || self.standard.iter().any(breaks_more)
+        let slipped = |change: &StandardChange| change.after > change.before;
+        !self.comparison.worse.is_empty()
+            || self.standards.iter().any(slipped)
+            || self.instructions_outdated
     }
 }
 
@@ -48,14 +55,14 @@ pub fn check(repo: &Repo, base: Option<&str>) -> Result<CheckReport> {
         || repo.scan(),
     );
     let (before, after) = (before?, after?);
-    let standard = Standard::read(root, settings)?;
-    let (broken_before, broken_after) = join(
+    let standards = Standards::read(root)?;
+    let (places_before, places_after) = join(
         || {
-            in_span("standard in commit", || {
-                standard.check_commit(root, &base, settings)
+            in_span("standards in commit", || {
+                standards.places_in_commit(root, &base, settings)
             })
         },
-        || in_span("standard on disk", || standard.check_disk(root, settings)),
+        || in_span("standards on disk", || standards.places(root, settings)),
     );
     let comparison = compare(
         &Assessment::new(&before, &settings.limits),
@@ -65,7 +72,8 @@ pub fn check(repo: &Repo, base: Option<&str>) -> Result<CheckReport> {
         schema_version: SCHEMA_VERSION,
         base,
         comparison,
-        standard: compare_rules(&broken_before?, &broken_after?),
+        standards: standards.compare(&places_before?, &places_after?),
+        instructions_outdated: is_outdated(root, &standards),
     })
 }
 
@@ -97,10 +105,10 @@ fn sections(c: &Comparison) -> impl Iterator<Item = (&'static str, &[Change])> {
         .filter(|(_, changes)| !changes.is_empty())
 }
 
-fn describe_rule(change: &RuleChange) -> String {
+fn describe_standard(change: &StandardChange) -> String {
     format!(
-        "{}  broken in {} -> {} places",
-        change.rule, change.before, change.after
+        "{}  {} -> {} old places",
+        change.standard, change.before, change.after
     )
 }
 
@@ -124,13 +132,16 @@ pub fn write_text(out: Out, report: &CheckReport) -> Result<()> {
         writeln!(out, "\n{title}, in limits over")?;
         write_first(out, CHANGES_SHOWN, changes.iter().map(describe))?;
     }
-    if !report.standard.is_empty() {
-        writeln!(out, "\nYour standard")?;
+    if !report.standards.is_empty() {
+        writeln!(out, "\nYour standards")?;
         write_first(
             out,
             CHANGES_SHOWN,
-            report.standard.iter().map(describe_rule),
+            report.standards.iter().map(describe_standard),
         )?;
+    }
+    if report.instructions_outdated {
+        writeln!(out, "\n{OUTDATED}")?;
     }
     Ok(())
 }
@@ -151,14 +162,17 @@ pub fn write_markdown(out: Out, report: &CheckReport) -> Result<()> {
         write_first(out, CHANGES_SHOWN, changes.iter().map(describe))?;
         writeln!(out, "```")?;
     }
-    if !report.standard.is_empty() {
-        writeln!(out, "\n**Your standard**\n\n```text")?;
+    if !report.standards.is_empty() {
+        writeln!(out, "\n**Your standards**\n\n```text")?;
         write_first(
             out,
             CHANGES_SHOWN,
-            report.standard.iter().map(describe_rule),
+            report.standards.iter().map(describe_standard),
         )?;
         writeln!(out, "```")?;
+    }
+    if report.instructions_outdated {
+        writeln!(out, "\n{OUTDATED}")?;
     }
     Ok(())
 }

@@ -5,7 +5,7 @@ branding:
   color: green
 inputs:
   strict:
-    description: Fail when any debt gets worse or a rule is broken more often. Off by default, because Codling informs and does not block
+    description: Fail when any debt gets worse or a change goes against a standard. Off by default, because Codling informs and does not block
     default: "false"
   version:
     description: Version of codling-cli on npm

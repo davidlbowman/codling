@@ -1,0 +1,28 @@
+job = "Declaring components"
+use = "top-level"
+why = "A component declared inside another is a new one on every render, so it loses its state"
+languages = ["javascript", "tsx"]
+
+[ways.top-level]
+how = "Move the inner component out and pass it what it needs as props"
+
+[ways.nested]
+how = "a component inside another"
+query = '''
+([
+  (function_declaration name: (identifier) @name body: (statement_block (return_statement
+    [(jsx_element) (jsx_self_closing_element) (parenthesized_expression [(jsx_element) (jsx_self_closing_element)])])))
+  (variable_declarator name: (identifier) @name value: (arrow_function body:
+    [(jsx_element) (jsx_self_closing_element) (parenthesized_expression [(jsx_element) (jsx_self_closing_element)])]))
+  (variable_declarator name: (identifier) @name value: (arrow_function body: (statement_block (return_statement
+    [(jsx_element) (jsx_self_closing_element) (parenthesized_expression [(jsx_element) (jsx_self_closing_element)])]))))
+] @here
+(#match? @name "^[A-Z]"))
+'''
+inside = '''
+([
+  (function_declaration name: (identifier) @name)
+  (variable_declarator name: (identifier) @name value: (arrow_function))
+] @here
+(#match? @name "^[A-Z]"))
+'''

@@ -43,16 +43,16 @@ Inside `crates/core/src`, data flows one way:
 3. `scan` measures every file on disk or in a commit.
 4. `debt` finds the four kinds of debt and adds them up.
 5. `work_orders` ranks debt and says how to fix it, using `git` history.
-6. `standard` checks the rules a team chose. It has no effect on debt.
+6. `standards` counts how each job is done, and what goes against what a team chose. It has no effect on debt.
 7. `timeline` and `compare` look at debt over time and between versions.
 
 Inside `crates/cli/src`, commands sit on top and never use each other. What they share is below them:
 
-- `reports` works out what `check` and `next` say, for people, agents and MCP.
-- `agent` sends a coding agent, runs the tests and judges the work. There is one judge for every command.
+- `reports` works out what `check`, `next` and `standard` say, for people, agents and MCP.
+- `agent` sends a coding agent, runs the tests, judges the work, and tells agents about the standards. There is one judge for every command.
 - `creature` draws what several commands show.
 
-`standard/codling.toml` holds these as rules. `make check` and CI fail when a change breaks one, or adds debt.
+`standards/` has these as files, and `codling standard` shows them. `make check` and CI fail when a change goes against one, or adds debt.
 
 ## Rules
 
@@ -62,9 +62,9 @@ Inside `crates/cli/src`, commands sit on top and never use each other. What they
 - **Test ideas on real repos.** Before and after changing `work_orders/rank.rs`, run `make eval`.
 - **Raise the version when results change:** `SCHEMA_VERSION` for JSON output, and the `CACHE_VERSION` next to each cache.
 
-## Adding a rule or adapter
+## Adding a standard to the library
 
-Built-in adapters are in `crates/core/src/standard/adapters`, in the same format people write. Add new ones to `BUILT_IN` in `adapter.rs`, and cover each rule in `crates/core/tests/standard.rs`. Leave out what common linters already do well.
+The library is in `crates/core/src/standards/library`, in the same format people write. List new ones in `library.rs`, and cover each in `crates/core/tests/standards.rs`. Keep it small, and leave out what common linters already do well.
 
 ## Adding a language
 

@@ -1,0 +1,12 @@
+job = "Sharing code between commands"
+use = "below"
+why = "When commands use each other, changing one can break another"
+languages = ["rust"]
+files = ["crates/cli/src/commands/"]
+
+[ways.below]
+how = "Put it in `agent`, `reports` or `creature`, below the commands"
+
+[ways.from-a-command]
+how = "a `use` of another command"
+query = '((use_declaration) @here (#match? @here "super::[a-z{]|crate::commands"))'
