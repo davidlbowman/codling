@@ -1,13 +1,16 @@
 use super::git;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Saves the files as they are now, with uncommitted and new ones, as a commit
 /// that is on no branch. Your files, branches and staged changes stay the same,
 /// and git deletes it by itself after some weeks.
 pub fn snapshot(root: &Path) -> io::Result<String> {
-    let path = |name: &str| git(root, &["rev-parse", "--git-path", name]).map(|p| root.join(p));
+    // Full paths as git writes them. On Windows it cannot read the ones that
+    // Rust makes.
+    let absolute = ["rev-parse", "--path-format=absolute", "--git-path"];
+    let path = |name: &str| git(root, &[&absolute[..], &[name]].concat()).map(PathBuf::from);
     let index = path("index")?;
     let own_index = path(&format!("codling-index-{}", std::process::id()))?;
     // Starting from the real one saves git from reading every file again.
