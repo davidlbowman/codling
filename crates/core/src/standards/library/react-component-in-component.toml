@@ -1,5 +1,4 @@
-# A component declared inside another is a new one on every render, so it loses its
-# state. Move it out and pass it what it needs.
+intent = "A component keeps its state. One declared inside another is new on every render, so it is moved out and gets props."
 ban = ["nested-component"]
 
 [find.nested-component]

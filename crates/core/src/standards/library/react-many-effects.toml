@@ -1,5 +1,4 @@
-# Many effects in one component can trigger each other. Move the ones that belong
-# together into a custom hook.
+intent = "Effects do not trigger each other in ways nobody can follow. Ones that belong together are in a custom hook."
 ban = ["more-than-3-effects"]
 
 [find.more-than-3-effects]

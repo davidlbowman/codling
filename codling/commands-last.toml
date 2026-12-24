@@ -1,4 +1,4 @@
-# Code that commands share cannot depend on one of them.
+intent = "Code that commands share does not depend on any one of them."
 in = ["crates/cli/src"]
 except = ["crates/cli/src/main.rs", "crates/cli/src/commands"]
 ban = ["crate::commands"]

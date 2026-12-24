@@ -1,4 +1,4 @@
-# It runs scripts that someone else may have written.
+intent = "Nobody can run their own scripts on our pages."
 ban = ["dangerouslySetInnerHTML"]
 
 [find.dangerouslySetInnerHTML]

@@ -1,4 +1,4 @@
-# It hides every error on the next line, including ones added later. Use @ts-expect-error.
+intent = "No type error is hidden for good. An expected one uses @ts-expect-error with a reason."
 ban = ["ts-ignore"]
 
 [find.ts-ignore]

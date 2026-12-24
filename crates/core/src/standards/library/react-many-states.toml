@@ -1,4 +1,4 @@
-# State that changes together can disagree. Group it in useReducer or a custom hook.
+intent = "State that changes together cannot disagree. It is grouped in useReducer or a custom hook."
 ban = ["more-than-5-states"]
 
 [find.more-than-5-states]

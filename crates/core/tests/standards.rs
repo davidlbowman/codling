@@ -74,6 +74,7 @@ let d: Many = \"any\";
 }
 
 const OUTPUT: &str = r#"
+intent = "i"
 in = ["*.py"]
 except = ["scripts/"]
 use = "logger"
@@ -139,6 +140,11 @@ fn a_standard_that_cannot_be_enforced_is_refused() {
         (query("@here", "@there"), "the query has no @here"),
         (query("[\"python\"]", "[]"), "at least one of `languages`"),
         (query("use = \"logger\"", ""), "nothing uses logger"),
+        (query("\"i\"", "\" \""), "say what it is for in `intent`"),
+        (
+            query("\"i\"", "\"a\\nb\""),
+            "`intent` has to fit on one line",
+        ),
         ("in = [\"src\"]".into(), "it enforces nothing"),
         ("use = \"std::fs\"".into(), "it enforces nothing"),
         ("ban = [\"fetch\"]".into(), "only follow full names in Rust"),
@@ -160,10 +166,14 @@ fn a_standard_that_cannot_be_enforced_is_refused() {
             "unknown field `why`",
         ),
     ] {
+        let text = match text.contains("intent") {
+            true => text,
+            false => format!("intent = \"i\"\n{text}"),
+        };
         let message = Standard::parse("x", &text).unwrap_err().to_string();
         assert!(message.contains(expected), "{message}");
     }
-    assert!(Standard::parse("x", "check = \"true\"").is_ok());
+    assert!(Standard::parse("x", "intent = \"i\"\ncheck = \"true\"").is_ok());
 }
 
 fn rewritten(standard: &str, path: &str, source: &str) -> Option<(String, usize)> {
@@ -175,6 +185,7 @@ fn rewritten(standard: &str, path: &str, source: &str) -> Option<(String, usize)
 }
 
 const FETCH: &str = r#"
+intent = "i"
 ban = ["fetch"]
 
 [find.fetch]
@@ -222,6 +233,7 @@ fn code_it_cannot_move_safely_is_left_alone() {
 #[test]
 fn tests_next_to_the_code_are_left_out() {
     let standard = r#"
+intent = "i"
 ban = ["old"]
 [find.old]
 languages = ["rust"]

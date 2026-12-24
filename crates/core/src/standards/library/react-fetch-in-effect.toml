@@ -1,5 +1,4 @@
-# Fetching in an effect needs its own handling of races, errors and caching. Load data
-# with your framework or a data library.
+intent = "Races, errors, loading and caching are handled in one place, by a framework or a data library."
 ban = ["fetch-in-effect"]
 
 [find.fetch-in-effect]

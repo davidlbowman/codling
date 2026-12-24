@@ -99,10 +99,12 @@ For that, a standard says what goes in its place, with `swap` or `rewrite`. The 
 
 **5. Grow.** Add the next one. When you find a better way, choose it, and the old choice becomes the old code.
 
-Each standard is one file, so adding or deleting the file is all it takes. It is data, not advice: the same code always gives the same answer, and no AI decides what counts.
+Each standard is one file, so adding or deleting the file is all it takes. The `intent` is for people to agree on. The rest is what Codling enforces: the same code always gives the same answer, and no AI decides what counts.
 
 ```toml
 # codling/clock.toml
+intent = "Tests control the time, because code never reads it directly."
+
 in = ["crates/*/src"]
 use = "crate::clock::now"
 ban = ["std::time::Instant::now"]

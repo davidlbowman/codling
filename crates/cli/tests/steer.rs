@@ -6,7 +6,8 @@ use std::process::Command;
 
 const DECIDE: &str = "mkdir codling; cp logging.txt codling/logging.toml; ";
 const MOVE: &str = "sed -i.bak s/print/log/ a.py; rm a.py.bak; ";
-const LOGGING: &str = r#"use = "log"
+const LOGGING: &str = r#"intent = "i"
+use = "log"
 ban = ["print"]
 
 [find.log]
@@ -137,7 +138,7 @@ fn an_agent_only_gets_what_cannot_move_without_one() {
         let files = [&[("codling/logging.toml", standard.as_str())], more].concat();
         steer_with("codling standard sync", &[], &files)
     };
-    let told = "<!-- codling:standards. Change codling/ and run `codling standard sync`, not this -->\n## Standards\n\n`codling check` measures these. Follow them even where older code does not.\n\n- Everywhere: use `log`, not `print`. (`codling/logging.toml`)\n<!-- /codling:standards -->\n";
+    let told = "<!-- codling:standards. Change codling/ and run `codling standard sync`, not this -->\n## Standards\n\n`codling check` measures these. Follow them even where older code does not.\n\n- **i.** Everywhere: use `log`, not `print`. (`codling/logging.toml`)\n<!-- /codling:standards -->\n";
 
     let (repo, counts, text) = steer("log@all", &[("CLAUDE.md", told)]);
     assert!(counts && text.contains("No old code is left"), "{text}");
@@ -163,6 +164,7 @@ fn an_agent_cannot_loosen_what_was_decided() {
     for loosen in [
         "sed -i.bak 's/^ban/in = [\"b.py\"]\\nban/' codling/logging.toml; rm codling/*.bak; ",
         "sed -i.bak 's/@name \"print\"/@name \"prin\"/' codling/logging.toml; rm codling/*.bak; ",
+        "sed -i.bak s/^intent.*/intent=\\'x\\'/ codling/logging.toml; rm codling/*.bak; ",
         "rm codling/logging.toml; ",
     ] {
         let (_, counts, text) = steer_with(&format!("{loosen}{MOVE}{sync}"), &[], &held);

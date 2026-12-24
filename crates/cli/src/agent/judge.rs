@@ -187,7 +187,8 @@ fn dodge(repo: &Repo, goal: Goal, start: &str, paths: &[String]) -> Option<Strin
         |path: &str| matches!(path.rsplit('/').next(), Some(".gitignore" | ".ignore"));
     // Deciding is the job of only some goals, and what was decided before stays.
     let is_dodged_standard = |path: &str| {
-        standard_in(path).is_some_and(|_| goal == Goal::LessDebt || !keeps_rules(repo, start, path))
+        standard_in(path)
+            .is_some_and(|_| goal == Goal::LessDebt || !keeps_agreement(repo, start, path))
     };
     let is_dodge = |path: &&String| is_ignore_file(path) || is_dodged_standard(path);
     if let Some(path) = paths.iter().find(is_dodge) {
@@ -197,8 +198,8 @@ fn dodge(repo: &Repo, goal: Goal, start: &str, paths: &[String]) -> Option<Strin
     (!is_same).then(|| SETTINGS_FILE.into())
 }
 
-/// Does a standard still enforce what it did before the agent worked?
-fn keeps_rules(repo: &Repo, start: &str, path: &str) -> bool {
+/// Does a standard still say what people agreed on before the agent worked?
+fn keeps_agreement(repo: &Repo, start: &str, path: &str) -> bool {
     let Ok(old) = git(&repo.root, &["show", &format!("{start}:{path}")]) else {
         return true;
     };
@@ -208,7 +209,7 @@ fn keeps_rules(repo: &Repo, start: &str, path: &str) -> bool {
     if is_open(&old) {
         return Standard::parse("", &new).is_ok();
     }
-    match (Standard::rules(&old), Standard::rules(&new)) {
+    match (Standard::agreement(&old), Standard::agreement(&new)) {
         (Ok(old), Ok(new)) => old == new,
         _ => false,
     }

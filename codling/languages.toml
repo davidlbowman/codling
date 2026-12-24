@@ -1,6 +1,4 @@
-# Adding a language should not mean searching for every place that treats one
-# differently. Ask a question in `Rules`, and answer it in each language's file.
-# Only the creature may, for its colors.
+intent = "Adding a language means writing one file, not searching for every place that treats one differently. Only the creature may, for its colors."
 in = ["crates/core/src", "crates/cli/src"]
 except = ["crates/core/src/languages"]
 ban = ["codling_core::Language::*"]

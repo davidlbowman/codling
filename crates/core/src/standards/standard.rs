@@ -13,6 +13,7 @@ use std::io;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StandardSource {
+    intent: String,
     from: Option<String>,
     #[serde(rename = "in", default)]
     within: Vec<String>,
@@ -49,6 +50,9 @@ struct FindSource {
 pub struct Standard {
     /// The name of its file.
     pub name: String,
+    /// What people agreed on and why, in their words. It has no effect on what
+    /// counts.
+    pub intent: String,
     /// Where it was copied from.
     pub from: Option<String>,
     /// Paths it is about, written as in `.gitignore`. All of them if empty.
@@ -106,6 +110,7 @@ impl Standard {
         let ways = names.map(|way| source.way(way).map_err(|e| fail(format!("{way}: {e}"))));
         Ok(Self {
             name: name.to_string(),
+            intent: source.intent.trim().to_string(),
             ways: ways.collect::<io::Result<_>>()?,
             is_open: !source.options.is_empty(),
             within_patterns: PathPatterns::new(&source.within)?,
@@ -119,9 +124,9 @@ impl Standard {
         })
     }
 
-    /// Only what a standard enforces, to tell if someone changed that. How old
-    /// code moves does not matter.
-    pub fn rules(text: &str) -> io::Result<toml::Table> {
+    /// What people agreed on, to tell if someone changed that. How old code moves
+    /// is not part of it.
+    pub fn agreement(text: &str) -> io::Result<toml::Table> {
         let mut table: toml::Table = toml::from_str(text).map_err(io::Error::other)?;
         table.remove("from");
         table.remove("swap");
@@ -154,6 +159,12 @@ impl Standard {
 impl StandardSource {
     /// Every line has to do something.
     fn problem(&self) -> Option<String> {
+        if self.intent.trim().is_empty() {
+            return Some("say what it is for in `intent`, so people can agree on it".into());
+        }
+        if self.intent.trim().contains('\n') {
+            return Some("`intent` has to fit on one line".into());
+        }
         let is_decided = self.chosen.is_some() || !self.ban.is_empty();
         if !self.options.is_empty() && is_decided {
             return Some("`options` is for before deciding. Then it is `use` and `ban`".into());

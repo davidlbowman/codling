@@ -5,6 +5,7 @@ use std::fs;
 use std::process::Command;
 
 const CLIENT: &str = r#"# Ask the platform team.
+intent = "Errors are handled once."
 options = ["old", "new"]
 
 [find.old]
@@ -64,11 +65,10 @@ fn it_goes_from_mixed_to_chosen_to_held_to_changed() {
     assert!(chosen.contains("2 places left"), "{chosen}");
     assert!(chosen.contains("a.py:1") && !chosen.contains("a.py:3"));
     let file = read(&repo, "codling/client.toml");
-    assert!(file.starts_with("# Ask the platform team.\nuse = \"new\"\nban = [\"old\"]\n"));
-    assert!(
-        read(&repo, "CLAUDE.md")
-            .contains("- Everywhere: use `new`, not `old`. (`codling/client.toml`)")
-    );
+    assert!(file.starts_with("# Ask the platform team.\nintent = \"Errors are handled once.\"\nuse = \"new\"\nban = [\"old\"]\n"));
+    assert!(read(&repo, "CLAUDE.md").contains(
+        "- **Errors are handled once.** Everywhere: use `new`, not `old`. (`codling/client.toml`)"
+    ));
 
     assert!(is_held("old_client()\nnew_client()\nnew_client()\n"));
     assert!(!is_held("old_client()\nold_client()\nold_client()\n"));
@@ -163,10 +163,13 @@ fn old_code_moves_without_an_agent() {
 
 #[test]
 fn another_tool_can_hold_a_standard() {
-    let check = "in = [\"*.py\"]\ncheck = \"grep -q new_client a.py\"\n";
+    let check = "intent = \"i\"\nin = [\"*.py\"]\ncheck = \"grep -q new_client a.py\"\n";
     let repo = TestRepo::with_commit(&[("codling/tool.toml", check), ("a.py", "new_client()\n")]);
     run(&repo, &["standard", "sync"]);
-    assert!(read(&repo, "CLAUDE.md").contains("In `*.py`: `grep -q new_client a.py` has to pass."));
+    assert!(
+        read(&repo, "CLAUDE.md")
+            .contains("- **i.** In `*.py`: `grep -q new_client a.py` has to pass.")
+    );
     run(&repo, &["check", "--strict"]);
     repo.write("a.py", "x = 1\n");
     run(&repo, &["check"]);

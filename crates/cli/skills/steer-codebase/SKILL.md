@@ -43,7 +43,7 @@ Write a file in `codling/` for each of the first few, at most three. List the wa
 
 ```toml
 # codling/clock.toml
-# Tests cannot control the time when code reads it directly.
+intent = "Tests control the time, because code never reads it directly."
 in = ["crates/*/src"]
 options = ["std::time::Instant::now", "crate::clock::now"]
 ```
@@ -54,7 +54,7 @@ For other languages, or for how code looks, describe it with a [tree-sitter quer
 
 ```toml
 # codling/http-client.toml
-# Each fetch handles errors and retries differently.
+intent = "Every request handles errors and retries the same way."
 except = ["src/api"]
 options = ["request", "fetch"]
 
@@ -73,6 +73,7 @@ query = '''
 
 | Field | What it does |
 | --- | --- |
+| `intent` | What the owner wants and why, in one sentence. For people, and never part of what counts |
 | `in`, `except` | Paths, written as in `.gitignore` |
 | `options` | The ways there are, while nobody has decided |
 | `use`, `ban` | What was decided. `use` can be left out |
@@ -84,7 +85,7 @@ query = '''
 | `allowed_per_function` | How many are fine in one function |
 | `rewrite`, `import` | What to write in place of the `@here` code, and a line that needs at the top of the file |
 
-There is no field for a description. A `#` comment can say why, but Codling only holds what the fields say. `languages` can be `csharp`, `go`, `javascript`, `python`, `rattle`, `rust`, `typescript` and `tsx`. Keep queries short. Tests are left out already, also ones in the same file.
+Write the `intent` as what is true once the standard holds, not as a rule. The owner has to agree with it, so ask about it too. Then check that `ban` really stops what the `intent` is about, and say so if it only covers a part. `languages` can be `csharp`, `go`, `javascript`, `python`, `rattle`, `rust`, `typescript` and `tsx`. Keep queries short. Tests are left out already, also ones in the same file.
 
 Run `codling standard --top 20` and open a few of the places. If one should not count, fix the query. Never report a count that you did not check.
 

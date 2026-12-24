@@ -1,2 +1,2 @@
-# Everything in `crates/` ships, and nothing in `dev/` does.
+intent = "Everything in crates/ ships, and nothing in dev/ does."
 check = "dev/ships.sh"

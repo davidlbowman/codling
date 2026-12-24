@@ -1,4 +1,4 @@
-# The same commit has to give the same answer, and only the cli talks to people.
+intent = "The same commit always gives the same answer, and only the cli talks to people."
 in = ["crates/core/src"]
 ban = [
     "std::time::Instant",

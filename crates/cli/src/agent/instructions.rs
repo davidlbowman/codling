@@ -12,8 +12,8 @@ const START: &str =
     "<!-- codling:standards. Change codling/ and run `codling standard sync`, not this -->";
 const END: &str = "<!-- /codling:standards -->";
 
-/// One line for each standard that holds. It is made from what Codling enforces,
-/// so it cannot say anything else.
+/// One line for each standard that holds: what people want, then what Codling
+/// enforces. The second part is made from the rule, so it cannot say anything else.
 pub fn describe(standards: &Standards) -> String {
     let decided = standards.all.iter().filter(|s| !s.is_open);
     decided.map(describe_one).collect::<Vec<_>>().join("\n")
@@ -48,7 +48,11 @@ fn describe_one(standard: &Standard) -> String {
         rules.push(format!("`{check}` has to pass"));
     }
     let file = format!("{STANDARDS_DIRECTORY}/{}.toml", standard.name);
-    format!("- {place}: {}. (`{file}`)", rules.join(", and "))
+    let intent = standard.intent.trim_end_matches('.');
+    format!(
+        "- **{intent}.** {place}: {}. (`{file}`)",
+        rules.join(", and ")
+    )
 }
 
 /// Writes the standards into every instruction file, and returns the names of

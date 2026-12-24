@@ -1,4 +1,4 @@
-# It turns off type checking for everything it touches. Use unknown and check it.
+intent = "The compiler checks every value. What it does not know yet is unknown until we check it."
 ban = ["any"]
 
 [find.any]

@@ -1,4 +1,4 @@
-# `println!` crashes when nobody reads the output anymore, as in `codling | head`.
+intent = "Codling never crashes because nobody reads its output anymore, as in `codling | head`."
 in = ["crates/cli/src"]
 use = "crate::output"
 ban = ["std::println!", "std::print!"]

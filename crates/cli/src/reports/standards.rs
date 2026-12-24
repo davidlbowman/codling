@@ -17,6 +17,7 @@ pub struct StandardsReport {
 #[derive(Serialize)]
 struct Progress {
     name: String,
+    intent: String,
     #[serde(rename = "use")]
     chosen: Option<String>,
     /// Nobody has decided yet.
@@ -45,6 +46,7 @@ pub fn measure(repo: &Repo, standards: &Standards) -> Result<StandardsReport> {
     };
     let measure = |standard: &Standard| Progress {
         name: standard.name.clone(),
+        intent: standard.intent.clone(),
         chosen: standard.chosen.clone(),
         open: standard.is_open,
         check: standard.check.clone(),
@@ -126,6 +128,7 @@ impl StandardsReport {
         };
         let (name, state) = (&standard.name, standard.state());
         writeln!(out, "{mark} {name:<width$}  {state}")?;
+        writeln!(out, "    {}", standard.intent)?;
         if mark == "✓" {
             return Ok(());
         }

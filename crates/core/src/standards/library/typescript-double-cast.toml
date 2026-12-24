@@ -1,4 +1,4 @@
-# It can turn any type into any other, even when that is wrong. Check the value instead.
+intent = "A type is only what we checked. No cast turns any type into any other."
 ban = ["as-unknown-as"]
 
 [find.as-unknown-as]

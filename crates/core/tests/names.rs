@@ -9,7 +9,7 @@ const CLI: &str = "[package]\nname = \"cli\"\n";
 
 /// Lines of `cli/src/a/b.rs` that go against a ban.
 fn lines(ban: &str, code: &str) -> Vec<usize> {
-    let standard = format!("in = [\"cli/src/a/b.rs\"]\nban = [{ban:?}]\n");
+    let standard = format!("intent = \"i\"\nin = [\"cli/src/a/b.rs\"]\nban = [{ban:?}]\n");
     let repo = TestRepo::with_files(&[
         ("codling/s.toml", &standard),
         ("core/Cargo.toml", CORE),
@@ -165,6 +165,7 @@ fn everything_in_a_module_can_be_kept_apart() {
 #[test]
 fn a_swap_changes_every_use_and_its_import() {
     let standard = r#"
+intent = "i"
 in = ["src"]
 except = ["src/new.rs"]
 use = "crate::new::Fresh"
