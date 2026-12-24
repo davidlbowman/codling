@@ -198,7 +198,9 @@ impl StandardSource {
         }
         let mut unused = self.swap.keys().chain(self.find.keys());
         let unused = unused.find(|name| !names.contains(name))?;
-        Some(format!("nothing uses {unused}"))
+        Some(format!(
+            "{unused} has a `swap` or `find`, but is not in `use`, `ban` or `options`"
+        ))
     }
 
     fn way(&self, name: &str) -> io::Result<Way> {

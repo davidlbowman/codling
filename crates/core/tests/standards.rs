@@ -247,7 +247,7 @@ fn a_standard_that_cannot_be_enforced_is_refused() {
         ),
         (query("@here", "@there"), "the query has no @here"),
         (query("[\"python\"]", "[]"), "at least one of `languages`"),
-        (query("use = \"logger\"", ""), "nothing uses logger"),
+        (query("use = \"logger\"", ""), "logger has a `swap`"),
         (query("\"i\"", "\" \""), "say what it is for in `intent`"),
         (
             query("\"i\"", "\"a\\nb\""),

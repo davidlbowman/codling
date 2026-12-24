@@ -1,0 +1,17 @@
+# A rival of fast-hash-maps. Used by 5 of the 39 codebases we read.
+# Needs: cargo add -p codling-core foldhash
+intent = "Core looks things up with foldhash, which hashes well and stays fast."
+in = ["crates/core/src"]
+use = "foldhash::HashMap"
+ban = [
+    "rustc_hash::FxHashMap",
+    "rustc_hash::FxHashMap::default",
+    "rustc_hash::FxHashSet",
+    "rustc_hash::FxHashSet::default",
+]
+
+[swap]
+"rustc_hash::FxHashMap" = "foldhash::HashMap"
+"rustc_hash::FxHashMap::default" = "foldhash::HashMap::default"
+"rustc_hash::FxHashSet" = "foldhash::HashSet"
+"rustc_hash::FxHashSet::default" = "foldhash::HashSet::default"

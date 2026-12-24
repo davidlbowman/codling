@@ -1,0 +1,18 @@
+# A rival of fast-hash-maps. Used by 4 of the 39 codebases we read.
+# Needs: cargo add -p codling-core ahash --features serde
+# It cannot be collected in parallel, so git/history.rs has to collect a Vec first.
+intent = "Core looks things up with ahash, which hashes well and stays fast."
+in = ["crates/core/src"]
+use = "ahash::AHashMap"
+ban = [
+    "rustc_hash::FxHashMap",
+    "rustc_hash::FxHashMap::default",
+    "rustc_hash::FxHashSet",
+    "rustc_hash::FxHashSet::default",
+]
+
+[swap]
+"rustc_hash::FxHashMap" = "ahash::AHashMap"
+"rustc_hash::FxHashMap::default" = "ahash::AHashMap::default"
+"rustc_hash::FxHashSet" = "ahash::AHashSet"
+"rustc_hash::FxHashSet::default" = "ahash::AHashSet::default"

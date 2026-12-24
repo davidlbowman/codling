@@ -2,6 +2,11 @@
 """Races a codebase against itself with one change, and says which is better.
 
     dev/evals/ladder/race.py REPO --change CMD --build CMD --test CMD --run CMD [--run CMD]
+    dev/evals/ladder/race.py REPO --standard FILE --instead-of NAME --build ...
+
+With --standard, the change is what `codling standard move` makes of it, after
+--change if there is one, such as adding a package. --instead-of drops the
+standard that does the same job now.
 
 REPO is only read. Its last commit is copied three times: as it is, as it is
 again, and with the change. CMD is run by sh in the top directory of a copy.
@@ -18,6 +23,7 @@ import json
 import math
 import os
 import random
+import shlex
 import shutil
 import statistics
 import subprocess
@@ -44,6 +50,9 @@ def main():
         list(pool.map(lambda v: prepare(args, copies[v], v), VERSIONS))
     changed = git(copies["changed"], "diff", "HEAD", "--shortstat").strip()
     print(f"{race}\nchange: {changed or 'nothing'}")
+    if args.size:
+        now, after = ((copies[v] / args.size).stat().st_size for v in ("now", "changed"))
+        print(f"size: {now / 1e6:.2f} -> {after / 1e6:.2f} MB  {after / now - 1:+.1%}")
     results = {run: measure(args, run, copies) for run in args.run}
     (race / "samples.json").write_text(json.dumps(results))
     for run, samples in results.items():
@@ -56,20 +65,29 @@ def main():
 def parse():
     parser = argparse.ArgumentParser(usage=__doc__)
     parser.add_argument("repo")
-    parser.add_argument("--change", required=True)
+    parser.add_argument("--change")
+    parser.add_argument("--standard", type=Path, help="a standard to move the code to")
+    parser.add_argument("--instead-of", help="the name of the standard it replaces")
+    parser.add_argument("--size", help="a file that --build makes, to compare its size")
     parser.add_argument("--build", required=True)
     parser.add_argument("--test", required=True)
     parser.add_argument("--run", required=True, action="append")
     parser.add_argument("--seconds", type=float, default=60, help="how long to race, in all")
     parser.add_argument("--keep", default=os.path.expanduser("~/.cache/codling-ladder"))
     parser.add_argument("--keep-copies", action="store_true")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if not args.change and not args.standard:
+        parser.error("say what changes, with --change or --standard")
+    return args
 
 
 def prepare(args, copy, version):
     subprocess.run(["git", "clone", "--quiet", args.repo, copy], check=True)
     if version == "changed":
-        shell(args.change, copy, "the change")
+        if args.change:
+            shell(args.change, copy, "the change")
+        if args.standard:
+            move(args.standard, args.instead_of, copy)
         git(copy, "add", "--all", "--intent-to-add")
     shell(args.build, copy, f"building {version}")
     # The second copy is the same code, so it would pass the same tests.
@@ -77,10 +95,25 @@ def prepare(args, copy, version):
         shell(args.test, copy, f"the tests of {version}")
 
 
+def move(standard, rival, copy):
+    if rival:
+        shell(f"codling standard remove {shlex.quote(rival)}", copy, f"dropping {rival}")
+    name = standard.stem
+    shutil.copy(standard, copy / "codling")
+    shell(f"codling standard move {shlex.quote(name)}", copy, f"moving to {name}")
+    counts = json.loads(shell("codling standard --json", copy, "counting old places"))
+    chosen = next(s["use"] for s in counts["standards"] if s["name"] == name)
+    old = [p for p in counts["places"] if p["standard"] == name and p["way"] != chosen]
+    left = [f"{p['path']}:{p['line']}" for p in old]
+    if left:
+        sys.exit(f"{len(left)} places did not move, so this would race a mix: {left[:10]}")
+
+
 def shell(command, directory, what):
     done = subprocess.run(command, shell=True, cwd=directory, capture_output=True, text=True)
     if done.returncode:
         sys.exit(f"{what} failed\n{(done.stdout + done.stderr)[-4000:]}")
+    return done.stdout
 
 
 def git(directory, *args):
