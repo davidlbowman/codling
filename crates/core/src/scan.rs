@@ -132,7 +132,8 @@ fn is_generated(path: &str, bytes: &[u8]) -> bool {
     }
     let marked = bytes
         .split(|b| *b == b'\n')
-        .take(10)
+        // Markers often sit below a license header.
+        .take(60)
         .map(|line| line.trim_ascii())
         .filter(|l| {
             l.starts_with(b"//")

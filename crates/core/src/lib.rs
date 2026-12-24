@@ -4,10 +4,14 @@
 //! randomness or machine-specific settings feed into it.
 
 mod discover;
+mod history;
 mod language;
 mod measure;
+mod rank;
 mod scan;
 
+pub use history::{Commit, History};
 pub use language::Language;
 pub use measure::{FileMetrics, FunctionMetrics, measure};
+pub use rank::{Finding, Limits, is_test, rank};
 pub use scan::{PackageTotals, SCHEMA_VERSION, Scan, Skipped, Totals, scan};
