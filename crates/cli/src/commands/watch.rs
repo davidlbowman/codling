@@ -23,7 +23,15 @@ pub(crate) fn run(repo: &Repo) -> Result<()> {
     let result = execute!(stdout(), EnterAlternateScreen, cursor::Hide)
         .map_err(Into::into)
         .and_then(|()| animate(home, &updates));
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "what went wrong before this matters more"
+    )]
     let _ = execute!(stdout(), cursor::Show, LeaveAlternateScreen);
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "what went wrong before this matters more"
+    )]
     let _ = terminal::disable_raw_mode();
     result
 }

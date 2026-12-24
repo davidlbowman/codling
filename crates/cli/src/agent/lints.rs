@@ -9,6 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+/// Unless the repo has its own.
+const CLIPPY: &str = "cargo clippy --workspace";
+
 /// Everything else is off, so that nothing else gets fixed.
 const OFF: [&str; 5] = [
     "clippy::all",
@@ -109,9 +112,12 @@ fn clippy(
     // Cargo cannot tell two versions of a package apart, so with one directory it
     // would answer for the wrong one.
     let version = if files == repo.root { "now" } else { "other" };
-    let mut command = Command::new("cargo");
+    let own = repo.settings.clippy.as_deref().unwrap_or(CLIPPY);
+    let mut words = own.split_whitespace();
+    let mut command = Command::new(words.next().context("`clippy` in codling.toml is empty")?);
     command
-        .args(["clippy", "--workspace", "--message-format=json", "--quiet"])
+        .args(words)
+        .args(["--message-format=json", "--quiet"])
         .arg("--manifest-path")
         .arg(files.join("Cargo.toml"))
         .env(
@@ -134,7 +140,8 @@ fn clippy(
             .iter()
             .flat_map(|l| ["-W", l.trim_start_matches("rust::")]),
     );
-    let output = in_span("clippy", || command.output()).context("cannot run cargo clippy")?;
+    let output =
+        in_span("clippy", || command.output()).with_context(|| format!("cannot run `{own}`"))?;
     let messages = String::from_utf8_lossy(&output.stdout);
     let messages: Vec<Value> = messages
         .lines()
@@ -155,7 +162,7 @@ fn clippy(
     }
     let error = messages.iter().find(|m| m["level"] == "error").map(text);
     let error = error.unwrap_or_else(|| String::from_utf8_lossy(&output.stderr).trim().into());
-    ensure!(output.status.success(), "cargo clippy failed: {error}");
+    ensure!(output.status.success(), "`{own}` failed: {error}");
     Ok(messages
         .iter()
         .flat_map(findings)

@@ -9,6 +9,7 @@ use crate::reports::standards::measure;
 use crate::screen::advise;
 use anyhow::Result;
 use codling_core::{Standards, snapshot};
+use std::fmt::Write;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -140,7 +141,8 @@ fn write_prompt(args: &SteerArgs, test: Option<&str>, start: &str) -> String {
                    Change no other files. End with one line for each job: which way you would \
                    choose, and why. Codling shows the counts itself.\n";
     } else {
-        prompt += &format!(
+        write!(
+            prompt,
             "Then make one choice, and only one: the first in that order that you can finish now. \
              Do steps 3 and 4 for it until no old code is left. If a standard there already has old places left, finish that \
              one instead.\n\n\
@@ -157,9 +159,10 @@ fn write_prompt(args: &SteerArgs, test: Option<&str>, start: &str) -> String {
              - Do not commit, stash or undo anything that was there before you.\n\
              - End with at most eight short lines: what you chose and why, how many places you \
              moved, what checks it now, and what you would choose next.\n"
-        );
+        ).expect("a string takes any text");
         if let Some(test) = test {
-            prompt += &format!("- Run the tests with `{test}`. They pass now.\n");
+            writeln!(prompt, "- Run the tests with `{test}`. They pass now.")
+                .expect("a string takes any text");
         }
     }
     prompt + "\n---\n\n" + skill + "\n"

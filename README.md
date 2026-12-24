@@ -179,6 +179,7 @@ name = "Pomry"
 since = "0dff9b7d6a19"        # the commit it hatched on
 branch = "main"
 test = "npm test"              # lets `codling fix` check its work
+clippy = "cargo xwin clippy --workspace --target x86_64-pc-windows-msvc"  # if `cargo clippy` does not work
 ignore = ["legacy/", "*.gen.ts"]
 
 [limits]

@@ -4,7 +4,7 @@
 //! `<home>` stands for the one place that may do a job. `onboard.rs` fills it in.
 
 /// Names and contents, by name.
-pub const LIBRARY: [(&str, &str); 25] = [
+pub const LIBRARY: [(&str, &str); 29] = [
     (
         "react-component-in-component",
         include_str!("library/react-component-in-component.toml"),
@@ -28,15 +28,27 @@ pub const LIBRARY: [(&str, &str); 25] = [
     ("rust-clock", include_str!("library/rust-clock.toml")),
     ("rust-database", include_str!("library/rust-database.toml")),
     (
+        "rust-dropped-errors",
+        include_str!("library/rust-dropped-errors.toml"),
+    ),
+    (
         "rust-environment",
         include_str!("library/rust-environment.toml"),
     ),
     ("rust-exit", include_str!("library/rust-exit.toml")),
+    (
+        "rust-explained-exceptions",
+        include_str!("library/rust-explained-exceptions.toml"),
+    ),
     ("rust-files", include_str!("library/rust-files.toml")),
     ("rust-http", include_str!("library/rust-http.toml")),
     (
         "rust-needless-copies",
         include_str!("library/rust-needless-copies.toml"),
+    ),
+    (
+        "rust-needless-work",
+        include_str!("library/rust-needless-work.toml"),
     ),
     ("rust-printing", include_str!("library/rust-printing.toml")),
     (
@@ -48,6 +60,10 @@ pub const LIBRARY: [(&str, &str); 25] = [
         include_str!("library/rust-processes.toml"),
     ),
     ("rust-random", include_str!("library/rust-random.toml")),
+    (
+        "rust-same-order",
+        include_str!("library/rust-same-order.toml"),
+    ),
     (
         "rust-shared-data",
         include_str!("library/rust-shared-data.toml"),

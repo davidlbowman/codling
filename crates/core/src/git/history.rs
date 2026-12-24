@@ -146,6 +146,10 @@ fn read_changes(root: &Path, commits: &[&str]) -> io::Result<FxHashMap<String, C
         .collect::<io::Result<_>>()?;
     changes.extend(batches.into_iter().flatten());
     if let Some(path) = cache {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "without a cache it is only slower"
+        )]
         let _ = write_json_lines(&path, &changes);
     }
     Ok(changes)

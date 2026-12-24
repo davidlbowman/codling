@@ -1,0 +1,4 @@
+from = "codling 0.0.2"
+# Enforced by ruff and typst.
+intent = "Results never depend on the order of a hash map, which is different each time."
+ban = ["clippy::iter_over_hash_type"]

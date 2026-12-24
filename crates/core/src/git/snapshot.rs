@@ -18,6 +18,10 @@ pub fn snapshot(root: &Path) -> io::Result<String> {
         std::fs::copy(&index, &own_index)?;
     }
     let result = commit_files(root, &own_index);
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "a file left inside .git harms nothing"
+    )]
     let _ = std::fs::remove_file(&own_index);
     result
 }

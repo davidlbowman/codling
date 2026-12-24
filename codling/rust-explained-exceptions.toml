@@ -1,0 +1,7 @@
+from = "codling 0.0.2"
+# Enforced by bevy, firecracker, oxc, vello, wasmtime and zed, in part or in full.
+intent = "Every silenced warning and every unsafe block says why it is fine."
+ban = [
+    "clippy::allow_attributes_without_reason",
+    "clippy::undocumented_unsafe_blocks",
+]

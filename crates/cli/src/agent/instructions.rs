@@ -33,7 +33,7 @@ fn describe_one(standard: &Standard) -> String {
         within => format!("In {}", paths(within)),
     };
     if !standard.except.is_empty() {
-        let _ = write!(place, " except {}", paths(&standard.except));
+        write!(place, " except {}", paths(&standard.except)).expect("a string takes any text");
     }
     let old = |is_lint: bool| {
         let old = standard.old_ways().filter(move |w| w.is_lint() == is_lint);

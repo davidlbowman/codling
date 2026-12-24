@@ -6,7 +6,7 @@ use anyhow::Result;
 use codling_core::{
     CopyIndex, FileMetrics, FunctionMetrics, Touch, cost, count_fixes, heat, is_test,
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 
 const TODO_MARKERS: [&str; 4] = ["TODO", "FIXME", "HACK", "XXX"];
@@ -119,7 +119,7 @@ impl<'a> Sources<'a> {
             } else {
                 &mut sources.used
             };
-            let words: HashSet<&str> = source
+            let words: BTreeSet<&str> = source
                 .split(|c: char| !c.is_alphanumeric() && c != '_')
                 .collect();
             for word in words {

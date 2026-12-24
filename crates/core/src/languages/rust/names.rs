@@ -401,7 +401,9 @@ fn is_own_name(node: Node) -> bool {
 }
 
 fn module(path: &str) -> Vec<String> {
-    let path = path.strip_suffix(".rs").or(path.strip_suffix(".rt"));
+    let path = path
+        .strip_suffix(".rs")
+        .or_else(|| path.strip_suffix(".rt"));
     let path = path.unwrap_or_default();
     let Some(inside) = path.strip_prefix("src/") else {
         // Tests, examples and the like are crates of their own.

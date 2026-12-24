@@ -45,6 +45,10 @@ pub fn timeline(root: &Path, settings: &Settings, most: usize) -> io::Result<Vec
         steps.push(known[&commit].clone());
     }
     if let Some(path) = cache.filter(|_| known.len() > known_before) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "without a cache it is only slower"
+        )]
         let _ = write_json_lines(&path, known.values());
     }
     Ok(steps)

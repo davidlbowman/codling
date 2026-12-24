@@ -325,7 +325,10 @@ impl Index {
         while let Some(scope) = at.map(|i| &scopes[i]) {
             let read = |path: &Path| self.imported(file, &module, scope, path);
             // A module can be in more than one file, so ask what all of them say.
-            let whole = scope.module.as_ref().and(self.modules.get(&module));
+            let whole = scope
+                .module
+                .as_ref()
+                .and_then(|_| self.modules.get(&module));
             let import = match whole {
                 Some(whole) => whole.import(first).cloned(),
                 None => scope.imports.get(first).map(read),

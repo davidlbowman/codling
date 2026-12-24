@@ -26,6 +26,9 @@ pub struct Settings {
     /// The command that runs the tests, so `codling fix` can check its work.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub test: Option<String>,
+    /// How to run clippy, for code that does not build with `cargo clippy`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clippy: Option<String>,
     pub limits: Limits,
 }
 

@@ -11,7 +11,7 @@ pub fn render_terminal(sprite: &Sprite, color: bool) -> Vec<String> {
         let below = pair.get(1).unwrap_or(&empty);
         let mut line = String::new();
         for (top, bottom) in pair[0].iter().zip(below) {
-            let _ = match (top, bottom) {
+            let written = match (top, bottom) {
                 (None, None) => write!(line, " "),
                 (Some(_), Some(_)) if !color => write!(line, "█"),
                 (Some(_), None) if !color => write!(line, "▀"),
@@ -22,6 +22,7 @@ pub fn render_terminal(sprite: &Sprite, color: bool) -> Vec<String> {
                     write!(line, "\x1b[38;2;{r};{g};{b};48;2;{s};{h};{c}m▀\x1b[0m")
                 }
             };
+            written.expect("a string takes any text");
         }
         line
     });
@@ -39,10 +40,11 @@ pub fn render_svg(sprite: &Sprite, title: &str, power: u64, note: &str) -> Strin
     let mut pixels = String::new();
     for (x, y, (r, g, b)) in sprite.pixels() {
         let (x, y) = (12 + x * 4, 9 + y * 4);
-        let _ = write!(
+        write!(
             pixels,
             "<rect x=\"{x}\" y=\"{y}\" width=\"4\" height=\"4\" fill=\"#{r:02x}{g:02x}{b:02x}\"/>"
-        );
+        )
+        .expect("a string takes any text");
     }
     let bar = 200 * power / 1000;
     let shown = format_power(power);

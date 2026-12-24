@@ -303,6 +303,13 @@ fn clippy_finds_and_fixes_what_its_lints_are_about() {
     let moved = read(&repo, "src/lib.rs");
     assert_eq!(moved, after.replace('\n', "\r\n"), "line ends stay");
 
+    repo.write("codling.toml", "clippy = \"cargo clippy --package a\"\n");
+    assert!(run(&repo, &["standard"]).contains("done"));
+    repo.write("codling.toml", "clippy = \"cargo nope\"\n");
+    let (worked, text) = codling(&repo, &["standard"]);
+    assert!(!worked && text.contains("`cargo nope` failed"), "{text}");
+    repo.write("codling.toml", "");
+
     repo.write(
         "codling/copies.toml",
         "intent = \"i\"\nban = [\"clippy::nope\"]\n",

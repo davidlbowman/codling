@@ -28,12 +28,20 @@ macro_rules! say {
 pub(crate) use say;
 
 pub(crate) fn write_line(line: std::fmt::Arguments) {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "nobody may be reading anymore"
+    )]
     let _ = writeln!(io::stdout().lock(), "{line}");
 }
 
 /// Replaces the line that is on screen now.
 pub(crate) fn redraw_line(line: &str) {
     let mut out = io::stdout().lock();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "nobody may be reading anymore"
+    )]
     let _ = write!(out, "\r\x1b[K{line}").and_then(|()| out.flush());
 }
 

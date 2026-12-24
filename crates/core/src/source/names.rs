@@ -48,7 +48,7 @@ fn borrowed_name(ancestors: &[Node], rules: &Rules, source: &[u8]) -> String {
         match node.kind() {
             "call_expression" => {
                 let function = node.child_by_field_name("function");
-                callee = callee.or(function.map(|f| text_lossy(f, source)));
+                callee = callee.or_else(|| function.map(|f| text_lossy(f, source)));
             }
             "class_body" | "program" => break,
             _ if (rules.is_function)(*node) => break,

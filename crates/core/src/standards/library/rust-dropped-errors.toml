@@ -1,0 +1,3 @@
+# Enforced by oxc, rolldown and zed, in part.
+intent = "No error is thrown away without a word. Where one does not matter, the code says why."
+ban = ["clippy::let_underscore_must_use", "clippy::unused_result_ok"]

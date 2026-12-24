@@ -48,9 +48,16 @@ pub fn record<T>(command: &str, run: impl FnOnce() -> T) -> T {
         let _guard = outside.unwrap_or_default().attach();
         in_span(&format!("codling {command}"), run)
     };
-    // Telemetry that gets lost is not worth an error.
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "telemetry that gets lost is not worth an error"
+    )]
     let _ = traces.shutdown_with_timeout(TIMEOUT);
     if let Some(events) = EVENTS.get() {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "telemetry that gets lost is not worth an error"
+        )]
         let _ = events.shutdown_with_timeout(TIMEOUT);
     }
     result
@@ -87,6 +94,10 @@ fn connect(endpoint: &str) -> Option<SdkTracerProvider> {
         .with_batch_exporter(events)
         .build();
     global::set_tracer_provider(traces.clone());
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "it is only set once, when a run starts"
+    )]
     let _ = EVENTS.set(events);
     Some(traces)
 }
@@ -121,7 +132,10 @@ pub fn join<A: Send, B: Send>(
 pub struct Facts(Vec<(&'static str, Fact)>);
 
 impl Facts {
-    #[expect(clippy::new_without_default)]
+    #[expect(
+        clippy::new_without_default,
+        reason = "an empty one is only the start of one"
+    )]
     pub fn new() -> Self {
         Self(Vec::new())
     }

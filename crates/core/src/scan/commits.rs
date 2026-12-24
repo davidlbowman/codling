@@ -129,7 +129,7 @@ fn parse_entry(entry: &str) -> Option<CommittedFile> {
 }
 
 fn ignored_by_git(root: &Path, files: &[CommittedFile]) -> io::Result<FxHashSet<String>> {
-    let paths: String = files.iter().map(|f| format!("{}\0", f.path)).collect();
+    let paths: String = files.iter().flat_map(|f| [f.path.as_str(), "\0"]).collect();
     let args = [
         "-c",
         "core.excludesFile=",
