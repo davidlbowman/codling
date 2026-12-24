@@ -50,7 +50,7 @@ in = ["crates/*/src"]
 options = ["std::time::Instant::now", "crate::clock::now"]
 ```
 
-In Rust and Rattle, give the full path of a function, type, module or macro (`std::println!`). `a::b::*` is everything directly in `a::b`, but each thing in it can still use itself. Codling follows imports, renames and re-exports, so it finds every place that names it. It cannot see a method that is called with a dot, so ban its type, or let a compiler check it.
+In Rust and Rattle, give the full path of a function, type, module or macro (`std::println!`). `a::b::*` is everything directly in `a::b`, but each thing in it can still use itself. Codling follows imports, renames and re-exports, so it finds every place that names it. It cannot see a method that is called with a dot, or what a `type` alias stands for, so ban its type, or let a compiler check it.
 
 For other languages, or for how code looks, describe it with a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), where `@here` marks the place to count:
 

@@ -184,40 +184,69 @@ fn a_whole_crate_can_be_banned() {
     );
 }
 
+/// `src/a.rs` after moving it, and how many old places are left in it.
+fn swapped(swap: &str, code: &str) -> (String, usize) {
+    let bans = swap.lines().filter_map(|line| line.split_once(" = "));
+    let bans: Vec<&str> = bans.map(|(old, _)| old).collect();
+    let bans = bans.join(", ");
+    let standard = format!("intent = \"i\"\nin = [\"src/a.rs\"]\nban = [{bans}]\n[swap]\n{swap}");
+    let repo = TestRepo::with_files(&[
+        ("codling/s.toml", &standard),
+        ("Cargo.toml", CLI),
+        ("src/main.rs", "mod a;\nmod new;\nmod old;\n"),
+        ("src/new.rs", "pub struct Fresh;\npub fn now() {}\n"),
+        ("src/old.rs", "pub struct Stale;\n"),
+        ("src/a.rs", code),
+    ]);
+    let standards = Standards::read(repo.root()).unwrap();
+    let settings = Settings::default();
+    for file in standards.rewrite("s", repo.root(), &settings).unwrap() {
+        repo.write(&file.path, &file.text);
+    }
+    let left = standards.places(repo.root(), &settings).unwrap().len();
+    let text = std::fs::read_to_string(repo.root().join("src/a.rs")).unwrap();
+    (text, left)
+}
+
+#[test]
+fn a_swap_keeps_the_shape_that_was_written() {
+    let swap = r#""std::collections::HashMap" = "fast::Map"
+"std::collections::HashMap::new" = "fast::Map::default"
+"std::time::Instant::now" = "crate::new::now"
+"#;
+    for (code, expected) in [
+        (
+            "use std::collections::HashMap;\nfn f() -> HashMap<u8, u8> { HashMap::new() }\n",
+            "use fast::Map;\nfn f() -> Map<u8, u8> { Map::default() }\n",
+        ),
+        (
+            "fn f() { std::collections::HashMap::new(); }\n",
+            "fn f() { fast::Map::default(); }\n",
+        ),
+        (
+            "struct Map;\nuse std::collections::HashMap;\nfn f() { HashMap::new(); }\n",
+            "struct Map;\nfn f() { fast::Map::default(); }\n",
+        ),
+        (
+            "fn f() { std::time::Instant::now(); }\n",
+            "fn f() { crate::new::now(); }\n",
+        ),
+        (
+            "use std::time::Instant;\nfn f() { Instant::now(); }\n",
+            "use std::time::Instant;\nuse crate::new;\nfn f() { new::now(); }\n",
+        ),
+    ] {
+        assert_eq!(swapped(swap, code), (expected.to_string(), 0));
+    }
+    let with_types = "fn f() { std::collections::HashMap::<u8, u8>::new(); }\n";
+    let (same, left) = swapped(swap, with_types);
+    assert_eq!(same, with_types, "the types would get lost");
+    assert!(left > 0);
+}
+
 #[test]
 fn a_swap_changes_every_use_and_its_import() {
-    let standard = r#"
-intent = "i"
-in = ["src"]
-except = ["src/new.rs"]
-use = "crate::new::Fresh"
-ban = ["crate::old::Stale"]
-[swap]
-"crate::old::Stale" = "crate::new::Fresh"
-"#;
-    let swapped = |code: &str| {
-        let repo = TestRepo::with_files(&[
-            ("codling/s.toml", standard),
-            ("Cargo.toml", CLI),
-            ("src/main.rs", "mod a;\nmod new;\nmod old;\n"),
-            ("src/new.rs", "pub struct Fresh;\n"),
-            ("src/old.rs", "pub struct Stale;\n"),
-            ("src/a.rs", code),
-        ]);
-        let standards = Standards::read(repo.root()).unwrap();
-        let settings = Settings::default();
-        let files = standards.rewrite("s", repo.root(), &settings).unwrap();
-        for file in &files {
-            repo.write(&file.path, &file.text);
-        }
-        let places = standards.places(repo.root(), &settings).unwrap();
-        let left = places
-            .iter()
-            .filter(|p| p.way != "crate::new::Fresh")
-            .count();
-        let text = std::fs::read_to_string(repo.root().join("src/a.rs")).unwrap();
-        (text, left)
-    };
+    let swap = "\"crate::old::Stale\" = \"crate::new::Fresh\"\n";
     for (code, expected) in [
         (
             "use crate::old::Stale;\nuse std::io;\nfn f() { Stale::new(1); }\n",
@@ -232,11 +261,11 @@ ban = ["crate::old::Stale"]
             "struct Fresh;\nfn f(s: crate::new::Fresh) {}\n",
         ),
     ] {
-        assert_eq!(swapped(code), (expected.to_string(), 0));
+        assert_eq!(swapped(swap, code), (expected.to_string(), 0));
     }
     let shared = "pub use crate::old::Stale;\n";
     assert_eq!(
-        swapped(shared),
+        swapped(swap, shared),
         (shared.to_string(), 1),
         "others can use it"
     );

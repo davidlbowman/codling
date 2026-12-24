@@ -107,6 +107,23 @@ impl Target {
     pub fn last(&self) -> &str {
         self.parts.last().map_or("", String::as_str)
     }
+
+    pub fn text(&self) -> String {
+        self.parts.join("::")
+    }
+
+    /// What to import so that this can be written in so many parts, and the parts
+    /// that come after that. All of it if this has fewer.
+    pub fn split_for(&self, written: usize) -> (Self, &[String]) {
+        let after = written.saturating_sub(1);
+        let end = self.parts.len().checked_sub(after).filter(|end| *end > 1);
+        let (import, after) = self.parts.split_at(end.unwrap_or(self.parts.len()));
+        let import = Self {
+            parts: import.to_vec(),
+            ..*self
+        };
+        (import, after)
+    }
 }
 
 impl Index {
@@ -228,7 +245,7 @@ impl Index {
         if meaning.at_least > banned.len() {
             return false;
         }
-        let end = self.end_of(&banned.to_vec(), &mut Seen::new());
+        let end = self.end_of(&banned.to_vec(), &mut Seen::default());
         let is_known = self.modules.contains_key(&end);
         let Some(part) = path.get(banned.len()) else {
             return name.is_glob && !is_known;
@@ -238,7 +255,7 @@ impl Index {
         own.extend_from_slice(module_in_file(&position.file.outline, name.scope));
         let is_itself = own.starts_with(banned) && own.get(banned.len()) == Some(part);
         // Nobody knows what is in a module from elsewhere, so that counts.
-        let is_there = !is_known || self.exists(&end, part, &mut Seen::new()) != Some(false);
+        let is_there = !is_known || self.exists(&end, part, &mut Seen::default()) != Some(false);
         !is_itself && is_there
     }
 
@@ -320,7 +337,7 @@ impl Index {
     fn through_globs(&self, rules: &NameRules, name: &Name, globs: Vec<Path>) -> Vec<Meaning> {
         let mut all: Vec<Meaning> = Vec::new();
         for mut glob in globs {
-            let known = self.exists(&glob, &name.path[0], &mut Seen::new());
+            let known = self.exists(&glob, &name.path[0], &mut Seen::default());
             if known != Some(false) {
                 let at_least = if known.is_none() { glob.len() + 1 } else { 0 };
                 glob.extend_from_slice(&name.path);
@@ -407,7 +424,7 @@ impl Index {
         let mut at = 0;
         while at < all.len() && at < DEEPEST {
             let from = all[at].clone();
-            for mut next in self.step(&from.path, &mut Seen::new()) {
+            for mut next in self.step(&from.path, &mut Seen::default()) {
                 (rules.same_as)(&mut next.path);
                 if from.at_least > 0 {
                     next.at_least = next.at_least.max(next.path.len());

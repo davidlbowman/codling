@@ -80,7 +80,7 @@ pub struct Way {
     pub name: String,
     pub(super) finder: Finder,
     /// Another name that can stand in its place everywhere.
-    pub(super) swap: Option<(String, Target)>,
+    pub(super) swap: Option<Target>,
 }
 
 #[derive(Debug)]
@@ -203,8 +203,7 @@ impl StandardSource {
             Some(find) => find.finder(self.tests)?,
             None => Finder::Name(target(name)?),
         };
-        let swap = self.swap.get(name);
-        let swap = swap.map(|new| Ok::<_, io::Error>((new.clone(), target(new)?)));
+        let swap = self.swap.get(name).map(|new| target(new));
         Ok(Way {
             name: name.to_string(),
             finder,

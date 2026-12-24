@@ -5,7 +5,7 @@ use super::rewrite::with_import;
 use super::standard::{Finder, Standard};
 use crate::Language;
 use crate::source::parse;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 /// The file with the new names, and how many places moved. Nothing if there was
@@ -16,17 +16,29 @@ pub(super) fn swap(
     file: &NamedFile,
     source: &str,
 ) -> Option<(String, usize)> {
-    let mut swaps = Swaps::default();
+    // When two standards are about one name, such as `Old` and `Old::new`, the
+    // one that says more about it wins.
+    let mut found: BTreeMap<usize, (Use, &Target)> = BTreeMap::new();
     for way in standard.old_ways() {
-        let (Finder::Name(old), Some((text, new))) = (&way.finder, &way.swap) else {
+        let (Finder::Name(old), Some(new)) = (&way.finder, &way.swap) else {
             continue;
         };
-        let found = index.find(file, old).into_iter();
-        for found in found.filter(|f| standard.includes_tests() || !f.name.in_test) {
-            match &found.name.import {
-                Some(import) => swaps.remove_import(source, import, found.beyond),
-                None => swaps.rename(&found, text, new, index.binding(file, found.name, new)),
+        for one in index.find(file, old) {
+            let start = one.name.range.start;
+            // Types in between, as in `Old::<u8>::new`, would get lost.
+            let is_plain = !source[one.name.range.clone()].contains('<');
+            let is_better =
+                is_plain && found.get(&start).is_none_or(|(f, _)| one.beyond < f.beyond);
+            if is_better && (standard.includes_tests() || !one.name.in_test) {
+                found.insert(start, (one, new));
             }
+        }
+    }
+    let mut swaps = Swaps::default();
+    for (found, new) in found.values() {
+        match &found.name.import {
+            Some(import) => swaps.remove_import(source, import, found.beyond),
+            None => swaps.rename(found, new, |import| index.binding(file, found.name, import)),
         }
     }
     let moved = swaps.edits.len();
@@ -62,22 +74,28 @@ impl Swaps {
         }
     }
 
-    /// `Old::new` becomes `New::new`.
-    fn rename(&mut self, found: &Use, text: &str, new: &Target, binding: Binding) {
+    /// Keeps the shape that people chose: `Old::new` becomes `New::new`, and only
+    /// what has to be imported for that is.
+    fn rename(&mut self, found: &Use, new: &Target, binding: impl Fn(&Target) -> Binding) {
         let path = &found.name.path;
-        let Some(first_kept) = path.len().checked_sub(found.beyond) else {
+        let Some(written) = path.len().checked_sub(found.beyond) else {
             return;
         };
-        let short = match binding {
-            Binding::Taken => text,
-            Binding::Known => new.last(),
+        let (import, after) = new.split_for(written);
+        let is_in_full = written > after.len() + 1;
+        let start = match binding(&import) {
+            _ if is_in_full => import.text(),
+            Binding::Taken => import.text(),
+            Binding::Known => import.last().to_string(),
             Binding::Free => {
-                self.imports.insert(format!("use {text};"));
-                new.last()
+                self.imports.insert(format!("use {};", import.text()));
+                import.last().to_string()
             }
         };
-        let rest = path[first_kept..].iter().map(String::as_str);
-        let parts: Vec<&str> = std::iter::once(short).chain(rest).collect();
+        let rest = after.iter().chain(&path[written..]);
+        let parts: Vec<&str> = std::iter::once(start.as_str())
+            .chain(rest.map(String::as_str))
+            .collect();
         self.edits
             .push((found.name.range.clone(), parts.join("::")));
     }
