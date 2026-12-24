@@ -38,12 +38,13 @@ CI checks every push to `main`. Releases are separate: `release.yml` only runs f
 
 Inside `crates/core/src`, data flows one way:
 
-1. `source` measures one file: functions, imports and words.
-2. `scan` measures every file on disk or in a commit.
-3. `debt` finds the four kinds of debt and adds them up.
-4. `work_orders` ranks debt and says how to fix it, using `git` history.
-5. `standard` checks the rules a team chose. It has no effect on debt.
-6. `timeline` and `compare` look at debt over time and between versions.
+1. `languages` knows everything that is different between languages, with one file for each. Nothing else names one.
+2. `source` measures one file: functions, imports and words.
+3. `scan` measures every file on disk or in a commit.
+4. `debt` finds the four kinds of debt and adds them up.
+5. `work_orders` ranks debt and says how to fix it, using `git` history.
+6. `standard` checks the rules a team chose. It has no effect on debt.
+7. `timeline` and `compare` look at debt over time and between versions.
 
 Inside `crates/cli/src`, commands sit on top and never use each other. What they share is below them:
 
@@ -51,12 +52,12 @@ Inside `crates/cli/src`, commands sit on top and never use each other. What they
 - `agent` sends a coding agent, runs the tests and judges the work. There is one judge for every command.
 - `creature` draws what several commands show.
 
-`standard/codling.toml` holds these as rules, so `codling standard` shows what breaks them.
+`standard/codling.toml` holds these as rules. `make check` and CI fail when a change breaks one, or adds debt.
 
 ## Rules
 
 - **[PHILOSOPHY.md](PHILOSOPHY.md) decides what counts as debt.** Its beliefs say what evidence they have, so keep that current.
-- **Same commit, same answer.** No clock, network or randomness, and no model that scores code. Use whole numbers for anything that is compared.
+- **Same commit, same answer.** Core has no clock, network or randomness, and no model that scores code. Use whole numbers for anything that is compared.
 - **Being quiet beats being wrong.** Leave out a finding when it might be false.
 - **Test ideas on real repos.** Before and after changing `work_orders/rank.rs`, run `make eval`.
 - **Raise the version when results change:** `SCHEMA_VERSION` for JSON output, and the `CACHE_VERSION` next to each cache.
@@ -67,4 +68,4 @@ Built-in adapters are in `crates/core/src/standard/adapters`, in the same format
 
 ## Adding a language
 
-Add it to `crates/core/src/source/language.rs`, which says what counts as a function, a decision and nesting. If most of it is another language, as Rattle is Rust, turn it into that before parsing, as `proofs.rs` does. Then teach `reach.rs` which functions are private, and `imports.rs` how imports look if files can import each other. Add a case to `crates/core/tests/measure.rs`.
+Write its file in `crates/core/src/languages`, and list it in `languages/mod.rs`. `Rules` has no defaults, so the compiler asks for everything Codling has to know. If most of it is another language, as Rattle is Rust, start from that one's rules and change what is different, as `rattle.rs` does. A new way to name imports also needs `debt/modules.rs`. Add its grammar to `Cargo.toml` and a case to `crates/core/tests/measure.rs`.

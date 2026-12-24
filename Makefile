@@ -40,10 +40,14 @@ shell:
 lint:
 	$(RUN) sh -c 'cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings'
 
+# Codling checks itself: no more debt, and none of its own rules broken.
+self:
+	$(RUN) cargo run --quiet --locked -p codling -- check --strict $(if $(BASE),--base $(BASE))
+
 test:
 	$(RUN) cargo test --workspace --locked
 
-check: lint test
+check: lint test self
 
 eval: up
 	$(RUN) evals/ranking/run.sh $(REPOS)

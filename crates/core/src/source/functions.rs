@@ -1,10 +1,8 @@
-use super::Language;
 use super::cognitive::cognitive_cost;
 use super::fingerprint::{fingerprint, token};
 use super::names::{ANONYMOUS, function_name, scope_name, short_name};
-use super::reach::{Reach, reach};
-use super::syntax::{attributes, bytes, first_line, is_comment};
 use super::words::count_mentions;
+use crate::languages::{Reach, Rules, bytes, first_line, is_comment, text};
 use serde::Serialize;
 use tree_sitter::Node;
 
@@ -63,13 +61,9 @@ impl FunctionMetrics {
 ///
 /// This uses an explicit stack, because generated code can nest deeply enough to
 /// overflow the real one.
-pub(super) fn measure_functions(
-    root: Node,
-    language: Language,
-    source: &[u8],
-) -> Vec<FunctionMetrics> {
+pub(super) fn measure_functions(root: Node, rules: &Rules, source: &[u8]) -> Vec<FunctionMetrics> {
     let mut walk = FunctionWalk {
-        language,
+        rules,
         source,
         ancestors: Vec::new(),
         contexts: Vec::new(),
@@ -106,7 +100,7 @@ struct NodeContext {
 }
 
 struct FunctionWalk<'a> {
-    language: Language,
+    rules: &'a Rules,
     source: &'a [u8],
     /// From the root down to the parent of the current node.
     ancestors: Vec<Node<'a>>,
@@ -120,11 +114,11 @@ impl<'a> FunctionWalk<'a> {
     /// Returns what the node's children inherit.
     fn visit(&mut self, node: Node<'a>) -> NodeContext {
         let mut context = self.contexts.last().copied().unwrap_or_default();
-        if self.language.is_function(node) {
+        if (self.rules.is_function)(node) {
             self.drafts.push(self.start_function(node, context.scope));
             context.function = Some(self.drafts.len() - 1);
             context.nesting = 0;
-        } else if let Some(name) = scope_name(node, self.source) {
+        } else if let Some(name) = scope_name(node, self.rules, self.source) {
             self.scopes.push(name);
             context.scope = Some(self.scopes.len() - 1);
         }
@@ -135,16 +129,16 @@ impl<'a> FunctionWalk<'a> {
     }
 
     fn start_function(&self, node: Node, scope: Option<usize>) -> Draft {
-        let (language, source) = (self.language, self.source);
+        let (rules, source) = (self.rules, self.source);
         let scope = scope.map(|i| self.scopes[i].as_str());
-        let name = function_name(node, &self.ancestors, scope, language, source);
+        let name = function_name(node, &self.ancestors, scope, rules, source);
         let short = short_name(&name);
         let metrics = FunctionMetrics {
             line: first_line(node),
             lines: node.end_position().row - node.start_position().row + 1,
             complexity: 1,
-            is_test: language.is_rust() && is_rust_test(node, &self.ancestors, source),
-            reach: reach(node, short, &self.ancestors, language, source),
+            is_test: (rules.is_test)(node, &self.ancestors, source),
+            reach: reach(node, short, &self.ancestors, rules, source),
             own_mentions: count_mentions(bytes(node, source), short),
             name,
             ..FunctionMetrics::default()
@@ -161,14 +155,14 @@ impl<'a> FunctionWalk<'a> {
         let draft = &mut self.drafts[function];
         if node.child_count() == 0 && !is_prose(node, &self.ancestors) {
             let parent = self.ancestors.last();
-            let token = token(self.language, node, parent, self.source);
+            let token = token(self.rules, node, parent, self.source);
             draft.add_token(node, token);
         }
         let parent_kind = self.ancestors.last().map_or("", |p| p.kind());
         let metrics = &mut draft.metrics;
-        metrics.cognitive += cognitive_cost(self.language, node, &self.ancestors, nesting);
-        metrics.complexity += u32::from(self.language.is_decision(node.kind(), parent_kind));
-        if !self.language.is_nesting(node.kind(), parent_kind) {
+        metrics.cognitive += cognitive_cost(self.rules, node, &self.ancestors, nesting);
+        metrics.complexity += u32::from(self.rules.is_decision(node.kind(), parent_kind));
+        if !self.rules.is_nesting(node.kind(), parent_kind) {
             return nesting;
         }
         metrics.nesting = metrics.nesting.max(nesting + 1);
@@ -202,16 +196,19 @@ impl Draft {
     }
 }
 
-/// Rust keeps unit tests next to the code, under `#[cfg(test)]`.
-fn is_rust_test(function: Node, ancestors: &[Node], source: &[u8]) -> bool {
-    let modules = ancestors.iter().filter(|n| n.kind() == "mod_item");
-    std::iter::once(&function)
-        .chain(modules)
-        .flat_map(|node| attributes(*node))
-        .any(|attribute| {
-            let attribute = String::from_utf8_lossy(bytes(attribute, source));
-            attribute.contains("test") && !attribute.contains("not(test")
-        })
+/// Who could be calling it?
+fn reach(node: Node, name: &str, ancestors: &[Node], rules: &Rules, source: &[u8]) -> Reach {
+    let on_purpose = name.starts_with('_') && !rules.underscore_is_private;
+    let nested_in_itself = ancestors
+        .iter()
+        .filter_map(|n| n.child_by_field_name("name"))
+        .any(|n| text(n, source) == name);
+    // `write!` calls `write_fmt` without naming it.
+    let by_macro = name == "write_fmt";
+    if name == "main" || on_purpose || nested_in_itself || by_macro {
+        return Reach::Hidden;
+    }
+    (rules.reach)(node, name, ancestors, source)
 }
 
 /// Is this part of a comment or docstring?

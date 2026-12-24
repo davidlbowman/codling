@@ -1,14 +1,9 @@
-use super::Language;
+use crate::languages::Rules;
 use tree_sitter::Node;
 
 /// What one node adds to cognitive complexity, after the model G. Ann Campbell
 /// described for SonarSource in 2018. Recursion and labels are left out.
-pub(super) fn cognitive_cost(
-    language: Language,
-    node: Node,
-    ancestors: &[Node],
-    nesting: u32,
-) -> u32 {
+pub(super) fn cognitive_cost(rules: &Rules, node: Node, ancestors: &[Node], nesting: u32) -> u32 {
     let parent_kind = ancestors.last().map_or("", |p| p.kind());
     match node.kind() {
         // Handling an error is a branch, but trying is not. The `try` around
@@ -19,10 +14,10 @@ pub(super) fn cognitive_cost(
         "elif" => 1,
         "else" if matches!(parent_kind, "else_clause" | "if_statement") => 1,
         "&&" | "||" | "??" | "and" | "or" => {
-            let counts = language.is_decision(node.kind(), parent_kind);
+            let counts = rules.is_decision(node.kind(), parent_kind);
             u32::from(counts && !continues_operator(node, ancestors))
         }
-        kind if language.is_nesting(kind, parent_kind) => 1 + nesting,
+        kind if rules.is_nesting(kind, parent_kind) => 1 + nesting,
         _ => 0,
     }
 }

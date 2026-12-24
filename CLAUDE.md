@@ -1,6 +1,6 @@
 # Working on Codling
 
-Read `ARCHITECTURE.md` for where things are and the rules. Commit straight to `main`. There are no outside contributors.
+Read `ARCHITECTURE.md` for where things are and the rules. `standard/codling.toml` has the rules for its structure, and `make check` fails when one is broken. Fix the structure, not the rule. Commit straight to `main`. There are no outside contributors.
 
 ## Improving it
 

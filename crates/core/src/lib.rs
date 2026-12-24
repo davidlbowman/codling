@@ -13,6 +13,7 @@ mod debt;
 mod format;
 mod git;
 mod hash;
+mod languages;
 mod paths;
 mod scan;
 mod settings;
@@ -29,12 +30,13 @@ pub use debt::{
 };
 pub use format::{format_debt, format_power};
 pub use git::{History, Touch, branch_start, count_fixes, git, is_fix, snapshot, tracked_branch};
+pub use languages::{Import, Language, Reach};
 pub use paths::is_test;
 pub use scan::{
     CommitScanner, PackageTotals, SCHEMA_VERSION, Scan, Skipped, Spot, Totals, scan, scan_with,
 };
 pub use settings::{SETTINGS_FILE, Settings};
-pub use source::{FileMetrics, FunctionMetrics, Import, Language, Reach, measure};
+pub use source::{FileMetrics, FunctionMetrics, measure};
 pub use standard::{Rule, RuleChange, Standard, StandardSettings, Violation, compare_rules};
 pub use timeline::{Step, timeline};
 pub use work_orders::{Effort, Finding, RelatedCode, WorkOrder, WorkOrders, cost, heat, rank};

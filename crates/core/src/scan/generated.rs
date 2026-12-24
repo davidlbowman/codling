@@ -1,12 +1,17 @@
+use crate::Language;
+
 /// Markers often sit below a license header, but not much further down.
 const MARKER_LINES: usize = 60;
 const COMMENT_STARTS: [&[u8]; 4] = [b"//", b"#", b"/*", b"*"];
 
-/// Recognizes the usual generated-code markers and minified files.
-const GENERATED_NAMES: [&str; 3] = [".min.js", ".g.cs", ".Designer.cs"];
-
+/// Recognizes the usual names and markers of generated code, and minified files.
 pub(crate) fn is_generated(path: &str, bytes: &[u8]) -> bool {
-    GENERATED_NAMES.iter().any(|end| path.ends_with(end)) || has_marker(bytes) || is_minified(bytes)
+    has_generated_name(path) || has_marker(bytes) || is_minified(bytes)
+}
+
+fn has_generated_name(path: &str) -> bool {
+    let mut names = Language::all_rules().flat_map(|rules| rules.generated_names);
+    names.any(|end| path.ends_with(end))
 }
 
 fn has_marker(bytes: &[u8]) -> bool {

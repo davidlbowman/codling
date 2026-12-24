@@ -1,7 +1,15 @@
 //! Rattle is Rust with proofs written between the code. Blanking them out leaves
 //! Rust, with every line and column where it was.
 
+use super::rules::Rules;
+use super::rust;
 use std::borrow::Cow;
+
+pub(super) const RULES: Rules = Rules {
+    extensions: &["rt"],
+    before_parsing: without_proofs,
+    ..rust::RULES
+};
 
 /// Words that start a block of proof wherever they are.
 const CLAUSES: [&[u8]; 7] = [
@@ -16,7 +24,7 @@ const CLAUSES: [&[u8]; 7] = [
 /// Words that people also use as names, so they only count at the start of a line.
 const CLAUSES_ON_THEIR_OWN_LINE: [&[u8]; 4] = [b"always", b"canceled", b"measure", b"spec"];
 
-pub(super) fn without_proofs(source: &[u8]) -> Cow<'_, [u8]> {
+fn without_proofs(source: &[u8]) -> Cow<'_, [u8]> {
     let mut code = Cow::Borrowed(source);
     let mut at = 0;
     while at < source.len() {

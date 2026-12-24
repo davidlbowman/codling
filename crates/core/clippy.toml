@@ -1,0 +1,11 @@
+# The same commit has to give the same answer, and only the cli prints.
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "core has no clock" },
+    { path = "std::time::SystemTime::now", reason = "core has no clock" },
+]
+disallowed-macros = [
+    { path = "std::print", reason = "only the cli prints" },
+    { path = "std::println", reason = "only the cli prints" },
+    { path = "std::eprint", reason = "only the cli prints" },
+    { path = "std::eprintln", reason = "only the cli prints" },
+]

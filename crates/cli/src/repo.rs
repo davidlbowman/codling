@@ -62,14 +62,10 @@ impl Repo {
 fn main_language(scan: &Scan) -> Option<Language> {
     let mut lines: BTreeMap<Language, usize> = BTreeMap::new();
     for file in &scan.files {
-        // TSX is TypeScript with markup in it.
-        let language = match file.language {
-            Language::Tsx => Language::TypeScript,
-            other => other,
-        };
-        *lines.entry(language).or_default() += file.lines;
+        if file.language.is_parsed() {
+            *lines.entry(file.language.family()).or_default() += file.lines;
+        }
     }
-    lines.remove(&Language::Other);
     let most = lines.into_iter().max_by_key(|(_, lines)| *lines);
     most.map(|(language, _)| language)
 }

@@ -1,8 +1,7 @@
 //! Fingerprints that near copies of a function mostly share.
 
-use super::Language;
-use super::syntax::bytes;
 use crate::hash::hash;
+use crate::languages::{Rules, bytes};
 use tree_sitter::Node;
 
 /// Tokens per hashed run.
@@ -44,13 +43,11 @@ pub(super) fn fingerprint(tokens: &[u64]) -> Vec<u64> {
 /// Local names and literals are reduced to their kind, so renaming a variable
 /// does not hide a copy. Names of fields and types are kept, because code that
 /// works on different things only looks alike.
-pub(super) fn token(language: Language, node: Node, parent: Option<&Node>, source: &[u8]) -> u64 {
+pub(super) fn token(rules: &Rules, node: Node, parent: Option<&Node>, source: &[u8]) -> u64 {
     let kind = hash(node.kind().as_bytes());
     let is_kept = match node.kind() {
         "field_identifier" | "property_identifier" | "type_identifier" => true,
-        "identifier" => {
-            language == Language::CSharp && parent.is_some_and(|p| names_shared(node, p))
-        }
+        "identifier" => parent.is_some_and(|p| (rules.is_shared_name)(node, p)),
         _ => false,
     };
     if is_kept {
@@ -58,11 +55,4 @@ pub(super) fn token(language: Language, node: Node, parent: Option<&Node>, sourc
     } else {
         kind
     }
-}
-
-/// C# has one kind of name, so its place says whether it is a field or a type.
-fn names_shared(name: Node, parent: &Node) -> bool {
-    let is_local = matches!(parent.kind(), "variable_declarator" | "parameter");
-    let is_field = |field| parent.child_by_field_name(field) == Some(name);
-    !is_local && (is_field("name") || is_field("type"))
 }

@@ -16,3 +16,15 @@ languages = ["rust"]
 files = ["crates/cli/src/"]
 except = ["crates/cli/src/commands/"]
 query = '((use_declaration) @here (#match? @here "crate::commands"))'
+
+[[rules]]
+name = "languages-in-one-place"
+why = "Adding a language should not mean searching for every place that treats one differently"
+fix = "Add a question to Rules in crates/core/src/languages/rules.rs, and answer it in each language's file"
+languages = ["rust"]
+files = ["crates/core/src/", "crates/cli/src/"]
+except = ["crates/core/src/languages/"]
+query = '''
+((scoped_identifier path: (identifier) @type name: (identifier) @variant) @here
+  (#eq? @type "Language") (#match? @variant "^[A-Z]"))
+'''

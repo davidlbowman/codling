@@ -6,7 +6,6 @@ use ignore::{DirEntry, WalkBuilder, WalkState};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-const MANIFESTS: [&str; 4] = ["package.json", "Cargo.toml", "go.mod", "pyproject.toml"];
 const VENDORED: [&str; 4] = ["node_modules", "vendor", "third_party", "__pycache__"];
 
 pub(super) struct Source {
@@ -80,7 +79,10 @@ fn add(root: &Path, entry: &DirEntry, found: &Mutex<Discovered>) {
 }
 
 pub(super) fn is_manifest(name: &str) -> bool {
-    MANIFESTS.contains(&name) || name.ends_with(".csproj")
+    let is_named = |manifest: &&str| {
+        name == *manifest || manifest.starts_with('.') && name.ends_with(manifest)
+    };
+    Language::all_rules().any(|rules| rules.manifests.iter().any(is_named))
 }
 
 /// Is any part of this path hidden, or a directory of code from elsewhere?

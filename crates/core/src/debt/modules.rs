@@ -1,6 +1,7 @@
 //! Works out which file an import means.
 
-use crate::{FileMetrics, Import, Language, Scan};
+use crate::languages::ImportStyle;
+use crate::{FileMetrics, Import, Scan};
 use std::collections::HashMap;
 
 /// TypeScript sources import each other by their compiled names.
@@ -41,14 +42,20 @@ impl<'a> ModuleIndex<'a> {
 
     /// One import can load several files, or none that we know.
     pub fn targets(&self, file: &FileMetrics, import: &Import) -> Vec<Target> {
-        if file.language == Language::Python {
-            return self.python_targets(&file.path, import).unwrap_or_default();
+        match file.language.rules().map(|rules| rules.import_style) {
+            Some(ImportStyle::Module) => {
+                let targets = self.python_targets(&file.path, import);
+                targets.unwrap_or_default()
+            }
+            Some(ImportStyle::Path) => {
+                let target = self.script_target(&file.path, &import.from);
+                target
+                    .map(|file| (file, import.names.clone()))
+                    .into_iter()
+                    .collect()
+            }
+            None => Vec::new(),
         }
-        let target = self.script_target(&file.path, &import.from);
-        target
-            .map(|file| (file, import.names.clone()))
-            .into_iter()
-            .collect()
     }
 
     /// Resolves `./x` the way bundlers do. Aliases from settings are not known.

@@ -1,32 +1,11 @@
-use super::Language;
-use super::syntax::{bytes, children, first_line, has_child, text};
 use crate::hash::hash;
+use crate::languages::Import;
+use crate::languages::syntax::{bytes, children, first_line, has_child, text};
 use std::collections::HashSet;
 use tree_sitter::Node;
 
-/// An import that runs when the file is loaded.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Import {
-    /// As written, such as `./cart` or `..shop.cart`.
-    pub from: String,
-    /// What it takes from there. Empty when it takes the whole module.
-    pub names: Vec<String>,
-    pub line: usize,
-}
-
-/// Imports at the top of the file. Go and Rust are left out, because Go forbids
-/// import cycles and Rust modules in one crate are compiled together.
-pub(super) fn imports(root: Node, language: Language, source: &[u8]) -> Vec<Import> {
-    if language == Language::Python {
-        let mut found = Vec::new();
-        python_imports(root, source, &mut found);
-        return found;
-    }
-    if !language.is_script() {
-        return Vec::new();
-    }
-    // TypeScript drops imports that are only used as types.
-    let has_types = language != Language::JavaScript;
+/// TypeScript drops imports that are only used as types.
+pub(super) fn imports(root: Node, has_types: bool, source: &[u8]) -> Vec<Import> {
     let used_values = has_types.then(|| used_values(root, source));
     children(root)
         .into_iter()
@@ -36,48 +15,6 @@ pub(super) fn imports(root: Node, language: Language, source: &[u8]) -> Vec<Impo
             _ => require_call(node, source),
         })
         .collect()
-}
-
-fn python_imports(node: Node, source: &[u8], found: &mut Vec<Import>) {
-    let names = |statement: Node| -> Vec<String> {
-        statement
-            .children_by_field_name("name", &mut statement.walk())
-            // `cart` for `cart as basket`
-            .map(|n| text(n.child_by_field_name("name").unwrap_or(n), source).to_string())
-            .collect()
-    };
-    for child in children(node) {
-        let line = first_line(child);
-        match child.kind() {
-            "import_statement" => {
-                found.extend(names(child).into_iter().map(|from| Import {
-                    from,
-                    names: Vec::new(),
-                    line,
-                }));
-            }
-            "import_from_statement" => {
-                let module = child.child_by_field_name("module_name");
-                found.extend(module.map(|module| Import {
-                    from: text(module, source).to_string(),
-                    names: names(child),
-                    line,
-                }));
-            }
-            "if_statement" if is_for_type_checkers(child, source) => {}
-            "if_statement" | "else_clause" | "elif_clause" | "try_statement" | "except_clause"
-            | "finally_clause" | "with_statement" | "block" => {
-                python_imports(child, source, found);
-            }
-            _ => {}
-        }
-    }
-}
-
-fn is_for_type_checkers(if_statement: Node, source: &[u8]) -> bool {
-    if_statement
-        .child_by_field_name("condition")
-        .is_some_and(|c| text(c, source).contains("TYPE_CHECKING"))
 }
 
 /// `import { a as b } from "./x"`, unless it only imports types.

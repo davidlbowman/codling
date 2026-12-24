@@ -200,8 +200,8 @@ fn read_patch(root: &Path, commits: &[&str]) -> io::Result<Vec<u8>> {
         patch::FORMAT,
         "--",
     ];
-    let patterns: Vec<String> = Language::PARSED_EXTENSIONS
-        .iter()
+    let patterns: Vec<String> = Language::all_rules()
+        .flat_map(|rules| rules.extensions)
         .map(|e| format!("*.{e}"))
         .collect();
     args.extend(patterns.iter().map(String::as_str));
