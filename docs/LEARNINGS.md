@@ -41,6 +41,15 @@ We thought about looking for the claimed bugs in the history of many repos, and 
 | **One sentence in `CLAUDE.md` made agents clean up unasked.** With it, 47 of 47 runs that changed the whole job also moved all or nearly all git calls into one place. Without it, 27 of 48 did. That is 1.3 to 1.8 times as much work, but once | Seen, not what the plan was about | 2026-12-24 |
 | **The weaker model adds to a mess, unless it is told.** Haiku added new git calls outside the one place in 5 of 12 runs for a feature, and in 0 of 12 with the sentence. Sonnet never did | Seen, few runs | 2026-12-24 |
 
+`ts-http`: 160 finished runs on 2026-12-24, in versions of a TypeScript app that calls other services in 1 place or in 14.
+
+| What | How we know | Date |
+| --- | --- | --- |
+| **Changes to the whole job are much cheaper again.** With 14 places, Haiku wrote 4.8 times as much (4.2 to 5.4), and Sonnet 2.4 times as much (2.25 to 2.6) | Measured, second codebase | 2026-12-24 |
+| **Not more often right, as far as we can tell.** All runs passed but 2: Haiku in the version with 14 places, 2 of 8 for one task. That can be chance | Measured | 2026-12-24 |
+| Both of those forgot the same one place of 14, which downloads a label. The report we read says that all is covered. One place cannot be forgotten like that | Seen, 2 runs | 2026-12-24 |
+| **A mess grows.** All 16 runs that had to call a new service added one more separate place where there were 14, and none did where there was 1. It cost them about the same | Seen, both models | 2026-12-24 |
+
 So far the promise we can keep is "cheaper to change, more so for small models", and not "fewer mistakes".
 
 ## Our rules
