@@ -93,7 +93,7 @@ def judge(experiment, task, repo):
     check = box(repo, "python3", "/srv/checks/check.py", task, "/srv/app", checks=experiment)
     problems = json.loads(check.stdout) if check.returncode == 0 else [f"check: {check.stderr[-500:]}"]
     # The tests as they were, whatever happened to them.
-    tracked = subprocess.run(["git", "ls-files"], cwd=repo, capture_output=True, text=True).stdout.split("\n")
+    tracked = subprocess.run(["git", "ls-tree", "-r", "--name-only", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.split("\n")
     tests = [f for f in tracked if "/tests/" in f"/{f}" or ".test." in f or "/test/" in f"/{f}"]
     if tests:
         subprocess.run(["git", "checkout", "-q", "HEAD", "--", *tests], cwd=repo, check=True)
@@ -184,7 +184,7 @@ def main():
     # In a random order, so that a slow hour does not hit one version.
     random.shuffle(runs)
     stamp = time.strftime("%d%H%M%S")
-    results = []
+    results, broken = [], 0
     with ThreadPoolExecutor(args.at_once) as pool:
         jobs = [
             pool.submit(run, args, experiment, ready, f"{stamp}-{i:03}-{t}-{v}-{m.split('-')[1] if '-' in m else m}", t, v, m)
@@ -194,8 +194,10 @@ def main():
             try:
                 results.append(job.result())
             except Exception as error:  # One bad run should not end all others.
+                broken += 1
                 print(f"a run broke: {error!r}"[:600], file=sys.stderr, flush=True)
     report(results)
+    print(f"{broken} runs broke and are missing" if broken else "no run is missing")
 
 
 if __name__ == "__main__":
