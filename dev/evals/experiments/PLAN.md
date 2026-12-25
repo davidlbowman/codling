@@ -49,3 +49,12 @@ Changing the database in 1 place, or in 15. `actor`, `utc` and `overlap` change 
 - Known limits: the mess was made from the clean version, and has 10% more code.
 
 If the subscription runs out, later experiments are left out whole, and never cut short because of what they show.
+
+## `ts-http`
+
+Written on 2026-12-24, before any real run of it. 8 times each: 5 tasks, 2 versions, both models, so 160 runs, after `py-store`.
+
+Calling other services in 1 place, or in 14 places in five styles. `run-id`, `busy` and `hang` change the whole job. `pickup` and `insure` are features and are shown by themselves.
+
+- What we expect: cheaper with one way for the whole job. `insure` needs a new service, so it shows best whether a feature costs more in a mess.
+- Known limits: 14 places is a lot for 3,000 lines, and one search finds them all, because they share their error type. Checks compare the most common ways that services fail, not all.
