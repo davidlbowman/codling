@@ -8,10 +8,13 @@
 An experiment is a directory with one repo for each version, `tasks/*.md`,
 `check.py TASK REPO`, `setup.sh`, `test.sh` and `places.sh`. Real agents use the
 Claude subscription. Each gets its own copy and can touch nothing else, see box.sh.
-Results are added to `results.jsonl`, and what the agents did stays in `runs/`.
+Starting one again only runs what is missing of --times. Results are added to
+`results.jsonl`, and what the agents did stays in `runs/`.
 """
 
 import argparse
+import fcntl
+import itertools
 import json
 import os
 import random
@@ -20,6 +23,7 @@ import statistics
 import subprocess
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Lock
@@ -37,10 +41,17 @@ PRINTING = Lock()
 
 def box(repo, *command, checks=None, timeout=1800):
     env = os.environ | ({"CHECKS": str(checks)} if checks else {})
-    return subprocess.run(
-        [str(HERE / "box.sh"), str(repo), *command], env=env, timeout=timeout,
-        stdin=subprocess.DEVNULL, capture_output=True, text=True,
-    )
+    for _ in range(5):
+        done = subprocess.run(
+            [str(HERE / "box.sh"), str(repo), *command], env=env, timeout=timeout,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        )
+        # Claude replaces its settings now and then, just when a box wants them.
+        # Then nothing has started yet.
+        if not done.stderr.startswith("bwrap: Can't bind mount"):
+            break
+        time.sleep(1)
+    return done
 
 
 def must(done, what):
@@ -104,7 +115,7 @@ def judge(experiment, task, repo):
 def run(args, experiment, ready, name, task, version, model):
     here = WORK / "runs" / name
     repo = here / "app"
-    kept = experiment / "runs" / name
+    kept = experiment / ("rehearsals" if args.rehearse else "runs") / name
     kept.mkdir(parents=True)
     here.mkdir(parents=True)
     subprocess.run(["cp", "-a", str(ready[version]), str(repo)], check=True)
@@ -176,18 +187,44 @@ def main():
     if args.report:
         lines = (experiment / "results.jsonl").read_text().splitlines()
         return report([json.loads(line) for line in lines])
+    # Two that run the same experiment would build in the same place.
+    with (experiment / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        run_all(args, experiment)
+
+
+def short(model):
+    return model.split("-")[1] if "-" in model else model
+
+
+def missing(args, experiment, tasks, versions):
+    """What is left of the plan. A run that started counts, however it ended."""
+    started = Counter()
+    if not args.rehearse and (experiment / "runs").exists():
+        started.update(d.name.split("-", 2)[2] for d in (experiment / "runs").iterdir())
+    runs = []
+    for task, version, model in itertools.product(tasks, versions, args.models):
+        left = args.times - started[f"{task}-{version}-{short(model)}"]
+        runs += [(task, version, model)] * left
+    return runs
+
+
+def run_all(args, experiment):
     versions = args.versions or versions_of(experiment)
     tasks = args.tasks or sorted(t.stem for t in (experiment / "tasks").glob("*.md"))
+    runs = missing(args, experiment, tasks, versions)
+    if not runs:
+        print("nothing is left to run")
+        return
     with ThreadPoolExecutor(len(versions)) as pool:
         ready = dict(zip(versions, pool.map(lambda v: prepare(experiment, v), versions)))
-    runs = [(t, v, m) for t in tasks for v in versions for m in args.models] * args.times
     # In a random order, so that a slow hour does not hit one version.
     random.shuffle(runs)
     stamp = time.strftime("%d%H%M%S")
     results, broken = [], 0
     with ThreadPoolExecutor(args.at_once) as pool:
         jobs = [
-            pool.submit(run, args, experiment, ready, f"{stamp}-{i:03}-{t}-{v}-{m.split('-')[1] if '-' in m else m}", t, v, m)
+            pool.submit(run, args, experiment, ready, f"{stamp}-{i:03}-{t}-{v}-{short(m)}", t, v, m)
             for i, (t, v, m) in enumerate(runs)
         ]
         for job in jobs:
