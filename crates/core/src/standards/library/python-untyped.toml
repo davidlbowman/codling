@@ -1,0 +1,15 @@
+# Enforced by 27 of the 48 codebases we looked at, such as home-assistant, pip, sentry and zulip.
+intent = "Every function says what it takes and gives, so a type checker can check every call."
+ban = ["function-without-types"]
+
+# One place for each function. `__init__` always gives nothing.
+[find.function-without-types]
+languages = ["python"]
+query = '''
+((function_definition name: (identifier) @here !return_type) (#not-eq? @here "__init__"))
+(function_definition name: (identifier) @here
+  parameters: (parameters [(identifier) (default_parameter name: (identifier))] @untyped)
+  (#not-any-of? @untyped "self" "cls" "mcs" "_"))
+(function_definition name: (identifier) @here
+  parameters: (parameters [(list_splat_pattern) (dictionary_splat_pattern)]))
+'''

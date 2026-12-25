@@ -1,18 +1,22 @@
 //! Finds out what each name in the code really refers to, through imports,
 //! renames and re-exports.
 //!
-//! It never guesses that a name is fine. When only a glob import from outside the
-//! codebase could explain a name, that name counts.
+//! It never guesses. When only a glob import from outside the codebase could
+//! explain a name, that name counts in some languages, and in others
+//! nothing does that is not certain.
 
-use crate::languages::{Name, NameRules, Outline, Scope};
+use super::search_path::SearchPath;
+use crate::Language;
+use crate::languages::{Exports, Form, Layout, Name, NameRules, Outline, Scope};
+use crate::paths::stem;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Imports of imports, before giving up on code that cannot compile.
 const DEEPEST: usize = 24;
 
-type Path = Vec<String>;
+pub(super) type Path = Vec<String>;
 /// Modules and names that were already looked at.
 type Seen = FxHashSet<(Path, String)>;
 
@@ -23,16 +27,29 @@ pub(super) struct NamedFile {
     pub outline: Outline,
 }
 
-/// What every module of the codebase has in it.
-#[derive(Default)]
+/// What every language of the codebase calls things. They cannot name each other.
+pub(super) struct Indexes(Vec<Index>);
+
+/// What every module of the codebase has in it, for one language.
 pub(super) struct Index {
-    modules: FxHashMap<Path, Module>,
+    rules: &'static NameRules,
+    modules: Modules,
     /// Names of packages, by directory.
     packages: BTreeMap<String, String>,
+    search_path: SearchPath,
 }
 
+pub(super) type Modules = FxHashMap<Path, Module>;
+
 #[derive(Default)]
-struct Module {
+pub(super) struct Module {
+    /// Is it a file, or only a directory that has some?
+    pub is_file: bool,
+    /// No import starts in it, because it is part of a longer name.
+    pub is_package: bool,
+    /// Modules that are files or directories in this one.
+    pub files: BTreeSet<String>,
+    exports: Exports,
     items: FxHashSet<String>,
     /// Paths in full, by name.
     imports: FxHashMap<String, Path>,
@@ -58,11 +75,14 @@ enum Explained {
 /// Something a rule bans, such as `std::time::Instant`.
 #[derive(Clone, Debug)]
 pub(super) struct Target {
+    /// What stands between its parts, which says what language it is about.
+    separator: &'static str,
     parts: Path,
     /// `a::*` is everything directly in `a`, but `a::b` can always use itself.
     is_everything_in: bool,
-    /// `a::b!` is only the macro, because a module can have the same name.
-    is_macro: bool,
+    /// `a::b!` is only the macro, because a module can have the same name. Any
+    /// form if this is plain.
+    form: Form,
 }
 
 /// A name that is about a target.
@@ -91,15 +111,19 @@ pub(super) struct LookedUp<'a> {
 impl Target {
     /// None unless some language writes names like this and can follow them.
     pub(super) fn parse(text: &str) -> Option<Self> {
-        let rules = crate::Language::all_rules().filter_map(|r| r.names.as_ref());
-        let mut separators = rules.map(|r| r.separator);
-        let separator = separators.find(|s| text.contains(s))?;
-        let without_mark = text.strip_suffix('!');
-        let mut parts: Path = without_mark
-            .unwrap_or(text)
-            .split(separator)
-            .map(str::to_string)
-            .collect();
+        let mut all = Language::all_rules().filter_map(|r| r.names.as_ref());
+        let (rules, form, mut parts) = all.find_map(|rules| {
+            let (mark, form) = rules.form_mark;
+            let (text, form) = match text.strip_suffix(mark) {
+                Some(text) => (text, form),
+                None => (text, Form::Plain),
+            };
+            let parts = match text.contains(rules.separator) {
+                true => text.split(rules.separator).map(str::to_string).collect(),
+                false => (rules.full_word)(text)?,
+            };
+            Some((rules, form, parts))
+        })?;
         let is_everything_in = parts.last().is_some_and(|p| p == "*");
         if is_everything_in {
             parts.pop();
@@ -109,10 +133,21 @@ impl Target {
             !part.is_empty() && part.chars().all(is_letter)
         };
         parts.iter().all(is_name).then_some(Self {
+            separator: rules.separator,
             parts,
             is_everything_in,
-            is_macro: without_mark.is_some(),
+            form,
         })
+    }
+
+    /// Is this how the language writes names?
+    pub(super) fn is_for(&self, rules: &NameRules) -> bool {
+        self.separator == rules.separator
+    }
+
+    pub(super) fn rules(&self) -> Option<&'static NameRules> {
+        let mut all = Language::all_rules().filter_map(|r| r.names.as_ref());
+        all.find(|rules| self.is_for(rules))
     }
 
     pub(super) fn last(&self) -> &str {
@@ -120,7 +155,7 @@ impl Target {
     }
 
     pub(super) fn text(&self) -> String {
-        self.parts.join("::")
+        self.parts.join(self.separator)
     }
 
     /// What to import so that this can be written in so many parts, and the parts
@@ -141,6 +176,9 @@ impl<'f> LookedUp<'f> {
     /// Names that a target is about. Imports count too, because that is where a
     /// file starts to depend on something.
     pub(super) fn find(&self, target: &Target) -> Vec<Use<'f>> {
+        if !target.is_for(self.index.rules) {
+            return Vec::new();
+        }
         let meant = self.index.meanings_of_target(&self.position, target);
         let is_banned = |name: &Name, meaning: &Meaning, banned: &Path| {
             let is_everything_in = target.is_everything_in;
@@ -153,54 +191,109 @@ impl<'f> LookedUp<'f> {
                 .flat_map(|m| meant.iter().map(move |t| (m, t)));
             let (meaning, banned) = pairs.find(|(m, banned)| is_banned(name, m, banned))?;
             let beyond = meaning.path.len() - banned.len();
-            let can_be_macro = beyond == 0 && (name.is_macro || name.import.is_some());
-            (!target.is_macro || can_be_macro).then_some(Use { name, beyond })
+            let has_form = match target.form {
+                Form::Plain => true,
+                Form::Macro => beyond == 0 && (name.form == Form::Macro || name.import.is_some()),
+                Form::Call => {
+                    beyond == usize::from(target.is_everything_in) && name.form == Form::Call
+                }
+            };
+            has_form.then_some(Use { name, beyond })
         };
         self.names.iter().filter_map(find).collect()
     }
 }
 
-impl Index {
+impl Indexes {
     /// `packages` has the directory and manifest of each.
     pub(super) fn new(files: &[NamedFile], packages: &BTreeMap<String, String>) -> Self {
-        let mut index = Self::default();
-        for (directory, manifest) in packages {
-            let mut all = files.iter().map(|f| f.rules);
-            if let Some(name) = all.next().and_then(|rules| (rules.package)(manifest)) {
-                index.packages.insert(directory.clone(), name);
-            }
+        let mut all: BTreeMap<&str, Vec<&NamedFile>> = BTreeMap::new();
+        for file in files {
+            all.entry(file.rules.separator).or_default().push(file);
+        }
+        let index = |files: &Vec<&NamedFile>| Index::new(files[0].rules, files, packages);
+        Self(all.values().map(index).collect())
+    }
+
+    /// The one that knows a file.
+    pub(super) fn of(&self, file: &NamedFile) -> Option<&Index> {
+        let mut all = self.0.iter();
+        all.find(|index| index.rules.separator == file.rules.separator)
+    }
+}
+
+impl Index {
+    fn new(
+        rules: &'static NameRules,
+        files: &[&NamedFile],
+        packages: &BTreeMap<String, String>,
+    ) -> Self {
+        let mut index = Self {
+            rules,
+            modules: Modules::default(),
+            packages: BTreeMap::new(),
+            search_path: SearchPath::default(),
+        };
+        if let Layout::Packages { name, .. } = rules.layout {
+            let name = |(at, text): (&String, &String)| Some((at.clone(), name(text)?));
+            index.packages = packages.iter().filter_map(name).collect();
         }
         // Items first, because imports are read relative to them.
         for file in files {
-            for scope in &file.outline.scopes {
-                let Some(module) = &scope.module else {
-                    continue;
-                };
-                let mut path = index.module_of(file);
-                path.extend(module.iter().cloned());
-                let entry = index.modules.entry(path).or_default();
-                entry.items.extend(scope.items.iter().cloned());
-            }
+            index.add_items(file);
+        }
+        if let Layout::Directories { .. } = rules.layout {
+            index.search_path = SearchPath::new(&index.modules);
         }
         for file in files {
-            let base = index.module_of(file);
-            for scope in file.outline.scopes.iter().filter(|s| s.module.is_some()) {
-                let mut path = base.clone();
-                path.extend(scope.module.iter().flatten().cloned());
-                let read = |import: &Path| index.imported(file, &path, scope, import);
-                let imports = scope.imports.iter().map(|(n, p)| (n.clone(), read(p)));
-                let imports: Vec<_> = imports.collect();
-                let globs: Vec<Path> = scope.globs.iter().map(read).collect();
-                let entry = index.modules.entry(path).or_default();
-                entry.imports.extend(imports);
-                entry.globs.extend(globs);
-            }
+            index.add_imports(file);
         }
         index
     }
 
+    fn add_items(&mut self, file: &NamedFile) {
+        let base = self.module_of(file);
+        if let Layout::Directories { own_file } = self.rules.layout {
+            for at in 1..base.len() {
+                let around = self.modules.entry(base[..at].to_vec()).or_default();
+                around.files.insert(base[at].clone());
+            }
+            let module = self.modules.entry(base.clone()).or_default();
+            module.is_file = true;
+            module.is_package |= stem(&file.path) == own_file;
+            module.exports = file.outline.exports.clone();
+        }
+        for scope in &file.outline.scopes {
+            let Some(module) = &scope.module else {
+                continue;
+            };
+            let path = [base.as_slice(), module.as_slice()].concat();
+            let entry = self.modules.entry(path).or_default();
+            entry.items.extend(scope.items.iter().cloned());
+        }
+    }
+
+    fn add_imports(&mut self, file: &NamedFile) {
+        let base = self.module_of(file);
+        for scope in file.outline.scopes.iter().filter(|s| s.module.is_some()) {
+            let mut path = base.clone();
+            path.extend(scope.module.iter().flatten().cloned());
+            let read = |import: &Path| self.imported(file, &path, scope, import);
+            let imports = scope.imports.iter().map(|(n, p)| (n.clone(), read(p)));
+            let imports: Vec<_> = imports.collect();
+            let globs: Vec<Path> = scope.globs.iter().map(read).collect();
+            let entry = self.modules.entry(path).or_default();
+            entry.imports.extend(imports);
+            entry.globs.extend(globs);
+        }
+    }
+
     /// The package of a file, and the module it is.
     fn module_of(&self, file: &NamedFile) -> Path {
+        let module = match self.rules.layout {
+            Layout::Packages { module, .. } => module,
+            Layout::Directories { own_file } => return SearchPath::module(&file.path, own_file),
+        };
         let is_around = |directory: &&String| {
             let rest = file.path.strip_prefix(directory.as_str());
             directory.is_empty() || rest.is_some_and(|r| r.starts_with('/'))
@@ -214,7 +307,7 @@ impl Index {
         let name = self.packages.get(directory);
         let inside = file.path[directory.len()..].trim_start_matches('/');
         let mut path = vec![name.map_or("crate", String::as_str).to_string()];
-        path.extend((file.rules.module)(inside));
+        path.extend(module(inside));
         path
     }
 
@@ -226,7 +319,7 @@ impl Index {
             file,
         };
         // Everything that `meanings` goes by.
-        let same = |n: &'f Name| (n.scope, &n.path, n.is_macro, n.import.is_some());
+        let same = |n: &'f Name| (n.scope, &n.path, n.form == Form::Macro, n.import.is_some());
         let mut known = FxHashMap::default();
         let mut meanings = Vec::new();
         let mut look_up = |name: &'f Name| {
@@ -246,13 +339,16 @@ impl Index {
 
     /// Every path that leads to the target.
     fn meanings_of_target(&self, position: &Position, target: &Target) -> Vec<Path> {
-        let mut path = target.parts.clone();
+        let mut path = match self.rules.layout {
+            Layout::Packages { .. } => target.parts.clone(),
+            Layout::Directories { .. } => self.located(&position.module, &target.parts),
+        };
         if path[0] == "crate" {
             path[0].clone_from(&position.module[0]);
         }
-        (position.file.rules.same_as)(&mut path);
+        (self.rules.same_as)(&mut path);
         let start = Meaning { path, at_least: 0 };
-        let all = self.follow(start, position.file.rules);
+        let all = self.follow(start);
         all.into_iter().map(|m| m.path).collect()
     }
 
@@ -286,16 +382,19 @@ impl Index {
         own.extend_from_slice(module_in_file(&position.file.outline, name.scope));
         let is_itself = own.starts_with(banned) && own.get(banned.len()) == Some(part);
         // Nobody knows what is in a module from elsewhere, so that counts.
-        let is_there = !is_known || self.exists(&end, part, &mut Seen::default()) != Some(false);
+        let is_there = !is_known
+            || match self.exists(&end, part, false, &mut Seen::default()) {
+                Some(is_there) => is_there,
+                None => self.rules.counts_doubt,
+            };
         !is_itself && is_there
     }
 
     fn meanings(&self, position: &Position, name: &Name) -> Vec<Meaning> {
-        let rules = position.file.rules;
         let starts = self.absolute(position, name);
         let mut all: Vec<Meaning> = Vec::new();
         for start in starts {
-            for meaning in self.follow(start, rules) {
+            for meaning in self.follow(start) {
                 if !all.contains(&meaning) {
                     all.push(meaning);
                 }
@@ -315,12 +414,12 @@ impl Index {
             let scope = &scopes[name.scope];
             return vec![certain(self.imported(file, &module, scope, &name.path))];
         }
-        if let Some(path) = relative_to(&module, &name.path) {
+        if let Some(path) = (self.rules.relative)(&file.path, &module, &name.path) {
             return vec![certain(path)];
         }
         match self.explain(position, name, module) {
             Explained::Certain(all) => all,
-            Explained::ByGlobs(globs) => self.through_globs(file.rules, name, globs),
+            Explained::ByGlobs(globs) => self.through_globs(name, globs),
         }
     }
 
@@ -331,6 +430,7 @@ impl Index {
         let (first, rest) = (&name.path[0], &name.path[1..]);
         let certain = |mut path: Path| {
             path.extend_from_slice(rest);
+            (self.rules.same_as)(&mut path);
             Explained::Certain(vec![Meaning { path, at_least: 0 }])
         };
         let mut globs = Vec::new();
@@ -366,12 +466,11 @@ impl Index {
         Explained::ByGlobs(globs)
     }
 
-    /// What a name can mean when nothing but a glob import explains it. It can
-    /// also be built in, or start with a package.
-    fn through_globs(&self, rules: &NameRules, name: &Name, globs: Vec<Path>) -> Vec<Meaning> {
+    /// What a name can mean when nothing but a glob import explains it.
+    fn through_globs(&self, name: &Name, globs: Vec<Path>) -> Vec<Meaning> {
         let mut all: Vec<Meaning> = Vec::new();
         for mut glob in globs {
-            let known = self.exists(&glob, &name.path[0], &mut Seen::default());
+            let known = self.exists(&glob, &name.path[0], true, &mut Seen::default());
             if known != Some(false) {
                 let at_least = if known.is_none() { glob.len() + 1 } else { 0 };
                 glob.extend_from_slice(&name.path);
@@ -381,23 +480,41 @@ impl Index {
                 });
             }
         }
+        if !self.is_certain_enough(&all) {
+            return Vec::new();
+        }
         if all.iter().all(|m| m.at_least > 0) {
-            let outside = (name.path.len() > 1).then(|| name.path.clone());
-            all.extend((rules.built_in)(name).or(outside).map(|mut path| {
-                (rules.same_as)(&mut path);
+            let path = (self.rules.unexplained)(&name.path, name.form);
+            all.extend(path.map(|mut path| {
+                (self.rules.same_as)(&mut path);
                 Meaning { path, at_least: 0 }
             }));
         }
         all
     }
 
+    /// Several imports of everything can have a name, and only the last one counts.
+    fn is_certain_enough(&self, by_globs: &[Meaning]) -> bool {
+        self.rules.counts_doubt || by_globs.len() < 2 && by_globs.iter().all(|m| m.at_least == 0)
+    }
+
+    /// Where a path from one of the directories that get searched leads.
+    fn located(&self, module: &[String], path: &[String]) -> Path {
+        self.search_path.find(&self.modules, module, path)
+    }
+
     /// The full path of an import. It can start with something next to it, or
     /// with a package.
     fn imported(&self, file: &NamedFile, module: &Path, scope: &Scope, import: &Path) -> Path {
-        let mut path = import.clone();
-        if let Some(path) = relative_to(module, import) {
+        if let Some(path) = (self.rules.relative)(&file.path, module, import) {
             return path;
         }
+        if let Layout::Directories { .. } = self.rules.layout {
+            let mut path = self.located(module, import);
+            (self.rules.same_as)(&mut path);
+            return path;
+        }
+        let mut path = import.clone();
         let first = &import[0];
         let is_item = scope.items.contains(first)
             || self
@@ -411,13 +528,14 @@ impl Index {
             path = self.imported(file, module, around, other);
             path.extend(import[1..].iter().cloned());
         }
-        (file.rules.same_as)(&mut path);
+        (self.rules.same_as)(&mut path);
         path
     }
 
-    /// Is there something with this name in a module? None if only code from
-    /// elsewhere could say.
-    fn exists(&self, module: &Path, name: &str, seen: &mut Seen) -> Option<bool> {
+    /// Is there something with this name in a module, or for `by_glob`, does
+    /// importing everything from it give that? None if only code from elsewhere
+    /// could say.
+    fn exists(&self, module: &Path, name: &str, by_glob: bool, seen: &mut Seen) -> Option<bool> {
         if !seen.insert((module.clone(), name.to_string())) {
             // Modules that import everything from each other add nothing new.
             return Some(false);
@@ -426,12 +544,19 @@ impl Index {
             let is_ours = self.modules.contains_key(&module[..1]);
             return is_ours.then_some(false);
         };
+        if by_glob && let Some(answer) = found.exports_say(name) {
+            return answer;
+        }
         if found.has(name) {
             return Some(true);
         }
+        if found.files.contains(name) {
+            // Importing everything only has it if something imported it before.
+            return (!by_glob).then_some(true);
+        }
         let mut answer = Some(false);
         for glob in &found.globs {
-            match self.exists(glob, name, seen) {
+            match self.exists(glob, name, true, seen) {
                 Some(true) => return Some(true),
                 Some(false) => {}
                 None => answer = None,
@@ -453,13 +578,13 @@ impl Index {
     }
 
     /// The path itself, and every path that it leads to.
-    fn follow(&self, start: Meaning, rules: &NameRules) -> Vec<Meaning> {
+    fn follow(&self, start: Meaning) -> Vec<Meaning> {
         let mut all = vec![start];
         let mut at = 0;
         while at < all.len() && at < DEEPEST {
             let from = all[at].clone();
             for mut next in self.step(&from.path, &mut Seen::default()) {
-                (rules.same_as)(&mut next.path);
+                (self.rules.same_as)(&mut next.path);
                 if from.at_least > 0 {
                     next.at_least = next.at_least.max(next.path.len());
                 }
@@ -479,6 +604,10 @@ impl Index {
                 return Vec::new();
             };
             let name = &path[at];
+            // `a.b.c` goes through the file `a/b`, also when `a` has another `b`.
+            if at + 1 < path.len() && module.files.contains(name) {
+                continue;
+            }
             if let Some(import) = module.import(name) {
                 let mut new = import.clone();
                 new.extend_from_slice(&path[at + 1..]);
@@ -487,11 +616,11 @@ impl Index {
                     at_least: 0,
                 }];
             }
-            if module.items.contains(name) {
+            if module.items.contains(name) || module.files.contains(name) {
                 continue;
             }
             let through = |glob: &Path| {
-                let known = self.exists(glob, name, seen);
+                let known = self.exists(glob, name, true, seen);
                 (known != Some(false)).then(|| {
                     let mut new = glob.clone();
                     new.extend_from_slice(&path[at..]);
@@ -502,7 +631,12 @@ impl Index {
                     }
                 })
             };
-            return module.globs.iter().filter_map(through).collect();
+            let all: Vec<Meaning> = module.globs.iter().filter_map(through).collect();
+            return if self.is_certain_enough(&all) {
+                all
+            } else {
+                Vec::new()
+            };
         }
         Vec::new()
     }
@@ -552,6 +686,17 @@ impl Module {
     fn has(&self, name: &str) -> bool {
         self.items.contains(name) || self.import(name).is_some()
     }
+
+    /// What the module itself says about importing everything from it, if it does.
+    /// None within that if nobody can know.
+    fn exports_say(&self, name: &str) -> Option<Option<bool>> {
+        match &self.exports {
+            Exports::Everything => None,
+            Exports::Only(names) if names.contains(name) => None,
+            Exports::Only(_) => Some(Some(false)),
+            Exports::Unknown => Some(None),
+        }
+    }
 }
 
 /// Another import that the first part of this one is about, and where that is.
@@ -579,22 +724,4 @@ fn module_in_file(outline: &Outline, scope: usize) -> &[String] {
     let scopes = &outline.scopes;
     let mut around = std::iter::successors(Some(&scopes[scope]), |s| Some(&scopes[s.parent?]));
     around.find_map(|s| s.module.as_deref()).unwrap_or_default()
-}
-
-/// The full path of one that says where it starts.
-fn relative_to(module: &Path, path: &Path) -> Option<Path> {
-    let mut full = match path[0].as_str() {
-        "crate" => module[..1].to_vec(),
-        "self" | "super" => module.clone(),
-        "" => Vec::new(),
-        _ => return None,
-    };
-    let ups = path.iter().take_while(|p| *p == "super" || *p == "self");
-    let ups: Vec<&String> = ups.collect();
-    for _ in ups.iter().filter(|p| **p == "super") {
-        full.pop();
-    }
-    let rest = &path[ups.len().max(1)..];
-    full.extend(rest.iter().cloned());
-    Some(full)
 }

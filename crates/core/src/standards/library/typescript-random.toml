@@ -1,0 +1,216 @@
+# Enforced by tldraw in part.
+intent = "Nothing but <home> makes random values or ids, so everything else does the same thing every time."
+except = ["<home>"]
+ban = ["built-in", "node", "ids", "id-method", "lodash", "lodash-one"]
+
+[find.built-in]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression) @random
+  (#match? @random "^((window|globalThis|self)\\.)?(Math\\.random|(web)?crypto\\.(getRandomValues|randomUUID)|Bun\\.randomUUIDv7)$")) @here
+'''
+
+[find.node]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (identifier) @same.name @random
+    (member_expression object: (identifier) @same.name property: (property_identifier) @random)
+    (member_expression
+      object: (member_expression object: (identifier) @same.name property: (property_identifier) @web)
+      property: (property_identifier) @random)
+  ]
+  (#eq? @web "webcrypto")
+  (#any-of? @random
+    "getRandomValues" "pseudoRandomBytes" "randomBytes" "randomFill" "randomFillSync" "randomInt" "randomUUID")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "crypto" "node:crypto"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+# `nanoid()`, `uuidv4()` and the like. What they have besides new ids is left out.
+[find.ids]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (identifier) @same.name
+    (await_expression (identifier) @same.name)
+  ]
+  (#not-any-of? @same.name
+    "NIL" "customRandom" "decodeTime" "encodeTime" "getConstants" "init" "isCuid" "isValid" "parse" "stringify" "urlAlphabet"
+    "v3" "v5" "validate" "version")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library
+    "@lukeed/uuid" "@paralleldrive/cuid2" "cuid" "ksuid" "nanoid" "nanoid/async" "nanoid/non-secure" "shortid"
+    "ulid" "ulidx" "uuid" "uuid/v1" "uuid/v4" "uuidv4" "uuidv7"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+[find.id-method]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression object: (identifier) @same.name property: (property_identifier) @method)
+  (#any-of? @method "createId" "generate" "nanoid" "randomSync" "ulid" "v1" "v4" "v6" "v7")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "@paralleldrive/cuid2" "ksuid" "nanoid" "short-uuid" "shortid" "ulid" "uuid"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+[find.lodash]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (identifier) @same.name @random
+    (member_expression object: (identifier) @same.name property: (property_identifier) @random)
+  ]
+  (#any-of? @random "random" "sample" "sampleSize" "shuffle")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "es-toolkit" "es-toolkit/compat" "lodash" "lodash-es" "radash" "remeda" "underscore"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+[find.lodash-one]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (identifier) @same.name) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library
+    "lodash-es/random" "lodash-es/sample" "lodash-es/sampleSize" "lodash-es/shuffle" "lodash/random"
+    "lodash/sample" "lodash/sampleSize" "lodash/shuffle"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''

@@ -15,7 +15,7 @@ mod rust;
 mod script;
 mod syntax;
 
-pub(crate) use names::{Name, NameRules, Outline, Scope};
+pub(crate) use names::{Exports, Form, Layout, Name, NameRules, Outline, Scope};
 pub use reach::Reach;
 pub use rules::Import;
 pub(crate) use rules::{ImportStyle, RenamedImports, Rules};

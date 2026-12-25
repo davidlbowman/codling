@@ -1,0 +1,84 @@
+# Enforced by dd-trace-py for ids, and by vllm for seeds.
+intent = "Nothing but <home> makes random values, so everything else does the same thing every time."
+except = ["<home>"]
+# Using a generator that was passed in is fine, and so is one with a fixed seed.
+ban = [
+    "without-seed",
+    "Crypto.Random.get_random_bytes",
+    "cryptography.fernet.Fernet.generate_key",
+    "django.utils.crypto.get_random_string",
+    "nanoid.generate",
+    "numpy.random.bytes",
+    "numpy.random.choice",
+    "numpy.random.exponential",
+    "numpy.random.normal",
+    "numpy.random.permutation",
+    "numpy.random.poisson",
+    "numpy.random.rand",
+    "numpy.random.randint",
+    "numpy.random.randn",
+    "numpy.random.random",
+    "numpy.random.random_integers",
+    "numpy.random.random_sample",
+    "numpy.random.shuffle",
+    "numpy.random.standard_normal",
+    "numpy.random.uniform",
+    "os.getrandom",
+    "os.urandom",
+    "random.SystemRandom()",
+    "random.betavariate",
+    "random.choice",
+    "random.choices",
+    "random.expovariate",
+    "random.gammavariate",
+    "random.gauss",
+    "random.getrandbits",
+    "random.lognormvariate",
+    "random.normalvariate",
+    "random.paretovariate",
+    "random.randbytes",
+    "random.randint",
+    "random.random",
+    "random.randrange",
+    "random.sample",
+    "random.shuffle",
+    "random.triangular",
+    "random.uniform",
+    "random.vonmisesvariate",
+    "random.weibullvariate",
+    "secrets.SystemRandom()",
+    "secrets.choice",
+    "secrets.randbelow",
+    "secrets.randbits",
+    "secrets.token_bytes",
+    "secrets.token_hex",
+    "secrets.token_urlsafe",
+    "shortuuid.random",
+    "shortuuid.uuid",
+    "torch.rand",
+    "torch.rand_like",
+    "torch.randint",
+    "torch.randn",
+    "torch.randn_like",
+    "torch.randperm",
+    "ulid.ULID()",
+    "ulid.new",
+    "uuid.uuid1",
+    "uuid.uuid4",
+    "uuid.uuid6",
+    "uuid.uuid7",
+    "uuid6.uuid6",
+    "uuid6.uuid7",
+    "uuid_utils.uuid4",
+    "uuid_utils.uuid7",
+]
+
+# `random.Random()`, and the same in numpy.
+[find.without-seed]
+languages = ["python"]
+query = '''
+(call function: [(identifier) @makes (attribute attribute: (identifier) @makes)]
+  arguments: (argument_list) @none
+  (#any-of? @makes "Random" "RandomState" "default_rng")
+  (#match? @none "^\\(\\s*(None\\s*)?\\)$")) @here
+'''

@@ -1,0 +1,107 @@
+# Enforced by dd-trace-py, mitmproxy, PostHog and sentry, each in their own way.
+intent = "Nothing but <home> starts threads and background tasks, so none is lost and no error in one goes unseen."
+except = ["<home>"]
+ban = [
+    "started",
+    "started-own-kind",
+    "started-right-away",
+    "loop-task",
+    "pool-task",
+    "after-response",
+    "_thread.start_new_thread",
+    "apscheduler.schedulers.asyncio.AsyncIOScheduler()",
+    "apscheduler.schedulers.background.BackgroundScheduler()",
+    "asyncio.create_task",
+    "asyncio.ensure_future",
+    "asyncio.run_coroutine_threadsafe",
+    "concurrent.futures.ProcessPoolExecutor()",
+    "concurrent.futures.ThreadPoolExecutor()",
+    "concurrent.futures.process.ProcessPoolExecutor()",
+    "concurrent.futures.thread.ThreadPoolExecutor()",
+    "eventlet.GreenPool()",
+    "eventlet.spawn",
+    "eventlet.spawn_n",
+    "gevent.Greenlet()",
+    "gevent.pool.Pool()",
+    "gevent.spawn",
+    "gevent.spawn_later",
+    "multiprocessing.Pool",
+    "multiprocessing.Process()",
+    "multiprocessing.dummy.Pool",
+    "multiprocessing.pool.Pool()",
+    "multiprocessing.pool.ThreadPool()",
+    "threading.Thread()",
+    "threading.Timer()",
+    "trio.lowlevel.spawn_system_task",
+]
+
+# `loop.create_task(work())`. A task of a TaskGroup is fine, because the group waits for it.
+[find.loop-task]
+languages = ["python"]
+query = '''
+(call function: (attribute object: (_) @loop attribute: (identifier) @starts)
+  (#match? @loop "(^|[._])loop$|(^|\\.)(get_running_loop|get_event_loop|new_event_loop)\\(\\)$")
+  (#any-of? @starts "create_task" "run_in_executor")) @here
+'''
+
+# `pool.submit(work)`, also when the pool came from somewhere else.
+[find.pool-task]
+languages = ["python"]
+query = '''
+(call function: (attribute object: (_) @pool attribute: (identifier) @starts)
+  (#match? @pool "(^|[._])(thread_?|process_?)?(pool|executor)$")
+  (#any-of? @starts "submit" "map" "apply_async" "imap" "imap_unordered" "map_async" "starmap")) @here
+'''
+
+# What starlette and FastAPI do once the answer is sent.
+[find.after-response]
+languages = ["python"]
+query = '''
+(call function: (attribute object: (_) @tasks attribute: (identifier) @starts)
+  (#match? @tasks "(^|[._])(bg|background)(_?tasks?)?$") (#eq? @starts "add_task")) @here
+'''
+
+# `self.worker.start()`, where the same file has `self.worker = threading.Thread(..)`.
+[find.started]
+languages = ["python"]
+query = '''
+(call function: (attribute object: (_) @same.thread attribute: (identifier) @starts)
+  (#eq? @starts "start")) @here
+'''
+inside = '(module) @here @file'
+contains.file = '''
+(assignment left: (_) @same.thread right: (call
+  function: [(identifier) @new (attribute attribute: (identifier) @new)])
+  (#any-of? @new "Thread" "Timer" "Process"))
+'''
+
+# The same for a class that is built on a thread.
+[find.started-own-kind]
+languages = ["python"]
+query = '''
+(call function: (attribute object: (_) @same.thread attribute: (identifier) @starts)
+  (#eq? @starts "start")) @here
+'''
+inside = '(module) @here @file @classes'
+contains.classes = '''
+(class_definition name: (identifier) @same.class
+  superclasses: (argument_list [(identifier) @base (attribute attribute: (identifier) @base)])
+  (#any-of? @base "Thread" "Timer" "Process"))
+'''
+contains.file = '''
+(assignment left: (_) @same.thread right: (call function: (identifier) @same.class))
+'''
+
+# `Worker().start()`
+[find.started-right-away]
+languages = ["python"]
+query = '''
+(call function: (attribute object: (call function: (identifier) @same.class) attribute: (identifier) @starts)
+  (#eq? @starts "start")) @here
+'''
+inside = '(module) @here @classes'
+contains.classes = '''
+(class_definition name: (identifier) @same.class
+  superclasses: (argument_list [(identifier) @base (attribute attribute: (identifier) @base)])
+  (#any-of? @base "Thread" "Timer" "Process"))
+'''

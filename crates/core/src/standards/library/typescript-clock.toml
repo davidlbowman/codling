@@ -1,0 +1,142 @@
+# playwright and tldraw each enforce something like it.
+intent = "Nothing but <home> asks what time it is now, so everything else can be tested at any time."
+except = ["<home>"]
+ban = ["built-in", "library", "library-method", "compared-with-now"]
+
+# Not if the file has a `Date` or `performance` of its own.
+[find.built-in]
+languages = ["typescript", "tsx"]
+query = '''
+(new_expression constructor: (identifier) @date arguments: (arguments . ")") (#eq? @date "Date")) @here
+(new_expression constructor: (identifier) @date !arguments (#eq? @date "Date")) @here
+(call_expression function: (identifier) @date (#eq? @date "Date")) @here
+(call_expression function: (member_expression) @now
+  (#match? @now "^((window|globalThis|self)\\.)?(Date\\.now|performance\\.now|process\\.hrtime|process\\.hrtime\\.bigint|Bun\\.nanoseconds|Temporal\\.Now\\.\\w+)$")) @here
+'''
+inside = '(program) @here @file'
+unless.file = '''
+([
+  (import_clause (identifier) @own)
+  (import_specifier !alias name: (identifier) @own)
+  (import_specifier alias: (identifier) @own)
+  (class_declaration name: (type_identifier) @own)
+  (required_parameter pattern: (identifier) @own)
+] (#any-of? @own "Date" "performance"))
+'''
+
+# `dayjs()` without a time.
+[find.library]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (identifier) @same.name arguments: (arguments . ")")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "dayjs" "moment" "moment-timezone"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+# `DateTime.now()` and `moment.utc()`.
+[find.library-method]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression object: (identifier) @same.name property: (property_identifier) @method) arguments: (arguments . ")")
+  (#any-of? @method "local" "now" "utc")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "dayjs" "luxon" "moment" "moment-timezone"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+# `isToday(date)` and others that have to know what time it is.
+[find.compared-with-now]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (identifier) @same.name
+  (#any-of? @same.name
+    "isAfterNow" "isBeforeNow" "isFuture" "isPast" "isThisHour" "isThisISOWeek" "isThisMinute" "isThisMonth"
+    "isThisQuarter" "isThisSecond" "isThisWeek" "isThisYear" "isToday" "isTomorrow" "isYesterday"
+    "formatDistanceToNow" "formatDistanceToNowStrict" "startOfToday" "endOfToday" "startOfTomorrow"
+    "endOfTomorrow" "startOfYesterday" "endOfYesterday")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "date-fns"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''

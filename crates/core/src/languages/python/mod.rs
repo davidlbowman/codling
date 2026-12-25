@@ -1,9 +1,11 @@
+mod names;
+
 use super::Reach;
 use super::rules::{
-    Import, ImportStyle, Rules, as_written, grammar_says, never_a_test, no_field,
-    no_renamed_imports,
+    Import, ImportStyle, RenamedImports, Rules, as_written, grammar_says, never_a_test, no_field,
 };
-use super::syntax::{children, first_line, has_child, own_name, text};
+use super::syntax::{bytes, children, first_line, has_child, own_name, text};
+use rustc_hash::FxHashMap;
 use tree_sitter::Node;
 
 pub(super) const RULES: Rules = Rules {
@@ -47,9 +49,9 @@ pub(super) const RULES: Rules = Rules {
         "import_from_statement",
         "future_import_statement",
     ],
-    renamed_imports: no_renamed_imports,
-    library: &[],
-    names: None,
+    renamed_imports,
+    library: &["python"],
+    names: Some(names::NAMES),
     imports,
     import_style: ImportStyle::Module,
 };
@@ -113,6 +115,33 @@ fn add_imports(node: Node, source: &[u8], found: &mut Vec<Import>) {
             _ => {}
         }
     }
+}
+
+/// `dt` stands for `datetime` after `from datetime import datetime as dt`.
+fn renamed_imports<'s>(root: Node, source: &'s [u8]) -> RenamedImports<'s> {
+    let mut renamed = FxHashMap::default();
+    let mut left = children(root);
+    while let Some(node) = left.pop() {
+        match node.kind() {
+            "import_statement"
+            | "import_from_statement"
+            | "if_statement"
+            | "else_clause"
+            | "try_statement"
+            | "except_clause"
+            | "block" => left.extend(children(node)),
+            "aliased_import" => {
+                let name = node.child_by_field_name("name");
+                // `import a.b as c` has no single word for `c`.
+                let name = name.filter(|name| name.named_child_count() == 1);
+                if let (Some(name), Some(alias)) = (name, node.child_by_field_name("alias")) {
+                    renamed.insert(bytes(alias, source), bytes(name, source));
+                }
+            }
+            _ => {}
+        }
+    }
+    renamed
 }
 
 fn is_for_type_checkers(if_statement: Node, source: &[u8]) -> bool {

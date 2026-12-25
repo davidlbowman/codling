@@ -129,7 +129,7 @@ ban = ["std::time::Instant::now"]
 
 A Rust standard can also ban a lint by name, such as `clippy::redundant_clone`. Codling runs clippy, lets old findings stay, and stops new ones. `codling standard move` uses the fixes that clippy has.
 
-In Rust and Rattle, Codling follows imports, renames and re-exports to find every place that means a banned name. For other languages, describe the code with a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), or give the command of a tool that can `check` it. Codling refuses a standard that it cannot enforce. [The skill](crates/cli/skills/steer-codebase/SKILL.md) lists every field, and your agent can write these for you.
+In Rust, Rattle and Python, Codling follows imports, renames and re-exports to find every place that means a banned name, such as `std::process::Command`, `subprocess.*` or `print`. For other languages, describe the code with a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), or give the command of a tool that can `check` it. Codling refuses a standard that it cannot enforce. [The skill](crates/cli/skills/steer-codebase/SKILL.md) lists every field, and your agent can write these for you.
 
 You can borrow standards too. They are copied, with a note of where they are from, so nobody can change them under you:
 

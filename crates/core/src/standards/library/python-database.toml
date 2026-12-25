@@ -1,0 +1,106 @@
+# Enforced by airflow, dify, PostHog, superset and zulip, each for a part.
+intent = "Nothing but <home> connects to the database, uses its sessions or runs SQL, so a change to it stays there. Models of Django can go anywhere."
+except = ["<home>"]
+ban = [
+    "session",
+    "only-in-databases",
+    "transaction",
+    "sql",
+    "MySQLdb.connect",
+    "aiomysql.connect",
+    "aiomysql.create_pool",
+    "aiosqlite.connect",
+    "asyncmy.connect",
+    "asyncpg.connect",
+    "asyncpg.create_pool",
+    "cassandra.cluster.Cluster()",
+    "clickhouse_connect.get_client",
+    "clickhouse_driver.Client()",
+    "databases.Database()",
+    "django.db.connection.cursor",
+    "django.db.connection.execute",
+    "duckdb.connect",
+    "google.cloud.bigquery.Client()",
+    "motor.motor_asyncio.AsyncIOMotorClient()",
+    "mysql.connector.connect",
+    "oracledb.connect",
+    "psycopg.AsyncConnection.connect",
+    "psycopg.Connection.connect",
+    "psycopg.connect",
+    "psycopg2.connect",
+    "psycopg2.pool.SimpleConnectionPool()",
+    "psycopg2.pool.ThreadedConnectionPool()",
+    "psycopg_pool.AsyncConnectionPool()",
+    "psycopg_pool.ConnectionPool()",
+    "pymongo.AsyncMongoClient()",
+    "pymongo.MongoClient()",
+    "pymssql.connect",
+    "pymysql.connect",
+    "pyodbc.connect",
+    "redis.Redis()",
+    "redis.Redis.from_url",
+    "redis.StrictRedis()",
+    "redis.asyncio.Redis()",
+    "redis.asyncio.Redis.from_url",
+    "redis.asyncio.from_url",
+    "redis.from_url",
+    "snowflake.connector.connect",
+    "sqlalchemy.create_engine",
+    "sqlalchemy.engine.create_engine",
+    "sqlalchemy.ext.asyncio.AsyncSession()",
+    "sqlalchemy.ext.asyncio.async_sessionmaker()",
+    "sqlalchemy.ext.asyncio.create_async_engine",
+    "sqlalchemy.orm.Session()",
+    "sqlalchemy.orm.scoped_session()",
+    "sqlalchemy.orm.sessionmaker()",
+    "sqlite3.connect",
+    "sqlmodel.Session()",
+    "sqlmodel.create_engine",
+]
+
+# `self.session.commit()`
+[find.session]
+languages = ["python"]
+query = '''
+(call function: (attribute object: (_) @on attribute: (identifier) @here)
+  (#match? @on "(^|[._])(session|db|conn|connection|cursor|cur)$")
+  (#any-of? @here "add" "add_all" "callproc" "commit" "copy" "copy_expert" "copy_from" "execute" "executemany" "executescript" "fetchall" "fetchone" "rollback" "scalar" "scalars"))
+'''
+
+# Any call that is given SQL to run.
+[find.sql]
+languages = ["python"]
+query = '''
+(call
+  function: (attribute attribute: (identifier) @here)
+  arguments: (argument_list . [(string) (concatenated_string) (call arguments: (argument_list . (string)))] @text)
+  (#any-of? @here "execute" "executemany" "executescript" "fetch" "fetchrow" "fetchval" "query" "raw" "read_sql" "read_sql_query")
+  (#match? @text "(?i)^(\\w+\\.)*(text\\()?\\s*[a-z]*[\"']+\\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|WITH|PRAGMA|REPLACE|TRUNCATE|BEGIN|COMMIT)\\b"))
+'''
+
+# Only databases have these.
+[find.only-in-databases]
+languages = ["python"]
+query = '''
+(call function: (attribute attribute: (identifier) @here)
+  (#any-of? @here "executemany" "executescript"))
+(call function: (_) @here (#match? @here "(^|\\.)execute_(values|batch)$"))
+'''
+
+# `self.store.commit()`, in a file that imports a driver. Other things can be asked to
+# commit too.
+[find.transaction]
+languages = ["python"]
+query = '''
+(call
+  function: (attribute attribute: (identifier) @here)
+  arguments: (argument_list) @none
+  (#any-of? @here "commit" "rollback") (#eq? @none "()"))
+'''
+inside = '''
+((module [
+    (import_statement name: [(dotted_name) @library (aliased_import name: (dotted_name) @library)])
+    (import_from_statement module_name: (dotted_name) @library)
+  ]) @here
+  (#match? @library "^(aiomysql|aiosqlite|asyncmy|asyncpg|duckdb|mysql|MySQLdb|oracledb|psycopg2?|pymssql|pymysql|pyodbc|sqlite3)\\b"))
+'''

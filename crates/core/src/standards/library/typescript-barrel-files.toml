@@ -1,0 +1,25 @@
+# Enforced by grafana, and asked for in the instructions of supabase.
+intent = "No `index.ts` exports what is defined elsewhere, except the entry of a package at `src/index.ts`, so every import leads straight to the code."
+in = ["index.ts", "index.tsx", "index.mts", "index.cts"]
+except = ["**/src/index.*"]
+ban = ["export-from", "import-and-export"]
+
+[find.export-from]
+languages = ["typescript", "tsx"]
+query = '''
+(export_statement source: (string)) @here
+'''
+
+[find.import-and-export]
+languages = ["typescript", "tsx"]
+query = '''
+(export_statement (export_clause (export_specifier name: (identifier) @same.name)) !source) @here
+(export_statement value: (identifier) @same.name) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+(import_clause (identifier) @same.name)
+(namespace_import (identifier) @same.name)
+(import_specifier name: (identifier) @same.name !alias)
+(import_specifier alias: (identifier) @same.name)
+'''

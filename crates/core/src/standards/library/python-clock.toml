@@ -1,0 +1,66 @@
+# Enforced by airflow, home-assistant and pandas, in part.
+intent = "Nothing but <home> reads the clock or sleeps, so everything else can be tested at any time."
+except = ["<home>"]
+ban = [
+    "async-sleep",
+    "now-as-text",
+    "anyio.current_time",
+    "arrow.now",
+    "arrow.utcnow",
+    "datetime.date.today",
+    "datetime.datetime.now",
+    "datetime.datetime.today",
+    "datetime.datetime.utcnow",
+    "django.utils.timezone.localdate",
+    "django.utils.timezone.now",
+    "eventlet.sleep",
+    "gevent.sleep",
+    "pandas.Timestamp.now",
+    "pandas.Timestamp.today",
+    "pandas.Timestamp.utcnow",
+    "pendulum.now",
+    "pendulum.today",
+    "pendulum.tomorrow",
+    "pendulum.yesterday",
+    "time.monotonic",
+    "time.monotonic_ns",
+    "time.perf_counter",
+    "time.perf_counter_ns",
+    "time.process_time",
+    "time.sleep",
+    "time.time",
+    "time.time_ns",
+    "timeit.default_timer",
+    "tornado.gen.sleep",
+    "trio.current_time",
+    "whenever.Instant.now",
+    "whenever.SystemDateTime.now",
+    "whenever.ZonedDateTime.now",
+]
+
+# `asyncio.sleep(0)` only lets others run, so a plain name would find too much.
+[find.async-sleep]
+languages = ["python"]
+query = '''
+(call function: [
+    (attribute object: (identifier) @library attribute: (identifier) @sleep)
+    (identifier) @sleep
+  ]
+  arguments: (argument_list) @how_long
+  (#any-of? @library "asyncio" "anyio" "trio") (#eq? @sleep "sleep")
+  (#not-match? @how_long "^\\(\\s*0\\s*\\)$")) @here
+'''
+
+# Without a time, these take the one it is now.
+[find.now-as-text]
+languages = ["python"]
+query = '''
+(call
+  function: (attribute object: (identifier) @library attribute: (identifier) @now)
+  arguments: (argument_list . (_) .)
+  (#eq? @library "time") (#eq? @now "strftime")) @here
+(call
+  function: (attribute object: (identifier) @library attribute: (identifier) @now)
+  arguments: (argument_list) @none
+  (#eq? @library "time") (#any-of? @now "ctime" "gmtime" "localtime") (#eq? @none "()")) @here
+'''

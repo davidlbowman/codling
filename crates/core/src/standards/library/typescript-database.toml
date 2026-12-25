@@ -1,0 +1,268 @@
+intent = "Nothing but <home> connects to the database or queries it, so a change to it stays there."
+except = ["<home>"]
+ban = [
+    "connection",
+    "connection-to-generated",
+    "connection-from-function",
+    "connection-from-method",
+    "firestore",
+    "prisma",
+    "query-builder",
+    "supabase",
+    "sql",
+]
+
+[find.connection]
+languages = ["typescript", "tsx"]
+query = '''
+(new_expression constructor: (identifier) @same.name
+  (#any-of? @same.name
+    "Client" "Connection" "DataSource" "Database" "DatabaseSync" "DynamoDB" "DynamoDBClient" "Firestore" "Kysely"
+    "MongoClient" "Pool" "PrismaClient" "Sequelize" "Surreal")) @here
+(new_expression constructor: (member_expression object: (identifier) @same.name property: (property_identifier) @class)
+  (#any-of? @class "Client" "Database" "DatabaseSync" "MongoClient" "Pool" "PrismaClient" "Sequelize")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library
+    "@aws-sdk/client-dynamodb" "@google-cloud/firestore" "@neondatabase/serverless" "@planetscale/database"
+    "@prisma/client" "@vercel/postgres" "better-sqlite3" "bun:sqlite" "kysely" "mongodb" "node:sqlite" "pg"
+    "pg-native" "sequelize" "sequelize-typescript" "sqlite3" "surrealdb" "typeorm"))
+'''
+
+# Prisma can put its client anywhere.
+[find.connection-to-generated]
+languages = ["typescript", "tsx"]
+query = '''
+(new_expression constructor: (identifier) @prisma (#eq? @prisma "PrismaClient")) @here
+'''
+
+# `drizzle()`, `postgres()`, `knex()` and `createClient()`.
+[find.connection-from-function]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (identifier) @same.name
+    (await_expression (identifier) @same.name)
+  ]
+  (#not-match? @same.name "^(sql|types)$|^(is|parse|serialize)?[A-Z]")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library
+    "@libsql/client" "@libsql/client/web" "@neondatabase/serverless" "@supabase/ssr" "@supabase/supabase-js"
+    "better-sqlite3" "drizzle-orm/aws-data-api/pg" "drizzle-orm/better-sqlite3" "drizzle-orm/bun-sql"
+    "drizzle-orm/bun-sqlite" "drizzle-orm/d1" "drizzle-orm/durable-sqlite" "drizzle-orm/expo-sqlite"
+    "drizzle-orm/libsql" "drizzle-orm/mysql2" "drizzle-orm/neon-http" "drizzle-orm/neon-serverless"
+    "drizzle-orm/node-postgres" "drizzle-orm/planetscale-serverless" "drizzle-orm/postgres-js"
+    "drizzle-orm/singlestore" "drizzle-orm/vercel-postgres" "knex" "pg-promise" "postgres"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+[find.connection-from-method]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression object: (identifier) @same.name property: (property_identifier) @method)
+  (#any-of? @method "connect" "createConnection" "createPool" "createPoolCluster")) @here
+(call_expression function: (identifier) @same.name
+  (#any-of? @same.name "connect" "createConnection" "createPool" "createPoolCluster")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library
+    "@planetscale/database" "mariadb" "mongoose" "mssql" "mysql" "mysql2" "mysql2/promise" "oracledb"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+[find.firestore]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (identifier) @same.name
+  (#any-of? @same.name
+    "addDoc" "deleteDoc" "getCountFromServer" "getDoc" "getDocs" "getFirestore" "initializeFirestore" "onSnapshot"
+    "runTransaction" "setDoc" "updateDoc" "writeBatch")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "firebase-admin/firestore" "firebase/firestore" "firebase/firestore/lite"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+# `prisma.user.findMany()`, and the same with Drizzle: `db.query.users.findMany()`.
+[find.prisma]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (member_expression
+      object: (member_expression object: (_) @client property: (property_identifier))
+      property: (property_identifier) @queries)
+    (await_expression (member_expression
+      object: (member_expression object: (_) @client property: (property_identifier))
+      property: (property_identifier) @queries))
+  ]
+  (#match? @client "(^|\\.)(_?prisma([A-Z]\\w*)?|\\w+Prisma|(db|tx)(\.query)?)$")
+  (#any-of? @queries
+    "aggregate" "createMany" "createManyAndReturn" "deleteMany" "findFirst" "findFirstOrThrow" "findMany" "findUnique"
+    "findUniqueOrThrow" "groupBy" "updateMany" "updateManyAndReturn" "upsert")) @here
+(call_expression function: [
+    (member_expression
+      object: (member_expression object: (_) @client property: (property_identifier))
+      property: (property_identifier) @queries)
+    (await_expression (member_expression
+      object: (member_expression object: (_) @client property: (property_identifier))
+      property: (property_identifier) @queries))
+  ]
+  (#match? @client "(^|\\.)(_?prisma([A-Z]\\w*)?|\\w+Prisma)$")
+  (#any-of? @queries "count" "create" "delete" "update")) @here
+(call_expression function: (member_expression property: (property_identifier) @queries)
+  (#any-of? @queries "$executeRaw" "$executeRawUnsafe" "$queryRaw" "$queryRawUnsafe")) @here
+'''
+
+# The start of `db.select().from(users)` in Drizzle, and of `db.selectFrom("users").selectAll()` in Kysely.
+[find.query-builder]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression
+    object: [
+      (call_expression function: (member_expression object: (_) @client property: (property_identifier) @starts))
+      (await_expression (call_expression function: (member_expression object: (_) @client property: (property_identifier) @starts)))
+    ] @here
+    property: (property_identifier) @goes_on)
+  (#match? @client "(^|\\.)(db|database|tx|trx|kysely|knex|drizzle)$")
+  (#any-of? @starts
+    "delete" "deleteFrom" "insert" "insertInto" "select" "selectDistinct" "selectFrom" "update" "updateTable")
+  (#any-of? @goes_on "$dynamic" "from" "innerJoin" "returning" "select" "selectAll" "set" "values" "where"))
+'''
+
+# The start of `supabase.from("users").select()`.
+[find.supabase]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression
+    object: (call_expression function: (member_expression object: (_) @client property: (property_identifier) @starts)
+      arguments: (arguments . [(string) (template_string) (identifier) (member_expression)] .)) @here
+    property: (property_identifier) @goes_on)
+  (#match? @client "(?i)supabase\\w*(\\(\\))?$")
+  (#eq? @starts "from")
+  (#any-of? @goes_on "delete" "insert" "select" "update" "upsert"))
+'''
+
+# Anything that is given a statement in SQL to run. Salesforce has queries that look the same.
+[find.sql]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (member_expression property: (property_identifier) @runs)
+    (await_expression (member_expression property: (property_identifier) @runs))
+  ]
+  arguments: (arguments . [
+    (string)
+    (template_string)
+    (call_expression function: (_) @tag arguments: (template_string))
+  ] @text)
+  (#any-of? @runs "all" "exec" "execute" "get" "prepare" "query" "raw" "run" "unsafe")
+  (#match? @tag "(^|\\.)(sql|raw)$")
+  (#match? @text "^((Prisma\\.)?sql)?[`'\"]\\s*(ALTER TABLE|BEGIN|COMMIT|CREATE (UNIQUE )?(INDEX|TABLE|VIEW)|DELETE FROM|DROP (INDEX|TABLE)|INSERT (OR \\w+ )?INTO|PRAGMA|ROLLBACK|SELECT|TRUNCATE|UPDATE|WITH)\\s")) @here
+'''
+inside = '(program) @here @file'
+unless.file = '''
+(import_statement source: (string (string_fragment) @library) (#any-of? @library "@jsforce/jsforce-node" "jsforce"))
+'''

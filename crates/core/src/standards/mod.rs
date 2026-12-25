@@ -10,6 +10,7 @@ mod names;
 mod onboard;
 mod pattern;
 mod rewrite;
+mod search_path;
 mod standard;
 mod swap;
 
@@ -20,12 +21,12 @@ pub use rewrite::Rewritten;
 pub use standard::{Standard, Way};
 
 use crate::git::git;
-use crate::languages::first_line;
+use crate::languages::{Layout, NameRules, first_line};
 use crate::paths::is_test;
 use crate::scan::{read_commit, read_disk};
 use crate::source::parse;
 use crate::{Language, Settings};
-use names::{Index, NamedFile};
+use names::{Indexes, NamedFile, Target};
 use pattern::{File, Match, Together};
 use rayon::prelude::*;
 use rustc_hash::FxHashSet;
@@ -84,6 +85,7 @@ impl Standards {
         let (files, packages) = read_disk(root, settings, |path, source| {
             self.search(&together, path, source)
         })?;
+        self.refuse_foreign_names(&files)?;
         let manifests = manifests(&files, &packages, |path| {
             std::fs::read_to_string(root.join(path)).ok()
         });
@@ -133,11 +135,12 @@ impl Standards {
         });
         let (paths, named): (Vec<_>, Vec<_>) = found.into_iter().map(|f| (f.path, f.named)).unzip();
         let named: Vec<NamedFile> = named.into_iter().flatten().collect();
-        let index = Index::new(&named, &manifests);
+        let indexes = Indexes::new(&named, &manifests);
         let move_file = |(path, text): (String, Option<String>)| {
             let text = text.filter(|_| standard.applies_to(&path, is_test(&path)))?;
             let file = named.iter().find(|f| f.path == path);
-            let swapped = file.and_then(|file| swap::swap(standard, &index, file, &text));
+            let swapped =
+                file.and_then(|file| swap::swap(standard, indexes.of(file)?, file, &text));
             let (text, swapped) = swapped.unwrap_or((text, 0));
             let rewritten = rewrite::rewrite(standard, Language::from_path(&path)?, &text);
             let (text, rewritten) = rewritten.unwrap_or((text, 0));
@@ -147,9 +150,40 @@ impl Standards {
         Ok(paths.into_iter().zip(texts).filter_map(move_file).collect())
     }
 
+    /// `Math.random` could be from many languages. Without this, a rule about it would
+    /// find nothing for good, and look as if it holds.
+    fn refuse_foreign_names(&self, files: &[Found]) -> io::Result<()> {
+        let is_foreign = |way: &&Way| match &way.finder {
+            Finder::Name(target) => target.rules().is_some_and(|rules| {
+                let has_code = |found: &Found| found.named_by(rules);
+                rules.is_ambiguous && !files.iter().any(has_code)
+            }),
+            _ => false,
+        };
+        for standard in &self.all {
+            if let Some(way) = standard.ways.iter().find(is_foreign) {
+                return Err(io::Error::other(format!(
+                    "standard {}: {} can only be followed in Python so far, and there is none \
+                     here. For other languages, describe the code in [find.NAME]",
+                    standard.name, way.name
+                )));
+            }
+        }
+        Ok(())
+    }
+
     fn together(&self) -> io::Result<Together<'_>> {
         let ways = self.all.iter().flat_map(|s| &s.ways);
         Together::new(ways.filter_map(Way::pattern).collect())
+    }
+
+    /// Every name that some standard is about.
+    fn targets(&self) -> impl Iterator<Item = &Target> {
+        let ways = self.all.iter().flat_map(|s| &s.ways);
+        ways.filter_map(|way| match &way.finder {
+            Finder::Name(target) => Some(target),
+            _ => None,
+        })
     }
 
     /// Everything that can be said about a file without knowing the others.
@@ -162,12 +196,11 @@ impl Standards {
         let Some(language) = Language::from_path(path) else {
             return found;
         };
-        let ways = self.all.iter().flat_map(|s| &s.ways);
-        let has_names = ways
-            .into_iter()
-            .any(|w| matches!(w.finder, Finder::Name(_)));
         let names = language.rules().and_then(|r| r.names.as_ref());
-        let names = names.filter(|_| has_names);
+        let names = names.filter(|rules| {
+            let extension = path.rsplit_once('.').map_or("", |(_, extension)| extension);
+            rules.extensions.contains(&extension) && self.targets().any(|t| t.is_for(rules))
+        });
         let in_tests = is_test(path);
         let applies = |standard: &&Standard| standard.applies_to(path, in_tests);
         if names.is_none() && !self.all.iter().any(|s| applies(&s)) {
@@ -211,22 +244,22 @@ impl Standards {
             places.extend(file.places);
             named.extend(file.named);
         }
-        let index = Index::new(&named, manifests);
-        let find = |file: &NamedFile| self.search_names(&index, file);
+        let indexes = Indexes::new(&named, manifests);
+        let find = |file: &NamedFile| self.search_names(&indexes, file);
         let by_name: Vec<Vec<Place>> = named.par_iter().map(find).collect();
         places.extend(by_name.into_iter().flatten());
         places.sort();
         places
     }
 
-    fn search_names(&self, index: &Index, file: &NamedFile) -> Vec<Place> {
+    fn search_names(&self, indexes: &Indexes, file: &NamedFile) -> Vec<Place> {
         let in_tests = is_test(&file.path);
         let mut places = Vec::new();
         let applies = |s: &&Standard| s.applies_to(&file.path, in_tests);
         let standards: Vec<&Standard> = self.all.iter().filter(applies).collect();
-        if standards.is_empty() {
+        let Some(index) = indexes.of(file).filter(|_| !standards.is_empty()) else {
             return places;
-        }
+        };
         let names = index.look_up(file);
         for standard in standards {
             for way in &standard.ways {
@@ -267,6 +300,13 @@ struct Found {
     named: Option<NamedFile>,
 }
 
+impl Found {
+    fn named_by(&self, rules: &NameRules) -> bool {
+        let named = self.named.as_ref();
+        named.is_some_and(|named| named.rules.separator == rules.separator)
+    }
+}
+
 fn place(standard: &Standard, way: &Way, path: &str, line: usize) -> Place {
     Place {
         standard: standard.name.clone(),
@@ -287,7 +327,10 @@ fn manifests(
         return BTreeMap::new();
     }
     let names: BTreeSet<&str> = Language::all_rules()
-        .filter(|rules| rules.names.is_some())
+        .filter(|rules| {
+            let layout = rules.names.as_ref().map(|names| names.layout);
+            matches!(layout, Some(Layout::Packages { .. }))
+        })
         .flat_map(|rules| rules.manifests.iter().copied())
         .collect();
     let read = |directory: &String| {

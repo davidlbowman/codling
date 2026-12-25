@@ -1,0 +1,37 @@
+# Enforced by 19 of the 48 codebases we looked at, and switched off by 10, because Python
+# shows both errors anyway.
+intent = "An error raised because of another one says which one, or says that it does not matter."
+ban = ["raised-without-cause", "made-without-cause"]
+
+# Ways to end the program or to try again are no errors. `raise error` passes the same one on.
+[find.raised-without-cause]
+languages = ["python"]
+query = '''
+(raise_statement . (call function: (_) @new) !cause
+  (#not-match? @new "(^|\\.)(with_traceback|retry|SystemExit|Exit|Abort)$")) @here @same.raise
+(raise_statement . [(identifier) (attribute)] @new !cause
+  (#match? @new "^(\\w+\\.)*[A-Z]\\w*[a-z]\\w*$")
+  (#not-match? @new "(^|\\.)(SystemExit|Exit|Abort)$")) @here @same.raise
+'''
+inside = '(except_clause (block) @here @handler)'
+# What a `try` in there raises may be caught in there too.
+unless.handler = '''
+(try_statement body: (block (raise_statement) @same.raise))
+(try_statement body: (block (if_statement consequence: (block (raise_statement) @same.raise))))
+'''
+
+# `error = NewError(text)`, and then `raise error`.
+[find.made-without-cause]
+languages = ["python"]
+query = '''
+(raise_statement . (identifier) @same.error !cause) @here
+'''
+inside = '(except_clause (block) @here @handler)'
+contains.handler = '''
+(assignment left: (identifier) @same.error right: (call function: (_) @new)
+  (#match? @new "^(\\w+\\.)*[A-Z]\\w*[a-z]\\w*$"))
+'''
+unless.handler = '''
+(attribute object: (identifier) @same.error attribute: (identifier) @cause
+  (#any-of? @cause "__cause__" "with_traceback"))
+'''

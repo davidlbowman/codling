@@ -4,6 +4,7 @@ use super::names::{Binding, Index, NamedFile, Target, Use};
 use super::rewrite::with_import;
 use super::standard::{Finder, Standard};
 use crate::Language;
+use crate::languages::NameRules;
 use crate::source::parse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -21,7 +22,9 @@ pub(super) fn swap(
     for (found, new) in found.values() {
         match &found.name.import {
             Some(import) => swaps.remove_import(source, import, found.beyond),
-            None => swaps.rename(found, new, |import| index.binding(file, found.name, import)),
+            None => swaps.rename(found, new, file.rules, |import| {
+                index.binding(file, found.name, import)
+            }),
         }
     }
     let moved = swaps.edits.len();
@@ -88,7 +91,13 @@ impl Swaps {
 
     /// Keeps the shape that people chose: `Old::new` becomes `New::new`, and only
     /// what has to be imported for that is.
-    fn rename(&mut self, found: &Use, new: &Target, binding: impl Fn(&Target) -> Binding) {
+    fn rename(
+        &mut self,
+        found: &Use,
+        new: &Target,
+        rules: &NameRules,
+        binding: impl Fn(&Target) -> Binding,
+    ) {
         let path = &found.name.path;
         let Some(written) = path.len().checked_sub(found.beyond) else {
             return;
@@ -100,7 +109,8 @@ impl Swaps {
             Binding::Taken => import.text(),
             Binding::Known => import.last().to_string(),
             Binding::Free => {
-                self.imports.insert(format!("use {};", import.text()));
+                let line = rules.import_line.map(|line| line(&import.text()));
+                self.imports.extend(line);
                 import.last().to_string()
             }
         };
@@ -109,7 +119,7 @@ impl Swaps {
             .chain(rest.map(String::as_str))
             .collect();
         self.edits
-            .push((found.name.range.clone(), parts.join("::")));
+            .push((found.name.range.clone(), parts.join(rules.separator)));
     }
 }
 

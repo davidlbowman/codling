@@ -16,14 +16,15 @@ fn add_from_library(repo: &TestRepo, group: &str) {
     }
 }
 
-/// Lines that some standard of a group finds, against those that end with `//~`.
+/// Lines that some standard of a group finds, against those that are marked with `~`.
 fn assert_finds_marked_lines(group: &str, name: &str, source: &str) {
-    let repo = TestRepo::with_files(&[(name, source)]);
+    // To some standards, any comment is a reason.
+    let repo = TestRepo::with_files(&[(name, &source.replace("#~", ""))]);
     add_from_library(&repo, group);
     let standards = Standards::read(repo.root()).unwrap();
     let places = standards.places(repo.root(), &Settings::default()).unwrap();
     let lines = source.lines().enumerate();
-    let marked = lines.filter(|(_, l)| l.contains("//~") || l.contains("/*~*/"));
+    let marked = lines.filter(|(_, l)| ["//~", "/*~*/", "#~"].iter().any(|m| l.contains(m)));
     let marked: Vec<usize> = marked.map(|(at, _)| at + 1).collect();
     let mut found: Vec<usize> = places.iter().map(|p| p.line).collect();
     found.sort_unstable();
@@ -235,6 +236,362 @@ let c;
 }
 
 #[test]
+fn modules_of_node_without_a_prefix_are_found() {
+    let source = r#"
+import fs from "fs"; //~
+import { join as j } from 'path/posix'; //~
+import { EventEmitter } from "events"; //~
+import os = require("os"); //~
+export * from "stream/web"; //~
+const http = require("http"); //~
+const load = () => import("fs/promises"); //~
+import { readFile } from "node:fs";
+import path from "./path";
+import { fs as memory } from "memfs";
+const name = "fs";
+load("fs");
+"#;
+    assert_finds_marked_lines("typescript-node-imports", "a.ts", source);
+}
+
+#[test]
+fn tests_that_run_alone_are_found() {
+    let source = r#"
+it.only("a", () => {}); //~
+describe.only.each([1])("a %d", () => {}); //~
+test.describe.only("a", () => {}); //~
+test.describe.serial.only("a", () => {}); //~
+fdescribe("a", () => {}); //~
+fit("a", async () => {}); //~
+test("a", { only: true }, () => {}); //~
+it("a", () => {}); it.skip("a", () => {});
+fit(model, () => {});
+fit("line", points);
+const context = { only: pick };
+context.only(first);
+query.only("a");
+test("a", { only: flag }, () => {});
+"#;
+    for name in ["a.test.ts", "a.spec.tsx"] {
+        assert_finds_marked_lines("typescript-focused-tests", name, source);
+    }
+}
+
+#[test]
+fn imports_that_are_only_types_are_found() {
+    let source = r#"
+import React from "react";
+import Shop, { open } from "./shop";
+import Cart from "./cart"; //~
+import * as api from "./api"; //~
+import * as db from "./db";
+import type { A } from "./a";
+import { type B } from "./b";
+import { Item, price } from "./item"; //~
+import {
+  Button,
+  ButtonProps, //~
+  Theme,
+  theme, //~
+  Base,
+  Kind,
+  Passed,
+  Unused,
+} from "./ui";
+type Props = ButtonProps & { cart: Cart; at: api.Time; theme: typeof theme; a: A; b: B };
+class Page extends Base<Item> { kind: Kind = Kind.Big; }
+const row: db.Row = db.row();
+const all = { Passed, open, price };
+let p: Passed, b: Button, t: Theme, s: Shop;
+export { Theme };
+export const App = (props: Props): React.ReactNode => <Button {...props}><Shop.Row /></Button>;
+"#;
+    assert_finds_marked_lines("typescript-type-imports", "a.tsx", source);
+    let decorated =
+        "import { Shop } from \"./shop\";\n@Injectable()\nclass A { constructor(a: Shop) {} }\n";
+    assert_finds_marked_lines("typescript-type-imports", "a.ts", decorated);
+}
+
+#[test]
+fn what_is_thrown_without_a_stack_is_found() {
+    let source = r#"
+function f(id: string, reject: () => void) {
+  throw "no"; //~
+  throw `no ${id}`; //~
+  throw "no " + id; //~
+  throw { code: 1 }; //~
+  throw { code: 1 } as Problem; //~
+  throw new Error("no");
+  throw problem;
+  throw toError("no");
+  throw redirect("/");
+  Promise.reject("no"); //~
+  Promise.reject(); //~
+  Promise.reject(new Error("no"));
+  reject("no");
+  queue.reject("no");
+}
+const a = new Promise<void>((resolve, reject) => {
+  socket.on("end", () => reject()); //~
+  socket.on("late", () => { reject("late"); }); //~
+  socket.on("error", (error) => reject(error));
+  resolve("yes");
+});
+new Promise(function (ok, fail) { fail({ code: 1 }); }); //~
+"#;
+    assert_finds_marked_lines("typescript-throws-errors", "a.ts", source);
+}
+
+#[test]
+fn barrel_files_are_found() {
+    let source = r#"
+import { a } from "./a";
+import B from "./b";
+export * from "./shop"; //~
+export { c as d } from "./c"; //~
+export type { E } from "./e"; //~
+export { a }; //~
+export default B; //~
+const own = 1;
+export { own };
+export const more = a(own);
+"#;
+    assert_finds_marked_lines("typescript-barrel-files", "ui/index.ts", source);
+    let fine = source.replace("//~", "");
+    assert_finds_marked_lines("typescript-barrel-files", "ui/src/index.ts", &fine);
+    assert_finds_marked_lines("typescript-barrel-files", "ui/route.ts", &fine);
+}
+
+#[test]
+fn requests_are_found() {
+    let source = r#"
+import http, { isAxiosError } from "axios";
+import { request as send, setGlobalDispatcher } from "undici";
+import * as https from "node:https";
+import { createServer, get } from "http";
+import { client } from "../home/client";
+const api = http.create({ baseURL }); //~
+async function f(req: Request) {
+  await fetch("/a"); //~
+  await window.fetch("/a"); //~
+  await http("/a"); //~
+  const a = await http.get<Shop>("/a"); //~
+  const b = await api.post<Shop>("/a", {}); //~
+  await send("/a"); //~
+  https.request("/a").end(); //~
+  get("/a"); //~
+  new XMLHttpRequest(); //~
+  navigator.sendBeacon("/a"); //~
+  const { default: got } = await import("got");
+  const ky = require("ky");
+  await ky.get("/a"); //~
+  if (isAxiosError(a) || http.isCancel(a)) return;
+  createServer(app); setGlobalDispatcher(agent);
+  await env.ASSETS.fetch(req); await client.get("/a"); app.get("/a", b);
+  return createClient({ fetch });
+}
+"#;
+    assert_finds_marked_lines("typescript-http", "a.ts", source);
+    for own in [
+        "import { fetch } from \"./home\";\nfetch(1);\n",
+        "const load = ({ fetch }) => fetch(1);\n",
+        "function fetch(a) {}\nfetch(1);\n",
+    ] {
+        assert_finds_marked_lines("typescript-http", "a.ts", own);
+    }
+    let library = "import fetch from \"node-fetch\";\nfetch(1); //~\n";
+    assert_finds_marked_lines("typescript-http", "a.ts", library);
+}
+
+#[test]
+fn environment_variables_are_found() {
+    let source = r#"
+import { env as settings } from "node:process";
+const port = process.env.PORT; //~
+const key = process.env["KEY"]!; //~
+const { HOST } = process.env; //~
+const all = schema.parse(process.env); //~
+const child = { env: { ...process.env, A: "1" } }; //~
+const mode = import.meta.env.MODE; //~
+const user = settings.USER; //~
+const token = Deno.env.get("TOKEN"); //~
+process.env.TZ = "UTC";
+const bucket = c.env.BUCKET;
+const text = "process.env.PORT";
+"#;
+    assert_finds_marked_lines("typescript-environment", "a.ts", source);
+}
+
+#[test]
+fn reading_the_clock_is_found() {
+    let source = r#"
+import day from "dayjs";
+import { DateTime } from "luxon";
+import { isToday, addDays } from "date-fns";
+const a = Date.now(); //~
+const b = new Date(); //~
+const c = performance.now(); //~
+const d = process.hrtime.bigint(); //~
+const e = day(); //~
+const f = DateTime.now(); //~
+const g = isToday(b); //~
+const h = day(b).add(1), i = new Date(a), j = addDays(b, 1), k = Date.parse("x"), l = clock.now();
+const m = Date.UTC(2020, 1), n = DateTime.fromISO("x"), o = new Date(2020, 1);
+"#;
+    assert_finds_marked_lines("typescript-clock", "a.ts", source);
+}
+
+#[test]
+fn writing_to_the_console_is_found() {
+    let source = r#"
+console.log("a"); //~
+window.console.error("a"); //~
+load().catch(console.error); //~
+process.stdout.write("a"); //~
+log.info("a"); console.clear(); toast.error("a");
+if (process.stdout.isTTY) this.console.log("a");
+"#;
+    assert_finds_marked_lines("typescript-printing", "a.ts", source);
+    let own = "const console = new Recorder();\nconsole.log(1);\n";
+    assert_finds_marked_lines("typescript-printing", "a.ts", own);
+}
+
+#[test]
+fn database_access_is_found() {
+    let source = r#"
+import { Pool } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { createClient } from "@supabase/supabase-js";
+import mongoose from "mongoose";
+import { Pool as Workers } from "./workers";
+const pool = new Pool(); //~
+const db = drizzle(pool); //~
+const supabase = createClient(url, key); //~
+mongoose.connect(url); //~
+async function f(ctx: Context) {
+  await prisma.user.findMany(); //~
+  await ctx.prisma.user.create({ data }); //~
+  await db.query.users.findFirst(); //~
+  await db.select().from(users); //~
+  await db //~
+    .insert(users)
+    .values(user);
+  await supabase.from("users").select(); //~
+  await pool.query("SELECT 1 FROM users"); //~
+  await db.execute(sql`UPDATE users SET a = 1`); //~
+  await prisma.$queryRaw`SELECT 1`; //~
+  new Workers(); this.shops.findMany(); map.delete(a); Array.from(a).select();
+  await store.user.create(a); search.query("select a shop"); form.select().from(a);
+}
+"#;
+    assert_finds_marked_lines("typescript-database", "a.ts", source);
+}
+
+#[test]
+fn starting_programs_is_found() {
+    let source = r#"
+import { exec, spawn as start } from "node:child_process";
+import * as child from "child_process";
+import { promisify } from "util";
+import { execa } from "execa";
+import { $ } from "zx";
+const run = promisify(exec);
+start("ls"); //~
+exec("ls"); //~
+child.execSync("ls"); //~
+await run("ls"); //~
+await execa("ls"); //~
+await $`ls`; //~
+Bun.spawn(["ls"]); //~
+/a/.exec("a"); child.kill(); pool.spawn(worker);
+"#;
+    assert_finds_marked_lines("typescript-processes", "a.ts", source);
+    let own = "const exec = (a) => a;\nexec(\"ls\");\n$`ls`;\n";
+    assert_finds_marked_lines("typescript-processes", "a.ts", own);
+}
+
+#[test]
+fn random_values_are_found() {
+    let source = r#"
+import { randomBytes } from "crypto";
+import node from "node:crypto";
+import { v4 as uuid, v5, validate } from "uuid";
+import { nanoid } from "nanoid";
+import _ from "lodash";
+const a = Math.random(); //~
+const b = crypto.randomUUID(); //~
+const c = randomBytes(8); //~
+const d = node.randomInt(8); //~
+const e = uuid(); //~
+const f = nanoid(8); //~
+const g = _.shuffle(all); //~
+const h = v5(name, space), i = validate(a), j = node.createHash("sha256"), k = _.sum(all), l = rng.random();
+"#;
+    assert_finds_marked_lines("typescript-random", "a.ts", source);
+}
+
+#[test]
+fn touching_files_is_found() {
+    let source = r#"
+import fs, { promises, readFileSync } from "node:fs";
+import { mkdir as make } from "fs/promises";
+import glob from "fast-glob";
+import { readFile } from "./home";
+readFileSync("a"); //~
+fs.existsSync("a"); //~
+await fs.promises.readFile("a"); //~
+await promises.readFile("a"); //~
+await make("a"); //~
+await glob("a"); //~
+glob.sync("a"); //~
+await Bun.write("a", b); //~
+await readFile("a"); store.readFile("a"); fs.constants.R_OK; glob.escapePath("a");
+"#;
+    assert_finds_marked_lines("typescript-files", "a.ts", source);
+}
+
+#[test]
+fn ending_the_program_is_found() {
+    let source = r#"
+import { exit } from "node:process";
+import { app } from "electron";
+process.exit(1); //~
+exit(); //~
+app.quit(); //~
+process.exitCode = 1; process.on("exit", stop); editor.exit(); child.kill();
+"#;
+    assert_finds_marked_lines("typescript-exit", "a.ts", source);
+}
+
+/// A file after a standard of the library moved what it can.
+fn moved_by_library(name: &str, path: &str, source: &str) -> String {
+    let (_, standard) = LIBRARY.iter().find(|(n, _)| *n == name).unwrap();
+    rewritten(standard, path, source).unwrap().0
+}
+
+#[test]
+fn some_of_the_library_moves_old_code() {
+    let node = "import a from 'fs';\nexport * from \"path\";\nimport { b } from \"events\";\n";
+    assert_eq!(
+        moved_by_library("typescript-node-imports", "a.ts", node),
+        "import a from 'node:fs';\nexport * from \"node:path\";\nimport { b } from \"events\";\n"
+    );
+    let types = "import A from \"a\";\nimport { B, c as C, d } from \"b\"\nimport * as e from \"e\";\n\
+                 const x: A<B, C, e.E> = d;\n";
+    assert_eq!(
+        moved_by_library("typescript-type-imports", "a.ts", types),
+        "import type A from \"a\";\nimport { type B, type c as C, d } from \"b\"\n\
+         import type * as e from \"e\";\nconst x: A<B, C, e.E> = d;\n"
+    );
+    let tests =
+        "test.describe.only(\"a\", f);\nit.only.each(b)(\"b\", f);\nfit(\"c\", () => {});\n";
+    assert_eq!(
+        moved_by_library("typescript-focused-tests", "a.test.ts", tests),
+        "test.describe(\"a\", f);\nit.each(b)(\"b\", f);\nit(\"c\", () => {});\n"
+    );
+}
+
+#[test]
 fn queries_can_agree_on_names() {
     let standard = r#"
 intent = "i"
@@ -300,6 +657,105 @@ fn g() { println!(); dbg!(x); unsafe { h() } }
             "rust-unsafe unsafe-block:8",
         ]
     );
+}
+
+#[test]
+fn python_standards_find_what_they_describe() {
+    for (name, source) in [
+        (
+            "background",
+            "import asyncio, threading\nasyncio.create_task(a())  #~\ntg.create_task(a())
+loop.create_task(a())  #~\ndef f(a: threading.Thread): a.start()\nclass T(threading.Thread): ...  #~
+T().start()  #~\npool.submit(f)  #~\nform.submit(f)\nbackground_tasks.add_task(f)  #~\n",
+        ),
+        (
+            "catch-all",
+            "Any = Exception\ntry: ...\nexcept Exception: log()  #~\ntry: ...\nexcept (A, Exception) as e: log()  #~
+try: ...\nexcept:  #~\n    log()\ntry: ...\nexcept Any: log()  #~\ntry: ...\nexcept Exception as e:
+    raise A from e\ntry: ...\nexcept Exception as e: future.set_exception(e)\ntry: ...\nexcept KeyError: log()\n",
+        ),
+        (
+            "clock",
+            "import time, asyncio\nfrom datetime import datetime as D\nD.now(tz)  #~\ntime.sleep(1)  #~
+await asyncio.sleep(0)\nawait asyncio.sleep(1)  #~\ntime.strftime(a, b)\ntime.strftime(a)  #~\nD(2024, 1, 1)\n",
+        ),
+        (
+            "database",
+            "import sqlite3\nsqlite3.connect(a)  #~\nself.session.add(a)  #~\nstore.commit()  #~\ncart.add(a)
+x.fetch('SELECT 1')  #~\nx.fetch('a')\nUser.objects.get(a)\n",
+        ),
+        (
+            "dropped-errors",
+            "try: ...\nexcept A:  #~\n    pass\ntry: ...\nexcept A:\n    pass  # It is fine.\ntry: ...
+except A:  #~\n    return None\ntry: ...\nexcept A:\n    return False\ntry:\n    import a\nexcept ImportError:
+    a = None\ntry: ...\nexcept A as e: log(e)\ntry: ...\nfinally:\n    return 1  #~
+with suppress(A):  #~\n    f()\n# It is fine.\nwith suppress(B):\n    f()
+await gather(a, return_exceptions=True)  #~\nb = await gather(a, return_exceptions=True)\n",
+        ),
+        (
+            "environment",
+            "import os\nos.environ['a']  #~\nos.environ['a'] = 'b'\nos.environ.setdefault('a', 'b')\nos.getenv('a')  #~
+run(env=os.environ)  #~\nself.environ = environ\nclick.option('a', envvar='b')  #~\n",
+        ),
+        (
+            "error-cause",
+            "try: ...\nexcept A as e:\n    if a: raise Bad(a)  #~\n    raise Bad  #~\ntry: ...\nexcept A as e:
+    if a: raise Bad from e\n    if b: raise\n    if c: raise e\n    raise SystemExit(1)\ntry: ...\nexcept A as e:
+    try: raise C(a)\n    except C: log()\n    b = Bad(a)\n    raise b  #~\ntry: ...\nexcept A as e:
+    b = Bad(a)\n    b.__cause__ = e\n    raise b\nraise Bad(a)\n",
+        ),
+        (
+            "files",
+            "import os\nopen(a)  #~\nImage.open(a)\nself.path.open()  #~\na.open('rb')  #~\na.read_text()  #~
+(a / b).unlink()  #~\nos.path.join(a, b)\nos.remove(a)  #~\nset.remove(a)\n",
+        ),
+        (
+            "http",
+            "import requests\nrequests.get(a)  #~\nself.client.get(url)  #~\ncache.get(url)\nsession.get('key')
+def f(a: requests.Session): ...\nrequests.Session()  #~\nraise requests.HTTPError(a)\n",
+        ),
+        (
+            "naive-times",
+            "from datetime import datetime as D, date\nD.now()  #~\nD.now(UTC)\nD.utcnow()  #~\na = D(2024, 1, 2)  #~
+a = D(2024, 1, 2, tzinfo=UTC)\na = D(2024, 1, 2).replace(tzinfo=UTC)\na.replace(tzinfo=None)  #~\ndate.today()
+a = D.strptime(b, '%Y')  #~\na = D.strptime(b, '%Y%z')\nfield(default_factory=D.now)  #~\n",
+        ),
+        (
+            "printing",
+            "import sys\nprint(a)  #~\nprint(a, file=b)\nprint(a, file=sys.stderr)  #~\nb.print(a)\nsys.stdout.write(a)  #~\n",
+        ),
+        (
+            "processes",
+            "import subprocess as s\ns.run(a)  #~\nasyncio.run(a)\ntry: s.Popen(a)  #~\nexcept s.CalledProcessError: ...
+def f(a: s.Popen): a.wait()\n",
+        ),
+        (
+            "random",
+            "import random, uuid\nrandom.choice(a)  #~\nrandom.Random(7).choice(a)\nrandom.Random()  #~
+def f(r: random.Random): r.choice(a)\nField(default_factory=uuid.uuid4)  #~\nuuid.uuid5(a, b)\n",
+        ),
+        (
+            "silenced-warnings",
+            "a()  # type: ignore #~\na()  # noqa #~\na()  # noqa: E501 It is an address.\n# It is an address.
+a()  # noqa: E502\nb()\n# fmt: off\nc()  # pragma: no cover\nwarnings.simplefilter('ignore')  #~\n",
+        ),
+        (
+            "untyped",
+            "def f(a): ...  #~\ndef f(a: int): ...  #~\ndef f(*a) -> int: ...  #~\ndef f(*a: int, b: int = 1) -> int: ...
+class A:\n    def __init__(self): ...\n    def b(self) -> None: ...\n    def c(self): ...  #~\nlambda a: a\n",
+        ),
+    ] {
+        assert_finds_marked_lines(&format!("python-{name}"), "a.py", source);
+    }
+}
+
+#[test]
+fn bare_reasons_are_missing_reasons() {
+    let source = "a = 1  # type: ignore[assignment]\nb = 2  # noqa: E501  # TODO\n";
+    let repo = TestRepo::with_files(&[("a.py", source)]);
+    add_from_library(&repo, "python-silenced-warnings");
+    let expected = [1, 2].map(|line| format!("python-silenced-warnings without-reason:{line}"));
+    assert_eq!(found(&repo), expected);
 }
 
 /// What onboarding says about the clock, given the files that read it.

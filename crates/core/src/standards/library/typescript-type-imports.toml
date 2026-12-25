@@ -1,0 +1,43 @@
+# Enforced by docusaurus, excalidraw, next.js, prisma, react-router, renovate, shadcn/ui, typescript-eslint and vue,
+# each in their own way.
+intent = "A name that is only used as a type is imported with `type`, so it is clear which imports run code."
+ban = ["type-without-saying-so"]
+
+# Decorators can use the types of parameters while the program runs, so files with any are left out. So is React
+# itself, which older settings need for JSX.
+[find.type-without-saying-so]
+languages = ["typescript", "tsx"]
+query = '''
+((import_statement (import_clause . [(identifier) @same.name (namespace_import (identifier) @same.name)] .) @here @written) @statement
+  (#not-match? @statement "^import\\s+type(of)?\\b")
+  (#not-any-of? @same.name "React" "h"))
+((import_statement (import_clause (named_imports [
+    (import_specifier name: (identifier) @same.name !alias)
+    (import_specifier alias: (identifier) @same.name)
+  ] @here @written))) @statement
+  (#not-match? @statement "^import\\s+type(of)?\\b")
+  (#not-match? @here "^type(of)?\\s"))
+'''
+rewrite = "type @written"
+inside = '(program) @here @file'
+contains.file = '''
+(type_identifier) @same.name
+(nested_type_identifier module: (identifier) @same.name)
+(type_query [
+  (identifier) @same.name
+  (member_expression object: (identifier) @same.name)
+  (member_expression object: (member_expression object: (identifier) @same.name))
+])
+'''
+unless.file = '''
+(primary_expression/identifier) @same.name
+(shorthand_property_identifier) @same.name
+(export_specifier name: (identifier) @same.name)
+(_ "<" . name: [
+  (identifier) @same.name
+  (member_expression object: (identifier) @same.name)
+  (member_expression object: (member_expression object: (identifier) @same.name))
+])
+(import_alias [(identifier) (nested_identifier (identifier) @same.name)] @same.name)
+(decorator)
+'''

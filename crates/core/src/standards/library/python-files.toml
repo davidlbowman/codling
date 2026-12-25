@@ -1,0 +1,121 @@
+# Enforced by anthropic-sdk-python, and by pandas in part.
+intent = "Nothing but <home> reads and writes files, so everything else can be tested without any."
+except = ["<home>"]
+ban = [
+    "path-method",
+    "opened-path",
+    "new-path",
+    "open",
+    "aiofiles.open",
+    "aiofiles.os.*",
+    "aiofiles.tempfile.*",
+    "anyio.open_file",
+    "bz2.open",
+    "codecs.open",
+    "fileinput.input",
+    "filelock.FileLock()",
+    "glob.glob",
+    "glob.iglob",
+    "gzip.open",
+    "importlib.resources.open_binary",
+    "importlib.resources.open_text",
+    "importlib.resources.read_binary",
+    "importlib.resources.read_text",
+    "io.FileIO()",
+    "linecache.getline",
+    "lzma.open",
+    "os.access",
+    "os.chmod",
+    "os.chown",
+    "os.link",
+    "os.listdir",
+    "os.lstat",
+    "os.makedirs",
+    "os.mkdir",
+    "os.open",
+    "os.path.exists",
+    "os.path.getatime",
+    "os.path.getctime",
+    "os.path.getmtime",
+    "os.path.getsize",
+    "os.path.isdir",
+    "os.path.isfile",
+    "os.path.islink",
+    "os.path.lexists",
+    "os.path.samefile",
+    "os.readlink",
+    "os.remove",
+    "os.removedirs",
+    "os.rename",
+    "os.renames",
+    "os.replace",
+    "os.rmdir",
+    "os.scandir",
+    "os.stat",
+    "os.symlink",
+    "os.truncate",
+    "os.unlink",
+    "os.utime",
+    "os.walk",
+    "shutil.copy",
+    "shutil.copy2",
+    "shutil.copyfile",
+    "shutil.copymode",
+    "shutil.copystat",
+    "shutil.copytree",
+    "shutil.make_archive",
+    "shutil.move",
+    "shutil.rmtree",
+    "shutil.unpack_archive",
+    "tempfile.NamedTemporaryFile",
+    "tempfile.TemporaryDirectory()",
+    "tempfile.TemporaryFile",
+    "tempfile.mkdtemp",
+    "tempfile.mkstemp",
+    "trio.open_file",
+]
+
+# Methods and options that only paths have.
+[find.path-method]
+languages = ["python"]
+query = '''
+(call function: (attribute attribute: (identifier) @here)
+  (#any-of? @here "iterdir" "read_bytes" "read_text" "rglob" "write_bytes" "write_text"))
+(call
+  function: (attribute attribute: (identifier) @here)
+  arguments: (argument_list (keyword_argument name: (identifier) @option))
+  (#any-of? @here "mkdir" "unlink") (#any-of? @option "exist_ok" "missing_ok" "parents"))
+'''
+
+# `Path(name).open()` and `(folder / name).unlink()`. Other things can have methods with these names.
+[find.new-path]
+languages = ["python"]
+query = '''
+(call function: (attribute
+    object: (call function: [(identifier) @path (attribute attribute: (identifier) @path)])
+    attribute: (identifier) @here)
+  (#eq? @path "Path")
+  (#any-of? @here "chmod" "exists" "glob" "is_dir" "is_file" "mkdir" "open" "rename" "replace" "rmdir" "stat" "symlink_to" "touch" "unlink"))
+(call function: (attribute
+    object: (parenthesized_expression (binary_operator operator: "/"))
+    attribute: (identifier) @here)
+  (#any-of? @here "chmod" "exists" "glob" "is_dir" "is_file" "mkdir" "open" "rename" "replace" "rmdir" "stat" "symlink_to" "touch" "unlink"))
+'''
+
+# `self.path.open()`, `name.open("rb")`, and `for line in log.open()`.
+[find.opened-path]
+languages = ["python"]
+query = '''
+(call function: (attribute object: (_) @path attribute: (identifier) @here)
+  (#match? @path "(^|[._])(path|file|filename|filepath)$") (#any-of? @here "open" "unlink"))
+(call
+  function: (attribute attribute: (identifier) @here)
+  arguments: (argument_list . (string) @mode)
+  (#eq? @here "open") (#match? @mode "^[\"'][rwax][bt+]*[\"']$"))
+(call
+  function: (attribute attribute: (identifier) @here)
+  arguments: (argument_list (keyword_argument name: (identifier) @option))
+  (#eq? @here "open") (#any-of? @option "encoding" "newline"))
+(for_statement right: (call function: (attribute attribute: (identifier) @here)) (#eq? @here "open"))
+(for_in_clause right: (call function: (attribute attribute: (identifier) @here)) (#eq? @here "open"))
+'''

@@ -1,0 +1,167 @@
+intent = "Nothing but <home> starts other programs, so what they can do is decided once."
+except = ["<home>"]
+ban = ["node", "node-as-promise", "library", "runtime", "bun-shell"]
+
+[find.node]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (identifier) @same.name @starts
+    (member_expression object: (identifier) @same.name property: (property_identifier) @starts)
+  ]
+  (#any-of? @starts "exec" "execFile" "execFileSync" "execSync" "fork" "spawn" "spawnSync")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "child_process" "node:child_process"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+# After `const run = promisify(exec)`.
+[find.node-as-promise]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (identifier) @same.promised) @here
+'''
+inside = '(program) @here @file @all'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "child_process" "node:child_process"))
+'''
+contains.all = '''
+(variable_declarator name: (identifier) @same.promised value: (call_expression function: (_) @promisify
+    arguments: (arguments . [
+      (identifier) @same.name
+      (member_expression object: (identifier) @same.name)
+    ] .))
+  (#match? @promisify "(^|\\.)promisify$"))
+'''
+
+# Also as `` $`git status` ``, and `open(url)`, which starts a browser.
+[find.library]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (identifier) @same.name
+  (#not-match? @same.name "^(parse|is|quote|get|which|cd|echo|within|sleep|question|glob|fetch|use[A-Z])")) @here
+(call_expression function: (member_expression object: (identifier) @same.name property: (property_identifier) @starts)
+  (#any-of? @starts "$" "command" "commandSync" "exec" "execa" "execaCommand" "execaCommandSync" "execaNode" "execaSync" "node" "spawn" "sync")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library
+    "@lydell/node-pty" "@npmcli/promise-spawn" "cross-spawn" "execa" "nano-spawn" "node-pty" "open" "shelljs"
+    "spawn-command" "spawndamnit" "tinyexec" "tinyspawn" "zx"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+[find.runtime]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression) @starts (#any-of? @starts "Bun.spawn" "Bun.spawnSync" "Bun.$")) @here
+(new_expression constructor: (member_expression) @starts (#eq? @starts "Deno.Command")) @here
+'''
+
+[find.bun-shell]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (identifier) @same.name (#eq? @same.name "$")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "bun"))
+'''

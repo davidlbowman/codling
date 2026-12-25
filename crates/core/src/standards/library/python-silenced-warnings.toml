@@ -1,0 +1,42 @@
+# 19 of the 48 codebases we looked at want the name. PostHog and zulip want the reason too.
+intent = "Every silenced warning names what it silences and says why."
+ban = ["without-name", "without-reason", "all-warnings"]
+
+[find.without-name]
+languages = ["python"]
+query = '''
+((comment) @here (#match? @here "#\\s*type:\\s*ignore\\s*($|[^\\[\\s])"))
+((comment) @here (#match? @here "(?i)#\\s*((ruff|flake8)\\s*[:=]\\s*)?noqa\\s*($|[^:\\s])"))
+((comment) @here (#match? @here "#\\s*(pyright|pyrefly|ty):\\s*ignore\\s*($|[^\\[\\s])"))
+((comment) @here (#match? @here "#\\s*(mypy:\\s*ignore-errors|pylint:\\s*(skip-file|disable\\s*=\\s*all))"))
+((comment) @here (#match? @here "#\\s*nosec\\s*$"))
+'''
+
+# The reason may also be in a comment right above. Comments that say the same are one to a
+# query, so a reason above one counts for all of them in the file.
+[find.without-reason]
+languages = ["python"]
+query = '''
+((comment) @here @same.comment (#match? @here "(?i)^#\\s*((type|pyright|pyrefly|ty):\\s*ignore\\[[^\\]]*\\]|((ruff|flake8):\\s*)?noqa\\s*:\\s*[A-Z]+[0-9]+([,\\s]+[A-Z]+[0-9]+)*|nosec:?\\s+B[0-9]+([,\\s]+B[0-9]+)*|pylint:\\s*disable(-next)?\\s*=\\s*[a-z0-9-]+(\\s*,\\s*[a-z0-9-]+)*)\\s*(#\\s*((type|pyright|pyrefly|ty):\\s*ignore(\\[[^\\]]*\\])?|noqa(\\s*:\\s*[A-Z]+[0-9]+([,\\s]+[A-Z]+[0-9]+)*)?|todo|fixme|xxx)\\s*)*$"))
+'''
+inside = '(module) @here @file'
+unless.file = '''
+((comment) @reason . (comment) @same.comment
+  (#match? @reason "[A-Za-z]{3}")
+  (#not-match? @reason "(?i)noqa|:\\s*ignore|pylint:|nosec|todo|fixme|fmt:"))
+((comment) @reason . (_) . (comment) @same.comment
+  (#match? @reason "[A-Za-z]{3}")
+  (#not-match? @reason "(?i)noqa|:\\s*ignore|pylint:|nosec|todo|fixme|fmt:"))
+((comment) @reason . (block . (_) . (comment) @same.comment)
+  (#match? @reason "[A-Za-z]{3}")
+  (#not-match? @reason "(?i)noqa|:\\s*ignore|pylint:|nosec|todo|fixme|fmt:"))
+'''
+
+# `warnings.filterwarnings("ignore")`
+[find.all-warnings]
+languages = ["python"]
+query = '''
+(call function: [(identifier) @silence (attribute attribute: (identifier) @silence)]
+  arguments: (argument_list . (string) @how .)
+  (#any-of? @silence "filterwarnings" "simplefilter") (#match? @how "ignore")) @here
+'''

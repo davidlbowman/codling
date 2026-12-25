@@ -1,0 +1,38 @@
+# Enforced by 15 of the 48 codebases we looked at, such as home-assistant, langchain, pydantic and sentry.
+intent = "Nothing but <home> prints, so everything else returns what it has to say."
+except = ["<home>"]
+ban = [
+    "print-call",
+    "click.echo",
+    "click.echo_via_pager",
+    "click.secho",
+    "pprint.pp",
+    "pprint.pprint",
+    "rich.print",
+    "rich.print_json",
+    "sys.__stderr__.write",
+    "sys.__stdout__.write",
+    "sys.stderr.buffer.write",
+    "sys.stderr.write",
+    "sys.stderr.writelines",
+    "sys.stdout.buffer.write",
+    "sys.stdout.write",
+    "sys.stdout.writelines",
+    "traceback.print_exc",
+    "traceback.print_stack",
+    "typer.echo",
+    "typer.secho",
+]
+
+# `print(text, file=report)` writes to a file, so a plain name would find too much.
+[find.print-call]
+languages = ["python"]
+query = '''
+(call function: (identifier) @here (#eq? @here "print")) @call
+(call function: (attribute object: (identifier) @library attribute: (identifier) @here)
+  (#eq? @library "builtins") (#eq? @here "print")) @call
+'''
+unless.call = '''
+(argument_list (keyword_argument name: (identifier) @file value: (_) @to
+  (#eq? @file "file") (#not-match? @to "^(sys\\.)?(__)?std(out|err)(__)?$")))
+'''

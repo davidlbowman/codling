@@ -1,0 +1,134 @@
+# Enforced by kibana in part.
+intent = "Nothing but <home> touches the file system, so everything else can be tested without any files."
+except = ["<home>"]
+ban = ["function", "method", "library-method", "runtime"]
+
+# `readFile(path)`, and `glob("src/**")`.
+[find.function]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (identifier) @same.name
+    (await_expression (identifier) @same.name)
+  ]
+  (#not-match? @same.name "^[A-Z]|^(gracefulify|convertPathToPattern|escapePath|hasMagic|isDynamicPattern)$")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library
+    "del" "fast-glob" "fs" "fs-extra" "fs/promises" "glob" "globby" "graceful-fs" "jsonfile" "load-json-file"
+    "make-dir" "mkdirp" "move-file" "node:fs" "node:fs/promises" "original-fs" "rimraf" "tiny-glob" "tinyglobby"
+    "write-file-atomic" "write-json-file"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+# `fs.readFile(path)`, and `fs.promises.readFile(path)`.
+[find.method]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (member_expression object: (identifier) @same.name)
+    (member_expression object: (member_expression object: (identifier) @same.name property: (property_identifier) @promises))
+  ]
+  (#eq? @promises "promises")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "fs" "fs-extra" "fs/promises" "graceful-fs" "node:fs" "node:fs/promises" "original-fs"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+[find.library-method]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression object: (identifier) @same.name property: (property_identifier) @method)
+  (#any-of? @method "async" "deleteAsync" "deleteSync" "glob" "globSync" "globStream" "readFile" "readFileSync" "rimraf" "sync" "stream" "writeFile" "writeFileSync")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library
+    "del" "fast-glob" "glob" "globby" "jsonfile" "make-dir" "mkdirp" "rimraf" "tinyglobby" "write-file-atomic"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+[find.runtime]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression) @touches
+  (#match? @touches "^(Bun\\.(file|write)|Deno\\.(chmod|chown|copyFile|create|link|lstat|makeTempDir|makeTempFile|mkdir|open|readDir|readFile|readLink|readTextFile|realPath|remove|rename|stat|symlink|truncate|utime|watchFs|writeFile|writeTextFile)(Sync)?)$")) @here
+'''

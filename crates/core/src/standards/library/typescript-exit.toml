@@ -1,0 +1,89 @@
+# Enforced by playwright, stripe-node and typescript-eslint, each in their own way.
+intent = "Nothing but <home> ends the program, so everything else can fail without taking it down."
+except = ["<home>"]
+ban = ["built-in", "node", "electron"]
+
+[find.built-in]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression) @ends
+  (#match? @ends "^(globalThis\\.)?(process\\.(abort|exit|reallyExit)|Deno\\.exit)$")) @here
+'''
+
+[find.node]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (identifier) @same.name @ends
+    (member_expression object: (identifier) @same.name property: (property_identifier) @ends)
+  ]
+  (#any-of? @ends "abort" "exit")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "node:process" "process"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+[find.electron]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression object: (identifier) @same.name property: (property_identifier) @ends)
+  (#eq? @same.name "app")
+  (#any-of? @ends "exit" "quit")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "electron" "electron/main"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''

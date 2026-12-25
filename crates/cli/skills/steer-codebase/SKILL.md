@@ -52,6 +52,8 @@ options = ["std::time::Instant::now", "crate::clock::now"]
 
 In Rust and Rattle, give the full path of a function, type, module or macro (`std::println!`). `a::b::*` is everything directly in `a::b`, but each thing in it can still use itself. Codling follows imports, renames and re-exports, so it finds every place that names it. It cannot see a method that is called with a dot, or what a `type` alias stands for, so ban its type, or let a compiler check it.
 
+In Python, give the name as Python writes it, such as `os.getenv`, `subprocess.*` or the built-in `print`. `httpx.Client()` is only where it is called or a class is built on it, and not where a type mentions it. `a[b]` counts as `a.__getitem__`, and `a[b] = c` as `a.__setitem__`, so `os.environ.__getitem__` leaves out code that sets a variable. Codling finds nothing when it cannot be sure, such as after `from library import *`, or when a name is given a second time. It cannot see `getattr`, a method of a value whose class only a type checker knows, or another name for a function, as in `run = subprocess.run`.
+
 For other languages, or for how code looks, describe it with a [tree-sitter query](https://tree-sitter.github.io/tree-sitter/using-parsers/queries/), where `@here` marks the place to count:
 
 ```toml
@@ -89,7 +91,7 @@ query = '''
 | `allowed_per_function` | How many are fine in one function |
 | `rewrite`, `import` | What to write in place of the `@here` code, and a line that needs at the top of the file |
 
-Captures whose names start with `same.` have to be the same text in all queries of a `find`. That is how to follow a variable: the `query` finds `setA()`, and `inside` finds where `@same.setter` was declared. In JavaScript and TypeScript, queries see renamed imports under their real names, so `useEffect` also finds `import { useEffect as run }`. The conditions in one pattern hold for all of its `[ ]` branches, so write separate patterns if they differ.
+Captures whose names start with `same.` have to be the same text in all queries of a `find`. That is how to follow a variable: the `query` finds `setA()`, and `inside` finds where `@same.setter` was declared. In JavaScript, TypeScript and Python, queries see renamed imports under their real names, so `useEffect` also finds `import { useEffect as run }`. The conditions in one pattern hold for all of its `[ ]` branches, so write separate patterns if they differ.
 
 Write the `intent` as what is true once the standard holds, not as a rule. The owner has to agree with it, so ask about it too. Then check that `ban` really stops what the `intent` is about, and say so if it only covers a part. `languages` can be `csharp`, `go`, `javascript`, `python`, `rattle`, `rust`, `typescript` and `tsx`. Keep queries short. Tests are left out already, also ones in the same file.
 

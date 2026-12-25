@@ -221,19 +221,34 @@ impl StandardSource {
             None if is_lint_name(name) => Finder::Lint,
             None => Finder::Name(target(name)?),
         };
-        let swap = self.swap.get(name).map(|new| target(new));
+        let swap = self.swap.get(name).map(|new| target(new)).transpose()?;
+        if let Some(new) = &swap {
+            let can_import = |t: &Target| t.rules().is_some_and(|r| r.import_line.is_some());
+            let is_same = |old: &Target| old.rules().is_some_and(|rules| new.is_for(rules));
+            let can_swap = match &finder {
+                Finder::Name(old) => is_same(old) && can_import(new),
+                Finder::Query(..) | Finder::Lint => true,
+            };
+            if !can_swap {
+                return Err(io::Error::other(
+                    "Codling can only `swap` names in Rust so far. For other languages, find the \
+                     code with a query that has a `rewrite`",
+                ));
+            }
+        }
         Ok(Way {
             name: name.to_string(),
             finder,
-            swap: swap.transpose()?,
+            swap,
         })
     }
 }
 
 fn target(name: &str) -> io::Result<Target> {
-    let message = "Codling can only follow full names in Rust so far, such as std::time::Instant, or \
-                   sqlx::* for a whole crate. For anything else, describe the code in \
-                   [find.NAME], or let another tool `check` it";
+    let message = "Codling can only follow full names in Rust and Python so far, such as \
+                   std::time::Instant and os.environ, or sqlx::* and requests.* for a whole \
+                   library. For anything else, describe the code in [find.NAME], or let another \
+                   tool `check` it";
     Target::parse(name).ok_or_else(|| io::Error::other(message))
 }
 

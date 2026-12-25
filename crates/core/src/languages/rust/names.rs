@@ -1,6 +1,6 @@
 //! Reads which names a Rust file defines, imports and uses.
 
-use super::super::names::{Name, NameRules, Outline, Scope};
+use super::super::names::{Form, Layout, Name, NameRules, Outline, Scope};
 use super::super::syntax::{first_line, text};
 use super::is_test;
 use serde::Deserialize;
@@ -10,11 +10,20 @@ use tree_sitter::Node;
 
 pub(super) const NAMES: NameRules = NameRules {
     separator: "::",
+    extensions: &["rs", "rt"],
     outline,
-    module,
-    package,
-    built_in,
+    layout: Layout::Packages {
+        name: package,
+        module,
+    },
+    relative,
+    unexplained,
+    full_word: |_| None,
     same_as,
+    form_mark: ("!", Form::Macro),
+    counts_doubt: true,
+    is_ambiguous: false,
+    import_line: Some(|path| format!("use {path};")),
 };
 
 fn outline(root: Node, source: &[u8]) -> Outline {
@@ -24,7 +33,7 @@ fn outline(root: Node, source: &[u8]) -> Outline {
     };
     reader.open(root, None, Some(Vec::new()));
     reader.visit_children(root, 0, false);
-    let Outline { scopes, names } = &mut reader.outline;
+    let Outline { scopes, names, .. } = &mut reader.outline;
     // A single word is only worth following if something here could explain it.
     let known: BTreeSet<&str> = scopes
         .iter()
@@ -36,7 +45,7 @@ fn outline(root: Node, source: &[u8]) -> Outline {
         name.path.len() > 1
             || has_globs
             || known.contains(name.path[0].as_str())
-            || built_in(name).is_some()
+            || built_in(&name.path, name.form).is_some()
     });
     reader.outline
 }
@@ -134,8 +143,8 @@ impl Reader<'_> {
             }
             "identifier" | "type_identifier" if !is_own_name(node, parent) => {
                 let path = vec![self.text(node)];
-                let is_macro = is_macro_name(node, parent);
-                self.add(path, node.byte_range(), node, is_macro, scope, in_test);
+                let form = form_of(is_macro_name(node, parent));
+                self.add(path, node.byte_range(), node, form, scope, in_test);
             }
             "token_tree" | "token_tree_pattern" => self.add_tokens(node, scope, in_test),
             _ => self.visit_children(node, scope, in_test),
@@ -178,8 +187,8 @@ impl Reader<'_> {
         let mut path = Vec::new();
         let is_whole = self.flatten(node, &mut path, scope, in_test);
         if is_whole {
-            let is_macro = is_macro_name(node, parent);
-            self.add(path, node.byte_range(), node, is_macro, scope, in_test);
+            let form = form_of(is_macro_name(node, parent));
+            self.add(path, node.byte_range(), node, form, scope, in_test);
         }
     }
 
@@ -242,8 +251,8 @@ impl Reader<'_> {
             let is_member = at > 0 && tokens[at - 1].kind() == ".";
             if !is_member {
                 let range = token.start_byte()..tokens[end].end_byte();
-                let is_macro = tokens.get(end + 1).is_some_and(|t| t.kind() == "!");
-                self.add(path, range, token, is_macro, scope, in_test);
+                let form = form_of(tokens.get(end + 1).is_some_and(|t| t.kind() == "!"));
+                self.add(path, range, token, form, scope, in_test);
             }
             at = end + 1;
         }
@@ -254,7 +263,7 @@ impl Reader<'_> {
         path: Vec<String>,
         range: Range<usize>,
         node: Node,
-        is_macro: bool,
+        form: Form,
         scope: usize,
         in_test: bool,
     ) {
@@ -263,7 +272,7 @@ impl Reader<'_> {
             scope,
             line: first_line(node),
             range,
-            is_macro,
+            form,
             in_test,
             is_glob: false,
             import: None,
@@ -290,7 +299,7 @@ impl Reader<'_> {
                 path: leaf.path,
                 scope,
                 range: leaf.range,
-                is_macro: false,
+                form: Form::Plain,
                 in_test,
                 import: Some(import),
             });
@@ -401,6 +410,28 @@ fn is_macro_name(node: Node, parent: Node) -> bool {
     parent.kind() == "macro_invocation" && parent.child_by_field_name("macro") == Some(node)
 }
 
+fn form_of(is_macro: bool) -> Form {
+    if is_macro { Form::Macro } else { Form::Plain }
+}
+
+/// The full path of one that says where it starts.
+fn relative(_: &str, module: &[String], path: &[String]) -> Option<Vec<String>> {
+    let mut full = match path[0].as_str() {
+        "crate" => module[..1].to_vec(),
+        "self" | "super" => module.to_vec(),
+        "" => Vec::new(),
+        _ => return None,
+    };
+    let ups = path.iter().take_while(|p| *p == "super" || *p == "self");
+    let ups: Vec<&String> = ups.collect();
+    for _ in ups.iter().filter(|p| **p == "super") {
+        full.pop();
+    }
+    let rest = &path[ups.len().max(1)..];
+    full.extend(rest.iter().cloned());
+    Some(full)
+}
+
 fn module(path: &str) -> Vec<String> {
     let path = path
         .strip_suffix(".rs")
@@ -463,18 +494,23 @@ const PRELUDE: [(&str, &str); 22] = [
     ("Vec", "vec"),
 ];
 
-fn built_in(name: &Name) -> Option<Vec<String>> {
-    let first = name.path[0].as_str();
-    let mut path = vec!["std".to_string()];
-    if name.is_macro && name.path.len() > 1 {
-        return None;
+/// It can be built in, or start with a package.
+fn unexplained(path: &[String], form: Form) -> Option<Vec<String>> {
+    built_in(path, form).or_else(|| (path.len() > 1).then(|| path.to_vec()))
+}
+
+fn built_in(path: &[String], form: Form) -> Option<Vec<String>> {
+    let mut full = vec!["std".to_string()];
+    if form == Form::Macro {
+        if path.len() > 1 {
+            return None;
+        }
+    } else {
+        let (_, module) = PRELUDE.iter().find(|(name, _)| *name == path[0])?;
+        full.extend(module.split("::").map(str::to_string));
     }
-    if !name.is_macro {
-        let (_, module) = PRELUDE.iter().find(|(name, _)| *name == first)?;
-        path.extend(module.split("::").map(str::to_string));
-    }
-    path.extend(name.path.iter().cloned());
-    Some(path)
+    full.extend(path.iter().cloned());
+    Some(full)
 }
 
 /// `core` and `alloc` are parts of `std`.

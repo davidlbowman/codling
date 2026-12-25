@@ -1,0 +1,52 @@
+# Enforced by backstage, next.js, renovate, sentry, stripe-node, tldraw, trpc and TypeScript, each in their own way.
+intent = "Nothing is thrown or rejected with text, a number, a plain object or no value at all, so there is always a message and a stack."
+ban = ["throw", "reject", "reject-in-new-promise"]
+
+[find.throw]
+languages = ["typescript", "tsx"]
+query = '''
+(throw_statement [
+    (string) (template_string) (number) (object) (array) (true) (false) (null) (undefined) (regex)
+    (binary_expression [(string) (template_string)])
+    (as_expression [(object) (string) (template_string)])
+    (satisfies_expression (object))
+  ]) @here
+'''
+
+[find.reject]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression
+  function: (member_expression object: (identifier) @promise property: (property_identifier) @reject)
+  arguments: (arguments . [
+    (string) (template_string) (number) (object) (array) (true) (false) (null) (undefined) (regex)
+    (binary_expression [(string) (template_string)])
+    (as_expression [(object) (string) (template_string)])
+    (satisfies_expression (object))
+  ])
+  (#eq? @promise "Promise")
+  (#eq? @reject "reject")) @here
+(call_expression
+  function: (member_expression object: (identifier) @promise property: (property_identifier) @reject)
+  arguments: (arguments . ")")
+  (#eq? @promise "Promise")
+  (#eq? @reject "reject")) @here
+'''
+
+# `new Promise((resolve, reject) => ..)`
+[find.reject-in-new-promise]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (identifier) @same.reject arguments: (arguments . [
+    (string) (template_string) (number) (object) (array) (true) (false) (null) (undefined) (regex)
+    (binary_expression [(string) (template_string)])
+    (as_expression [(object) (string) (template_string)])
+    (satisfies_expression (object))
+  ])) @here
+(call_expression function: (identifier) @same.reject arguments: (arguments . ")")) @here
+'''
+inside = '''
+(new_expression constructor: (identifier) @promise
+  arguments: (arguments . (_ parameters: (formal_parameters . (_) . (required_parameter pattern: (identifier) @same.reject))))
+  (#eq? @promise "Promise")) @here
+'''

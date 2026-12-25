@@ -1,0 +1,35 @@
+# Enforced by home-assistant, litestar, wagtail and warehouse.
+intent = "An except names the errors it expects. One that catches everything passes them on."
+ban = ["catches-everything", "catches-by-another-name"]
+
+# Giving the error to whoever waits for a future passes it on too.
+[find.catches-everything]
+languages = ["python"]
+query = '''
+(except_clause . "except" . ":") @here
+(except_clause value: [(identifier) (attribute)] @type
+  (#match? @type "^(builtins\\.)?(Base)?Exception$")) @here
+(except_clause value: (as_pattern . [(identifier) (attribute)] @type)
+  (#match? @type "^(builtins\\.)?(Base)?Exception$")) @here
+(except_clause value: (tuple [(identifier) (attribute)] @type)
+  (#match? @type "^(builtins\\.)?(Base)?Exception$")) @here
+(except_clause value: (as_pattern . (tuple [(identifier) (attribute)] @type))
+  (#match? @type "^(builtins\\.)?(Base)?Exception$")) @here
+'''
+unless.here = '''
+(raise_statement)
+(call function: (attribute attribute: (identifier) @passes (#eq? @passes "set_exception")))
+'''
+
+# `Everything = Exception`, and then `except Everything:`.
+[find.catches-by-another-name]
+languages = ["python"]
+query = '''
+(except_clause value: (identifier) @same.type) @here
+(except_clause value: (as_pattern . (identifier) @same.type)) @here
+'''
+inside = '''
+(module (expression_statement (assignment left: (identifier) @same.type right: (identifier) @broad))
+  (#any-of? @broad "Exception" "BaseException")) @here
+'''
+unless.here = '(raise_statement)'

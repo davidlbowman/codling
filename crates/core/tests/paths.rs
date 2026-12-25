@@ -3,6 +3,9 @@ use codling_core::is_test;
 #[test]
 fn recognizes_tests_by_path() {
     for path in [
+        "app/conftest.py",
+        "src/login.e2e.ts",
+        "types/index.test-d.ts",
         "a/tests/b.rs",
         "x_test.go",
         "a/b.spec.ts",

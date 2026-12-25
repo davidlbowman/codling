@@ -1,0 +1,79 @@
+# Enforced by grafana, mattermost, next.js, sentry, TanStack Query, tldraw, typescript-eslint and vue, each in
+# their own way.
+intent = "No test is marked to run alone, as with `it.only` or `fit`, because that quietly turns off all others."
+tests = true
+ban = ["only", "fdescribe", "fit", "only-as-option"]
+
+[find.only]
+languages = ["typescript", "tsx"]
+query = '''
+([
+  (call_expression function: (member_expression object: (_) @runner property: (property_identifier) @only) @here
+    arguments: (arguments . [(string) (template_string)]))
+  (call_expression function: (member_expression object: (_) @runner property: (property_identifier) @only) @here
+    arguments: (arguments [(arrow_function) (function_expression)]))
+  (call_expression function: (member_expression
+    object: (member_expression object: (_) @runner property: (property_identifier) @only) @here
+    property: (property_identifier) @each))
+]
+  (#match? @runner
+    "^(Deno\\.)?(bench|context|describe|it|specify|suite|test)(\\.(concurrent|describe|parallel|sequential|serial))*$")
+  (#eq? @only "only")
+  (#any-of? @each "each" "for"))
+'''
+rewrite = "@runner"
+
+# Jasmine and Jest have these too.
+[find.fdescribe]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (identifier) @here
+  arguments: (arguments . [(string) (template_string)] [(arrow_function) (function_expression)])
+  (#any-of? @here "fcontext" "fdescribe"))
+'''
+rewrite = "describe"
+inside = '(program) @here @file'
+unless.file = '''
+([
+  (required_parameter pattern: (identifier) @own)
+  (required_parameter pattern: (object_pattern (shorthand_property_identifier_pattern) @own))
+  (variable_declarator name: (identifier) @own)
+  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @own))
+  (function_declaration name: (identifier) @own)
+  (import_clause (identifier) @own)
+  (import_specifier !alias name: (identifier) @own)
+  (import_specifier alias: (identifier) @own)
+] (#eq? @own "fdescribe"))
+'''
+
+[find.fit]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (identifier) @here
+  arguments: (arguments . [(string) (template_string)] [(arrow_function) (function_expression)])
+  (#eq? @here "fit"))
+'''
+rewrite = "it"
+inside = '(program) @here @file'
+unless.file = '''
+([
+  (required_parameter pattern: (identifier) @own)
+  (required_parameter pattern: (object_pattern (shorthand_property_identifier_pattern) @own))
+  (variable_declarator name: (identifier) @own)
+  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @own))
+  (function_declaration name: (identifier) @own)
+  (import_clause (identifier) @own)
+  (import_specifier !alias name: (identifier) @own)
+  (import_specifier alias: (identifier) @own)
+] (#eq? @own "fit"))
+'''
+
+# `test("name", { only: true }, () => {})`
+[find.only-as-option]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (identifier) @runner
+  arguments: (arguments (object (pair key: (property_identifier) @only value: (true)) @here) [(arrow_function) (function_expression)])
+  (#any-of? @runner "bench" "context" "describe" "it" "specify" "suite" "test")
+  (#eq? @only "only"))
+'''

@@ -1,0 +1,254 @@
+# tldraw enforces that `fetch` is only called in one place.
+intent = "Nothing but <home> makes HTTP requests or sets up a client for them, so timeouts, retries and errors are handled once."
+except = ["<home>"]
+ban = ["fetch", "browser", "library", "library-method", "own-client", "node", "new-client"]
+
+# Not if the file has a `fetch` of its own. One from a library is found below.
+[find.fetch]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (identifier) @fetch
+    (await_expression (identifier) @fetch)
+  ]
+  (#eq? @fetch "fetch")) @here
+'''
+inside = '(program) @here @file'
+unless.file = '''
+([
+  (required_parameter pattern: (identifier) @own)
+  (required_parameter pattern: (object_pattern (shorthand_property_identifier_pattern) @own))
+  (variable_declarator name: (identifier) @own)
+  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @own))
+  (function_declaration name: (identifier) @own)
+  (import_clause (identifier) @own)
+  (import_specifier !alias name: (identifier) @own)
+  (import_specifier alias: (identifier) @own)
+] (#eq? @own "fetch"))
+'''
+
+[find.browser]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression object: (identifier) @global property: (property_identifier) @fetch)
+  (#any-of? @global "window" "globalThis" "self")
+  (#eq? @fetch "fetch")) @here
+(call_expression function: (member_expression object: (_) @navigator property: (property_identifier) @send)
+  (#match? @navigator "^((window|globalThis|self)\\.)?navigator$")
+  (#eq? @send "sendBeacon")) @here
+(call_expression function: (member_expression object: (identifier) @jquery property: (property_identifier) @send)
+  (#any-of? @jquery "$" "jQuery")
+  (#any-of? @send "ajax" "getJSON")) @here
+(new_expression constructor: (_) @request
+  (#match? @request "^((window|globalThis|self)\\.)?(XMLHttpRequest|EventSource)$")) @here
+'''
+
+# `axios(url)`, and what they have besides requests is left out.
+[find.library]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (identifier) @same.name
+    (await_expression (identifier) @same.name)
+  ]
+  (#not-match? @same.name "^(build|create|delete|form|get|is|merge|parse|set|to)[A-Z]|^FormData$|^(create|extend|gql|all|spread|install)$")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library
+    "axios" "bent" "cross-fetch" "got" "graphql-request" "gretch" "isomorphic-fetch" "isomorphic-unfetch" "ky"
+    "ky-universal" "make-fetch-happen" "needle" "node-fetch" "node-fetch-native" "ofetch" "phin" "redaxios"
+    "request" "request-promise" "request-promise-native" "superagent" "undici" "unfetch" "wretch"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+# `axios.get(url)`, and `axios.create()` for a client.
+[find.library-method]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (member_expression object: (identifier) @same.name property: (property_identifier) @method)
+    (await_expression (member_expression object: (identifier) @same.name property: (property_identifier) @method))
+  ]
+  (#any-of? @method
+    "create" "extend" "defaults" "delete" "del" "fetch" "get" "head" "options" "patch" "pipeline" "post" "postForm"
+    "put" "query" "raw" "request" "rawRequest" "stream" "url")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library
+    "axios" "bent" "cross-fetch" "got" "graphql-request" "gretch" "isomorphic-fetch" "isomorphic-unfetch" "ky"
+    "ky-universal" "make-fetch-happen" "needle" "node-fetch" "node-fetch-native" "ofetch" "phin" "redaxios"
+    "request" "request-promise" "request-promise-native" "superagent" "undici" "unfetch" "wretch"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+# `client.get(url)`, after `const client = axios.create()` in the same file.
+[find.own-client]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (member_expression object: (identifier) @same.name property: (property_identifier) @method)
+    (await_expression (member_expression object: (identifier) @same.name property: (property_identifier) @method))
+  ]
+  (#any-of? @method "delete" "get" "head" "options" "patch" "post" "put" "request")) @here
+'''
+inside = '(program) @here @file @all'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.library
+      (namespace_import (identifier) @same.library)
+      (named_imports (import_specifier name: (identifier) @same.library !alias))
+      (named_imports (import_specifier alias: (identifier) @same.library))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.library source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.library
+      (object_pattern (shorthand_property_identifier_pattern) @same.library)
+      (object_pattern (pair_pattern value: (identifier) @same.library))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library
+    "axios" "bent" "cross-fetch" "got" "gretch" "isomorphic-fetch" "isomorphic-unfetch" "ky" "ky-universal"
+    "make-fetch-happen" "needle" "node-fetch" "node-fetch-native" "ofetch" "phin" "redaxios" "request"
+    "request-promise" "request-promise-native" "superagent" "undici" "unfetch" "wretch"))
+'''
+contains.all = '''
+(variable_declarator name: (identifier) @same.name value: (call_expression
+  function: (member_expression object: (identifier) @same.library property: (property_identifier) @makes)
+  (#any-of? @makes "create" "extend" "defaults")))
+'''
+
+[find.node]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: [
+    (identifier) @same.name @sends
+    (member_expression object: (identifier) @same.name property: (property_identifier) @sends)
+  ]
+  (#any-of? @sends "get" "request" "connect")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "follow-redirects" "http" "http2" "https" "node:http" "node:http2" "node:https"))
+'''
+unless.file = '''
+(required_parameter pattern: (identifier) @same.name)
+'''
+
+[find.new-client]
+languages = ["typescript", "tsx"]
+query = '''
+(new_expression constructor: (identifier) @same.name
+  (#any-of? @same.name "ApolloClient" "Client" "GraphQLClient" "HttpLink" "Pool")) @here
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "@apollo/client" "@apollo/client/core" "apollo-client" "graphql-request" "undici"))
+'''

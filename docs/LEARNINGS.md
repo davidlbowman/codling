@@ -81,11 +81,18 @@ So far the promise we can keep is "cheaper to change, more so for small models",
 
 | What | How we know | Date |
 | --- | --- | --- |
+| Our first 15 rules for Python found 127 of 166 lines on `dev`, with 2 false alarms. After reading what they missed, 158 and none. The second number says too much, because it is the code we improved them on | Measured | 2026-12-24 |
+| `with subprocess.Popen(..)` starts a program and `a: subprocess.Popen` does not, but both name it. So a ban can end with `()` to be only about calls | Seen, in Python | 2026-12-24 |
+| A rule that looks right finds too much until it meets other code. `environ` is also what servers call a request, and `quota.commit()` has no database | Seen, on `dev` and in 6 Python applications | 2026-12-24 |
 | Our 30 rules found 36% of what their sentences promise on `test`, and 67% of what they reported was right. Agents that only saw `dev` improved them to 61% and 91% | [Measured](../dev/evals/rules/baseline.json) on 600 lines | 2026-12-24 |
 | The labels are the opinion of agents, one for each group. For Rust they had read `CLAUDE.md`, which names many of our rules, so those scores may flatter us | Seen | 2026-12-24 |
+| With 14 more rules for TypeScript and 15 for Python, 59 rules find 59% on 688 hidden lines, and 95% of what they report is right | [Measured](../dev/evals/rules/baseline.json) | 2026-12-24 |
+| When many rules get worse in the same way, look for one cause. 39 of 40 false alarms in Python were in `conftest.py`, which we did not know is for tests | Measured | 2026-12-24 |
 | Rules that allow a job in one place named one or two libraries and missed all others. `rust-processes` and `rust-http` found nothing on `test`, which uses other libraries. Now they find 62% and 40% | Measured, 23 lines | 2026-12-24 |
 | Scores on code that was used for improving say too much: the React and TypeScript rules reach 100% there, and about 80% on code that nobody looked at | Measured | 2026-12-24 |
 | Before that, `NOTES.md` told the agent that improved the React and TypeScript rules about a few hidden cases, so their score is a little too good. `NOTES.md` must not describe `test` | Seen | 2026-12-24 |
+| Finding imports that are only used as types needs no type checker: the names left over after looking for every use as a value. On vscode and cal.com, 19,780 places agreed with what TypeScript itself drops from the program, and none was wrong. Moving 201 files gave the same JavaScript as before. Files with decorators are left out, which is more than half of what is there in vscode | Measured, against `transpileModule` | 2026-12-24 |
+| A database rule that looks for SQL also found 14 queries to Salesforce, and a rule for zx found `usePwsh()`. Only reading what is found on real code showed it | Seen, in cal.com and vscode | 2026-12-24 |
 | Rules about one named thing, such as `unsafe` or `allow`, find nearly all of it. Rules about meaning, such as the order of a hash map or state that changes together, find almost nothing | Measured, few lines each | 2026-12-24 |
 
 ## Experiments

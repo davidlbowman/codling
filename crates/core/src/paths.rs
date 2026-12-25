@@ -13,8 +13,16 @@ const TEST_DIRECTORIES: [&str; 8] = [
     "mocks",
     "__mocks__",
 ];
-const TEST_NAME_STARTS: [&str; 2] = ["test_", "tests."];
-const TEST_NAME_PARTS: [&str; 5] = ["_test.", "_testing.", ".test.", ".spec.", ".fixture."];
+const TEST_NAME_STARTS: [&str; 3] = ["test_", "tests.", "conftest."];
+const TEST_NAME_PARTS: [&str; 7] = [
+    "_test.",
+    "_testing.",
+    ".test.",
+    ".test-d.",
+    ".spec.",
+    ".e2e.",
+    ".fixture.",
+];
 const DEMO_DIRECTORIES: [&str; 8] = [
     "example",
     "examples",

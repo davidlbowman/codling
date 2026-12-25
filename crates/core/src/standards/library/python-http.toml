@@ -1,0 +1,155 @@
+# Enforced by saleor and PostHog, and by others for one service.
+intent = "Nothing but <home> calls other services, so timeouts, retries and errors are handled once."
+except = ["<home>"]
+# Types such as `httpx.Response` can go anywhere.
+# What counts is where a call is made, or the client for it.
+ban = [
+    "sent",
+    "aiohttp.ClientSession()",
+    "aiohttp.request",
+    "aiosmtplib.SMTP()",
+    "aiosmtplib.send",
+    "anthropic.Anthropic()",
+    "anthropic.AsyncAnthropic()",
+    "asyncio.open_connection",
+    "authlib.integrations.httpx_client.AsyncOAuth2Client()",
+    "authlib.integrations.httpx_client.OAuth2Client()",
+    "authlib.integrations.requests_client.OAuth2Session()",
+    "boto3.client",
+    "boto3.resource",
+    "cloudscraper.create_scraper",
+    "curl_cffi.requests.AsyncSession()",
+    "curl_cffi.requests.Session()",
+    "curl_cffi.requests.delete",
+    "curl_cffi.requests.get",
+    "curl_cffi.requests.head",
+    "curl_cffi.requests.options",
+    "curl_cffi.requests.patch",
+    "curl_cffi.requests.post",
+    "curl_cffi.requests.put",
+    "curl_cffi.requests.request",
+    "ftplib.FTP()",
+    "ftplib.FTP_TLS()",
+    "gql.Client()",
+    "grpc.aio.insecure_channel",
+    "grpc.aio.secure_channel",
+    "grpc.insecure_channel",
+    "grpc.secure_channel",
+    "http.client.HTTPConnection()",
+    "http.client.HTTPSConnection()",
+    "httplib2.Http()",
+    "httpx.AsyncClient()",
+    "httpx.Client()",
+    "httpx.delete",
+    "httpx.get",
+    "httpx.head",
+    "httpx.options",
+    "httpx.patch",
+    "httpx.post",
+    "httpx.put",
+    "httpx.request",
+    "httpx.stream",
+    "niquests.AsyncSession()",
+    "niquests.Session()",
+    "niquests.aget",
+    "niquests.apost",
+    "niquests.arequest",
+    "niquests.delete",
+    "niquests.get",
+    "niquests.head",
+    "niquests.options",
+    "niquests.patch",
+    "niquests.post",
+    "niquests.put",
+    "niquests.request",
+    "openai.AsyncAzureOpenAI()",
+    "openai.AsyncOpenAI()",
+    "openai.AzureOpenAI()",
+    "openai.OpenAI()",
+    "paramiko.SSHClient()",
+    "pycurl.Curl()",
+    "requests.Session()",
+    "requests.api.delete",
+    "requests.api.get",
+    "requests.api.head",
+    "requests.api.options",
+    "requests.api.patch",
+    "requests.api.post",
+    "requests.api.put",
+    "requests.api.request",
+    "requests.delete",
+    "requests.get",
+    "requests.head",
+    "requests.options",
+    "requests.patch",
+    "requests.post",
+    "requests.put",
+    "requests.request",
+    "requests.session",
+    "requests.sessions.Session()",
+    "requests.sessions.session",
+    "requests_html.HTMLSession()",
+    "requests_oauthlib.OAuth1Session()",
+    "requests_oauthlib.OAuth2Session()",
+    "requests_toolbelt.sessions.BaseUrlSession()",
+    "slack_sdk.WebClient()",
+    "slack_sdk.web.async_client.AsyncWebClient()",
+    "smtplib.SMTP()",
+    "smtplib.SMTP_SSL()",
+    "socket.create_connection",
+    "tornado.httpclient.AsyncHTTPClient()",
+    "tornado.httpclient.HTTPClient()",
+    "treq.delete",
+    "treq.get",
+    "treq.head",
+    "treq.options",
+    "treq.patch",
+    "treq.post",
+    "treq.put",
+    "treq.request",
+    "twilio.rest.Client()",
+    "urllib.request.build_opener",
+    "urllib.request.urlopen",
+    "urllib.request.urlretrieve",
+    "urllib3.HTTPConnectionPool()",
+    "urllib3.HTTPSConnectionPool()",
+    "urllib3.PoolManager()",
+    "urllib3.ProxyManager()",
+    "urllib3.connection_from_url",
+    "urllib3.request",
+    "websocket.WebSocketApp()",
+    "websocket.create_connection",
+    "websockets.asyncio.client.connect",
+    "websockets.connect",
+    "websockets.sync.client.connect",
+    "xmlrpc.client.ServerProxy()",
+    "zeep.Client()",
+]
+
+# `self.client.get(url)`, where the client was made somewhere else.
+[find.sent]
+languages = ["python"]
+query = '''
+(call
+  function: (attribute object: (_) @on attribute: (identifier) @here)
+  arguments: (argument_list . (_) @to)
+  (#match? @on "(^|[._])(http_?)?(client|session)$|(^|[._])http$")
+  (#any-of? @here "delete" "get" "head" "options" "patch" "post" "put" "stream" "ws_connect")
+  (#match? @to "(?i)^[a-z]?[\"'](https?://|/)|(^|[._])(url|uri|endpoint)$"))
+(call
+  function: (attribute object: (_) @on attribute: (identifier) @here)
+  arguments: (argument_list . (_) @method)
+  (#match? @on "(^|[._])(http_?)?(client|session)$|(^|[._])http$")
+  (#any-of? @here "request" "stream") (#match? @method "^[\"'](GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)[\"']$|(^|[._])method$"))
+(call
+  function: (attribute object: (_) @on attribute: (identifier) @here)
+  arguments: (argument_list . (_) @request)
+  (#match? @on "(^|[._])(http_?)?(client|session)$|(^|[._])http$")
+  (#eq? @here "send") (#match? @request "(^|[._])req(uest)?$"))
+(call
+  function: (attribute object: (_) @on attribute: (identifier) @here)
+  arguments: (argument_list (keyword_argument name: (identifier) @option))
+  (#match? @on "(^|[._])(http_?)?(client|session)$|(^|[._])http$")
+  (#any-of? @here "delete" "get" "head" "patch" "post" "put" "request" "send")
+  (#any-of? @option "allow_redirects" "follow_redirects" "headers" "json"))
+'''

@@ -1,0 +1,90 @@
+# Enforced by cal.com, and by sentry in part.
+intent = "Nothing but <home> reads environment variables, so every setting can be found there."
+except = ["<home>"]
+ban = ["one", "all", "deno", "imported"]
+
+# `process.env.PORT`, unless the file sets it.
+[find.one]
+languages = ["typescript", "tsx"]
+query = '''
+([
+  (member_expression object: (member_expression) @env)
+  (subscript_expression object: (member_expression) @env)
+] @here @same.variable
+  (#match? @env "^(process\\.env|import\\.meta\\.env|Bun\\.env)$"))
+'''
+inside = '(program) @here @file'
+unless.file = '''
+(assignment_expression left: (_) @same.variable)
+(unary_expression operator: "delete" argument: (_) @same.variable)
+'''
+
+# All of them at once, as in `parse(process.env)`.
+[find.all]
+languages = ["typescript", "tsx"]
+query = '''
+([
+  (arguments (member_expression) @env @here)
+  (spread_element (member_expression) @env @here)
+  (pair value: (member_expression) @env @here)
+  (variable_declarator value: (member_expression) @env @here)
+  (assignment_expression right: (member_expression) @env @here)
+  (assignment_pattern right: (member_expression) @env @here)
+  (required_parameter value: (member_expression) @env @here)
+  (return_statement (member_expression) @env @here)
+  (arrow_function body: (member_expression) @env @here)
+  (as_expression (member_expression) @env @here)
+  (binary_expression right: (member_expression) @env @here)
+  (for_in_statement right: (member_expression) @env @here)
+]
+  (#match? @env "^(process\\.env|import\\.meta\\.env|Bun\\.env)$"))
+'''
+
+[find.deno]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression object: (_) @env property: (property_identifier) @reads)
+  (#eq? @env "Deno.env")
+  (#any-of? @reads "get" "has" "toObject")) @here
+'''
+
+# `import { env } from "node:process"`
+[find.imported]
+languages = ["typescript", "tsx"]
+query = '''
+([
+  (member_expression object: (identifier) @same.name)
+  (subscript_expression object: (identifier) @same.name)
+] @here
+  (#eq? @same.name "env"))
+'''
+inside = '(program) @here @file'
+contains.file = '''
+([
+  (import_statement
+    (import_clause [
+      (identifier) @same.name
+      (namespace_import (identifier) @same.name)
+      (named_imports (import_specifier name: (identifier) @same.name !alias))
+      (named_imports (import_specifier alias: (identifier) @same.name))
+    ])
+    source: (string (string_fragment) @library))
+  (import_require_clause (identifier) @same.name source: (string (string_fragment) @library))
+  (variable_declarator
+    name: [
+      (identifier) @same.name
+      (object_pattern (shorthand_property_identifier_pattern) @same.name)
+      (object_pattern (pair_pattern value: (identifier) @same.name))
+    ]
+    value: [
+      (call_expression function: (identifier) @loads arguments: (arguments . (string (string_fragment) @library) .))
+      (await_expression
+        (call_expression function: (import) @loads arguments: (arguments . (string (string_fragment) @library) .)))
+    ])
+]
+  (#any-of? @loads "require" "import")
+  (#any-of? @library "node:process" "process"))
+'''
+unless.file = '''
+(assignment_expression left: (member_expression object: (identifier) @same.name))
+'''

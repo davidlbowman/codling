@@ -1,0 +1,52 @@
+# Enforced by astro, cal.com, docusaurus, renovate, sentry, typescript-eslint and vite, each in their own way.
+intent = "Modules of Node are imported with `node:` in front, so nobody mistakes them for a package."
+ban = ["bare", "bare-or-package"]
+
+[find.bare]
+languages = ["typescript", "tsx"]
+query = '''
+([
+  (import_statement source: (string (string_fragment) @here @name))
+  (export_statement source: (string (string_fragment) @here @name))
+  (import_require_clause source: (string (string_fragment) @here @name))
+  (call_expression function: (import) arguments: (arguments . (string (string_fragment) @here @name)))
+] (#any-of? @name
+    "async_hooks" "child_process" "cluster" "console" "constants" "crypto" "dgram" "diagnostics_channel" "dns"
+    "dns/promises" "domain" "fs" "fs/promises" "http" "http2" "https" "inspector" "inspector/promises" "module"
+    "net" "os" "path" "path/posix" "path/win32" "perf_hooks" "readline" "readline/promises" "repl"
+    "stream/consumers" "stream/promises" "stream/web" "timers" "timers/promises" "tls" "trace_events" "tty"
+    "util/types" "v8" "vm" "wasi" "worker_threads" "zlib"))
+(call_expression
+  function: (identifier) @require
+  arguments: (arguments . (string (string_fragment) @here @name) .)
+  (#eq? @require "require")
+  (#any-of? @name
+    "async_hooks" "child_process" "cluster" "console" "constants" "crypto" "dgram" "diagnostics_channel" "dns"
+    "dns/promises" "domain" "fs" "fs/promises" "http" "http2" "https" "inspector" "inspector/promises" "module"
+    "net" "os" "path" "path/posix" "path/win32" "perf_hooks" "readline" "readline/promises" "repl"
+    "stream/consumers" "stream/promises" "stream/web" "timers" "timers/promises" "tls" "trace_events" "tty"
+    "util/types" "v8" "vm" "wasi" "worker_threads" "zlib"))
+'''
+rewrite = "node:@name"
+
+# There are also packages with these names, which bundlers use in browsers. Node itself never does.
+# So they count, but somebody has to look before they change.
+[find.bare-or-package]
+languages = ["typescript", "tsx"]
+query = '''
+([
+  (import_statement source: (string (string_fragment) @here @name))
+  (export_statement source: (string (string_fragment) @here @name))
+  (import_require_clause source: (string (string_fragment) @here @name))
+  (call_expression function: (import) arguments: (arguments . (string (string_fragment) @here @name)))
+] (#any-of? @name
+    "assert" "assert/strict" "buffer" "events" "process" "punycode" "querystring" "stream" "string_decoder"
+    "url" "util"))
+(call_expression
+  function: (identifier) @require
+  arguments: (arguments . (string (string_fragment) @here @name) .)
+  (#eq? @require "require")
+  (#any-of? @name
+    "assert" "assert/strict" "buffer" "events" "process" "punycode" "querystring" "stream" "string_decoder"
+    "url" "util"))
+'''

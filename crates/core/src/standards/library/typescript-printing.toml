@@ -1,0 +1,37 @@
+# Enforced by backstage, playwright, renovate, sentry, svelte, trpc, typescript-eslint and vite, each in their own way.
+intent = "Nothing but <home> writes to the console, so what we log and where it goes is decided once."
+except = ["<home>"]
+ban = ["console", "streams"]
+
+# Also when it is only passed on, as in `.catch(console.error)`. Not if the file replaces it, or has one of its own.
+[find.console]
+languages = ["typescript", "tsx"]
+query = '''
+(member_expression object: (_) @console property: (property_identifier) @prints
+  (#match? @console "^((window|globalThis|self)\\.)?console$")
+  (#any-of? @prints
+    "assert" "count" "debug" "dir" "dirxml" "error" "group" "groupCollapsed" "info" "log" "table" "timeEnd" "timeLog"
+    "trace" "warn")) @here @same.printer
+'''
+inside = '(program) @here @file'
+unless.file = '''
+(assignment_expression left: (_) @same.printer)
+([
+  (required_parameter pattern: (identifier) @own)
+  (required_parameter pattern: (object_pattern (shorthand_property_identifier_pattern) @own))
+  (variable_declarator name: (identifier) @own)
+  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @own))
+  (function_declaration name: (identifier) @own)
+  (import_clause (identifier) @own)
+  (import_specifier !alias name: (identifier) @own)
+  (import_specifier alias: (identifier) @own)
+] (#eq? @own "console"))
+'''
+
+[find.streams]
+languages = ["typescript", "tsx"]
+query = '''
+(call_expression function: (member_expression object: (member_expression) @stream property: (property_identifier) @writes)
+  (#match? @stream "^(process|Deno)\\.(stdout|stderr)$")
+  (#any-of? @writes "write" "writeSync")) @here
+'''

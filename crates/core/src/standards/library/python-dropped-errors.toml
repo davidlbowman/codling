@@ -1,0 +1,67 @@
+# Enforced by dify, langchain, litestar, superset, transformers, wagtail, warehouse and zulip, in part.
+intent = "No error is thrown away without a word. Where one does not matter, the code says why."
+ban = [
+    "ignored-error",
+    "default-instead",
+    "suppressed-error",
+    "suppressed-in-tasks",
+    "return-in-finally",
+]
+
+# A comment in it says why. `True` and `False` are answers, as in `is_number(text)`.
+[find.ignored-error]
+languages = ["python"]
+query = '''
+((except_clause (block) @nothing) @here
+  (#match? @nothing "^(pass|continue|break|\\.\\.\\.|return(\\s+(None|-?[0-9.]+|[a-z]?(\"\"|'')|\\[\\]|\\{\\}|\\(\\)))?)\\s*$")
+  (#not-match? @here "#"))
+'''
+
+# `json = None` after an import that failed says enough.
+[find.default-instead]
+languages = ["python"]
+query = '''
+((except_clause (block) @nothing) @here
+  (#match? @nothing "^[\\w.]+\\s*=\\s*(None|-?[0-9.]+|[a-z]?(\"\"|'')|\\[\\]|\\{\\}|\\(\\))\\s*$")
+  (#not-match? @here "#|^except\\*?\\s*\\(?(\\w+,\\s*)*(ImportError|ModuleNotFoundError)"))
+'''
+
+# Statements that say the same are one to a query, so a comment above one counts for
+# all of them in the file.
+[find.suppressed-error]
+languages = ["python"]
+query = '''
+(with_statement (with_clause (with_item value: (call
+    function: [(identifier) @suppress (attribute attribute: (identifier) @suppress)])))
+  (#eq? @suppress "suppress")) @here @same.statement
+'''
+inside = '(module) @here @file'
+unless.here = '(comment)'
+unless.file = '''
+((comment) . (with_statement) @same.statement)
+((comment) . (block . (with_statement) @same.statement))
+'''
+
+# The errors are in what it returns, and nobody looks at that.
+[find.suppressed-in-tasks]
+languages = ["python"]
+query = '''
+(expression_statement (await (call
+  function: [(identifier) @gather (attribute attribute: (identifier) @gather)]
+  arguments: (argument_list (keyword_argument name: (identifier) @option value: (true)))))
+  (#eq? @gather "gather") (#eq? @option "return_exceptions")) @here @same.statement
+'''
+inside = '(module) @here @file'
+unless.here = '(comment)'
+unless.file = '''
+((comment) . (expression_statement) @same.statement)
+((comment) . (block . (expression_statement) @same.statement))
+((expression_statement) @same.statement . (comment))
+'''
+
+[find.return-in-finally]
+languages = ["python"]
+query = '''
+(finally_clause (block (return_statement) @here))
+(finally_clause (block (if_statement consequence: (block (return_statement) @here))))
+'''

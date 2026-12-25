@@ -360,7 +360,9 @@ impl<'t, 's> File<'t, 's> {
     {
         let text = |node: Node| {
             let text = &self.source[node.byte_range()];
-            let original = self.renamed.get(text).filter(|_| node.child_count() == 0);
+            // Text in quotes can look the same, as in `import { v4 as uuid } from "uuid"`.
+            let is_name = node.child_count() == 0 && node.kind().contains("identifier");
+            let original = self.renamed.get(text).filter(|_| is_name);
             std::iter::once(*original.unwrap_or(&text))
         };
         let mut cursor = QueryCursor::new();

@@ -1,0 +1,150 @@
+# Enforced by airflow, home-assistant, langchain, litestar, pandas, saleor and zulip.
+intent = "Every time has a time zone, so it means the same moment everywhere."
+# Dates have no time zone, so they are fine.
+ban = [
+    "now-without-zone",
+    "timestamp-without-zone",
+    "zone-taken-away",
+    "made",
+    "parsed",
+    "combined",
+    "first-or-last",
+    "datetime.datetime.today",
+    "datetime.datetime.utcfromtimestamp",
+    "datetime.datetime.utcnow",
+    "django.utils.timezone.make_naive",
+]
+
+# `datetime.now()`, and `default_factory=datetime.now`, which calls it like that.
+[find.now-without-zone]
+languages = ["python"]
+query = '''
+(call
+  function: (attribute object: [
+    (identifier) @class
+    (attribute object: (identifier) attribute: (identifier) @class)
+  ] attribute: (identifier) @now)
+  arguments: (argument_list) @none
+  (#eq? @class "datetime") (#eq? @now "now")
+  (#match? @none "^\\(\\s*((tz\\s*=\\s*)?None\\s*)?\\)$")) @here
+(keyword_argument value: (attribute
+  object: [
+    (identifier) @class
+    (attribute object: (identifier) attribute: (identifier) @class)
+  ] attribute: (identifier) @now)
+  (#eq? @class "datetime") (#eq? @now "now")) @here
+'''
+
+[find.timestamp-without-zone]
+languages = ["python"]
+query = '''
+(call
+  function: (attribute object: [
+    (identifier) @class
+    (attribute object: (identifier) attribute: (identifier) @class)
+  ] attribute: (identifier) @from)
+  arguments: (argument_list . (_) @only .)
+  (#eq? @class "datetime") (#eq? @from "fromtimestamp")
+  (#not-match? @only "^\\*")) @here
+'''
+
+# `time.replace(tzinfo=None)`
+[find.zone-taken-away]
+languages = ["python"]
+query = '''
+(call
+  function: (attribute attribute: (identifier) @replace)
+  arguments: (argument_list (keyword_argument name: (identifier) @zone value: (none)))
+  (#eq? @replace "replace") (#eq? @zone "tzinfo")) @here
+'''
+
+# `datetime(2025, 4, 12)`, but only where nothing is done to it right away, because
+# `.replace(tzinfo=UTC)` can follow. The same for the others below.
+[find.made]
+languages = ["python"]
+query = '''
+([
+    (assignment right: (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (return_statement (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (keyword_argument value: (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (default_parameter value: (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (typed_default_parameter value: (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (comparison_operator (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (pair value: (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (list (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (tuple (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (conditional_expression (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (binary_operator (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (lambda body: (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here)
+    (call function: (_) @around arguments: (argument_list (call function: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] arguments: (argument_list) @parts) @here))
+  ]
+  (#eq? @class "datetime") (#match? @parts ",") (#not-match? @parts "tz|[*]|utc|UTC")
+  (#not-match? @around "(^|[._])(localize|make_aware|combine|isinstance|type)$"))
+'''
+
+[find.parsed]
+languages = ["python"]
+query = '''
+([
+    (assignment right: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (return_statement (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (keyword_argument value: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (default_parameter value: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (typed_default_parameter value: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (comparison_operator (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (pair value: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (list (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (tuple (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (conditional_expression (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (binary_operator (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (lambda body: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here)
+    (call function: (_) @around arguments: (argument_list (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @parse) arguments: (argument_list . (_) . (string) @format)) @here))
+  ]
+  (#eq? @class "datetime") (#eq? @parse "strptime") (#match? @format "%[YymdjcxDF]") (#not-match? @format "%[zZ]")
+  (#not-match? @around "(^|[._])(localize|make_aware|combine|isinstance|type)$"))
+'''
+
+[find.combined]
+languages = ["python"]
+query = '''
+([
+    (assignment right: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (return_statement (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (keyword_argument value: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (default_parameter value: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (typed_default_parameter value: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (comparison_operator (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (pair value: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (list (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (tuple (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (conditional_expression (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (binary_operator (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (lambda body: (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here)
+    (call function: (_) @around arguments: (argument_list (call function: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @combine) arguments: (argument_list . (_) . (_) @time .)) @here))
+  ]
+  (#eq? @class "datetime") (#eq? @combine "combine")
+  (#match? @time "(^|\\.)time(\\(|\\.(min|max)$)") (#not-match? @time "tz|utc|UTC")
+  (#not-match? @around "(^|[._])(localize|make_aware|combine|isinstance|type)$"))
+'''
+
+[find.first-or-last]
+languages = ["python"]
+query = '''
+([
+    (assignment right: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (return_statement (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (keyword_argument value: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (default_parameter value: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (typed_default_parameter value: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (comparison_operator (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (pair value: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (list (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (tuple (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (conditional_expression (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (binary_operator (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (lambda body: (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here)
+    (call function: (_) @around arguments: (argument_list (attribute object: [(identifier) @class (attribute object: (identifier) attribute: (identifier) @class)] attribute: (identifier) @limit) @here))
+  ]
+  (#eq? @class "datetime") (#any-of? @limit "min" "max")
+  (#not-match? @around "(^|[._])(localize|make_aware|combine|isinstance|type)$"))
+'''

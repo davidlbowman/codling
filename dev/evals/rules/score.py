@@ -44,12 +44,15 @@ def lay_out(name, split, directory):
     """One package with every case as a module, without the marks."""
     wrong, unclear, crates = [], set(), set()
     modules = {"home": [], "": ["mod home;"]}
-    for case in sorted((HERE / "cases" / name / split).iterdir()):
+    top = HERE / "cases" / name / split
+    for case in sorted(p for p in top.rglob("*") if p.is_file()):
         lines = case.read_text().splitlines()
         is_home = lines and lines[0].strip() in ("// in home", "# in home")
         is_public = lines and lines[0].strip() == "// in public"
         stem = re.sub(r"\W", "_", case.stem)
-        path = f"src/{'home/' if is_home else ''}{stem}{case.suffix}"
+        path = f"src/{'home/' if is_home else ''}{stem}.rs"
+        if case.suffix != ".rs":
+            path = place_in_package(case.relative_to(top).as_posix(), is_home)
         crates |= needed_crates(lines)
         case_wrong, case_unclear = read_marks(path, lines)
         wrong += case_wrong
@@ -61,6 +64,13 @@ def lay_out(name, split, directory):
     if name.startswith("rust-"):
         write_crate(directory, modules, crates)
     return wrong, unclear
+
+
+def place_in_package(path, is_home):
+    """Names and folders stay, because they can say what a file is for."""
+    if path.startswith(("src/", "packages/")):
+        return path
+    return f"src/home/{path}" if is_home else f"src/{path}"
 
 
 def needed_crates(lines):

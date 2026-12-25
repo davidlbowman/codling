@@ -1,0 +1,75 @@
+# Enforced by dd-trace-py, and written down by dify.
+intent = "Nothing but <home> reads environment variables, so every setting can be found there."
+except = ["<home>"]
+# Setting a variable is not reading one.
+ban = [
+    "all-of-them",
+    "all-of-them-imported",
+    "option",
+    "decouple.AutoConfig()",
+    "decouple.config",
+    "dotenv.dotenv_values",
+    "dotenv.get_key",
+    "dotenv.load_dotenv",
+    "dynaconf.Dynaconf()",
+    "environ.Env()",
+    "environ.FileAwareEnv()",
+    "environs.Env()",
+    "environs.FileAwareEnv()",
+    "os.environ.__contains__",
+    "os.environ.__getitem__",
+    "os.environ.copy",
+    "os.environ.get",
+    "os.environ.items",
+    "os.environ.keys",
+    "os.environ.pop",
+    "os.environ.values",
+    "os.environb.__getitem__",
+    "os.environb.get",
+    "os.getenv",
+    "os.getenvb",
+    "os.path.expandvars",
+    "pydantic.BaseSettings()",
+    "pydantic.v1.BaseSettings()",
+    "pydantic_settings.BaseSettings()",
+    "starlette.config.Config()",
+]
+
+# `subprocess.run(command, env=os.environ)`, and other ways to pass all of them on.
+[find.all-of-them]
+languages = ["python"]
+query = '''
+((argument_list (attribute) @here) (#eq? @here "os.environ"))
+((keyword_argument value: (attribute) @here) (#eq? @here "os.environ"))
+((dictionary_splat (attribute) @here) (#eq? @here "os.environ"))
+((assignment right: (attribute) @here) (#eq? @here "os.environ"))
+((for_statement right: (attribute) @here) (#eq? @here "os.environ"))
+((for_in_clause right: (attribute) @here) (#eq? @here "os.environ"))
+((binary_operator (attribute) @here) (#eq? @here "os.environ"))
+((return_statement (attribute) @here) (#eq? @here "os.environ"))
+'''
+
+# Servers call something else `environ` too.
+[find.all-of-them-imported]
+languages = ["python"]
+query = '''
+((argument_list (identifier) @here) (#eq? @here "environ"))
+((keyword_argument value: (identifier) @here) (#eq? @here "environ"))
+((dictionary_splat (identifier) @here) (#eq? @here "environ"))
+((assignment right: (identifier) @here) (#eq? @here "environ"))
+((for_statement right: (identifier) @here) (#eq? @here "environ"))
+((for_in_clause right: (identifier) @here) (#eq? @here "environ"))
+((binary_operator (identifier) @here) (#eq? @here "environ"))
+((return_statement (identifier) @here) (#eq? @here "environ"))
+'''
+inside = '''
+(module (import_from_statement module_name: (dotted_name) @os name: (dotted_name) @environ)
+  (#eq? @os "os") (#eq? @environ "environ")) @here
+'''
+
+# `@click.option("--token", envvar="TOKEN")`, also in typer.
+[find.option]
+languages = ["python"]
+query = '''
+(call arguments: (argument_list (keyword_argument name: (identifier) @here (#eq? @here "envvar"))))
+'''
