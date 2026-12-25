@@ -1,0 +1,86 @@
+{
+ "dev": {
+  "react-component-in-component": {
+   "marked": 9,
+   "found": 2,
+   "false": 0
+  },
+  "react-fetch-in-effect": {
+   "marked": 4,
+   "found": 0,
+   "false": 1
+  },
+  "react-many-effects": {
+   "marked": 8,
+   "found": 1,
+   "false": 0
+  },
+  "react-many-states": {
+   "marked": 9,
+   "found": 0,
+   "false": 0
+  },
+  "react-raw-html": {
+   "marked": 6,
+   "found": 1,
+   "false": 2
+  },
+  "typescript-any": {
+   "marked": 10,
+   "found": 8,
+   "false": 0
+  },
+  "typescript-double-cast": {
+   "marked": 6,
+   "found": 1,
+   "false": 1
+  },
+  "typescript-silenced-error": {
+   "marked": 5,
+   "found": 4,
+   "false": 0
+  }
+ },
+ "test": {
+  "react-component-in-component": {
+   "marked": 7,
+   "found": 1,
+   "false": 0
+  },
+  "react-fetch-in-effect": {
+   "marked": 4,
+   "found": 0,
+   "false": 2
+  },
+  "react-many-effects": {
+   "marked": 8,
+   "found": 0,
+   "false": 0
+  },
+  "react-many-states": {
+   "marked": 7,
+   "found": 0,
+   "false": 0
+  },
+  "react-raw-html": {
+   "marked": 7,
+   "found": 1,
+   "false": 2
+  },
+  "typescript-any": {
+   "marked": 10,
+   "found": 8,
+   "false": 0
+  },
+  "typescript-double-cast": {
+   "marked": 7,
+   "found": 2,
+   "false": 0
+  },
+  "typescript-silenced-error": {
+   "marked": 5,
+   "found": 3,
+   "false": 0
+  }
+ }
+}
