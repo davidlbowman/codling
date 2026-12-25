@@ -11,7 +11,7 @@
 | Do weaker models gain more from one way? | Yes in three of four, and nearly the same in `rust-store` | Two models in each set |
 | Do our rules find what their sentences promise? | 61% on `test`, up from 36%. What is left mostly needs types | `dev/evals/rules/score.py` |
 | Which standards make code faster? | Open, 1 of 5 so far | `make race` |
-| How much of a mess is needed before it costs agents something? | Being built | `dose`: 1, 3, 7 and 14 places |
+| How much of a mess is needed before it costs agents something? | 3 places already cost 1.3 to 1.8 times as much when a change has to reach all, and it grows with the number | `dose`: 1, 3, 7 and 14 places |
 | Do agents make a mess again after it was cleaned up? | Being built | `drift`: 8 tasks after each other |
 
 ## Dropped

@@ -95,6 +95,15 @@ So: write the standard down first, which costs one line. Then move old code when
 | But a rule may drown for a small model: Haiku broke that one in 1 of 32 runs among 10 rules, and in 9 of 32 among 30 | Seen, a comparison that we did not plan | 2026-12-24 |
 | Rules cost something. Haiku wrote about 1.6 times as much with 10 or 30 rules as with one, and Sonnet 1.15 to 1.2 times | Seen, not planned | 2026-12-24 |
 
+`dose`: 256 finished runs on 2026-12-24, in the app of `ts-http` with 1, 3, 7 or 14 places that call other services.
+
+| What | How we know | Date |
+| --- | --- | --- |
+| **Three places already cost something**, when a change has to reach all of them. Agents wrote 1.8, 2.8 and 4.4 times as much with 3, 7 and 14 places for Haiku, and 1.3, 1.9 and 2.45 times for Sonnet. Every interval is above 1 | Measured, as planned, in one app | 2026-12-24 |
+| The feature cost about the same with 1 place and with 14 | Measured | 2026-12-24 |
+| Haiku forgot places in 5 of 72 runs that change the whole job with 3 or more places, and in 0 of 24 with one. Sonnet never did. This can be chance | Measured | 2026-12-24 |
+| **One shared way is enough to be found, also in a mess.** All 48 runs that needed a new service in versions with 3 to 14 places used the shared one, though in the messiest only one caller did. In `ts-http`, where the messy version had none, all 16 wrote another of their own. In `half-moved` agents did copy the old way, so this is not always so | Seen, by comparing two experiments | 2026-12-24 |
+
 So far the promise we can keep is "cheaper to change, more so for small models", and "agents follow what is written down". It is not "fewer mistakes".
 
 ## Do written and enforced rules hold in real teams?
