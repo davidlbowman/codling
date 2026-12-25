@@ -87,6 +87,19 @@ So: write the standard down first, which costs one line. Then move old code when
 
 So far the promise we can keep is "cheaper to change, more so for small models", and "agents follow what is written down". It is not "fewer mistakes".
 
+## Do written and enforced rules hold in real teams?
+
+The history of 24 public codebases with 124 to 2,931 authors each. It is our first evidence from real life. [The study](../research/studies/team-rules.md) has every rule and what it cannot show.
+
+| What | How we know | Date |
+| --- | --- | --- |
+| **Enforced rules hold better than written ones.** New places that go against a rule fell to 0.05 of what they were for 15 enforced rules, and to 0.31 for 29 that are only written. Teams enforce what is easy to check, so the real gap may be smaller | Measured, but nobody drew lots | 2026-12-24 |
+| **Written rules do not fail, they leak.** Part of their fall would have come anyway: without any rule it was 0.68, and chance gives that difference in 10% of shuffles | Measured, unsure | 2026-12-24 |
+| **Old code goes away when new places are stopped.** There are more places now than at the start for 16 of 29 written rules, and for 1 of 15 enforced ones | Measured | 2026-12-24 |
+| **Outdated and contradicting rule files are rare in these codebases.** About 1 in 100 names they mention is outdated. We had expected this to be the big problem. Private codebases may be worse | Measured, by names only | 2026-12-24 |
+| Teams did all 16 with linters or short scripts of their own. This speaks for enforcing, and not yet for Codling | Seen | 2026-12-24 |
+| Only about 1 in 7 written rules can be checked exactly from the code | Read once, 96 lines | 2026-12-24 |
+
 ## What speaks against us
 
 | What | How we know | Date |
