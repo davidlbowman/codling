@@ -104,6 +104,14 @@ So: write the standard down first, which costs one line. Then move old code when
 | Haiku forgot places in 5 of 72 runs that change the whole job with 3 or more places, and in 0 of 24 with one. Sonnet never did. This can be chance | Measured | 2026-12-24 |
 | **One shared way is enough to be found, also in a mess.** All 48 runs that needed a new service in versions with 3 to 14 places used the shared one, though in the messiest only one caller did. In `ts-http`, where the messy version had none, all 16 wrote another of their own. In `half-moved` agents did copy the old way, so this is not always so | Seen, by comparing two experiments | 2026-12-24 |
 
+`drift`: 48 chains of 8 tasks on 2026-12-24, each task by a new agent, in a small Python app that starts clean. 384 finished runs.
+
+| What | How we know | Date |
+| --- | --- | --- |
+| **Clean code stayed clean, without any rule.** After 8 tasks not one of the 48 chains read the clock, wrote to the database or reported an error outside the place for it. Rules and a check had nothing to add | Measured, as planned. A second search found none either, and planted ones are counted | 2026-12-24 |
+| We expected Haiku to drift a little, and it did not. The app is small and very regular, 8 tasks are few, and only three jobs were counted | Measured | 2026-12-24 |
+| How often the tasks were right says nothing here. All 48 chains failed the same hidden check, and three others failed for nearly all runs of one model, so the checks probably ask for more than the tasks say | Seen, not looked into | 2026-12-24 |
+
 So far the promise we can keep is "cheaper to change, more so for small models", and "agents follow what is written down". It is not "fewer mistakes".
 
 ## Do written and enforced rules hold in real teams?
