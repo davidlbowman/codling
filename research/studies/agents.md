@@ -11,6 +11,8 @@ Read on 2026-12-24. All are preprints. "Controlled" means that only one thing di
 | [Checks that run beat rules in prose](https://arxiv.org/abs/2603.00822) | 88% followed, against 67% | 300 tasks. The checks judged themselves |
 | [Instruction files do not raise success](https://arxiv.org/abs/2602.11988) | Up to 20% more expensive | Controlled, 4 models, Python |
 | [They do save time](https://arxiv.org/abs/2601.20404) | 29% less, median | Controlled, 124 changes, one agent |
+| [Many rules about structure make agents fail more often](https://arxiv.org/abs/2605.06445) | 27 points fewer checks passed, from no rules to layers, a database and an ORM | Controlled, 100 tasks, mostly new code |
+| [Agents clear a warning and keep the bug](https://arxiv.org/abs/2612.02421) | 9.7% to 51.5% of handlers that hide an error stayed wrong on real functions, mostly by naming the exception | Controlled, 7 agents, only traps |
 | [Edits in many places are harder](https://arxiv.org/abs/2511.11012) | From 100% down to 87% solved, and from 92% to 73% | Not controlled, 404 bugs |
 | [Agents write logic again that is already there](https://arxiv.org/abs/2609.35357) | In half of all chains of 5 tasks | Counted. Harm not measured |
 

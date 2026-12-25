@@ -52,6 +52,14 @@ We thought about looking for the claimed bugs in the history of many repos, and 
 
 So far the promise we can keep is "cheaper to change, more so for small models", and not "fewer mistakes".
 
+## What speaks against us
+
+| What | How we know | Date |
+| --- | --- | --- |
+| Asking agents for more structure makes them fail more often, 27 points in one study. A standard has to earn its place, and a codebase should have few | [Others measured](../research/studies/agents.md) | 2026-12-24 |
+| A rule about hidden errors can be satisfied while the bug stays. It has to ask for passing the error on or for a reason, and not for a narrower `except` | [Others measured](../research/studies/agents.md) | 2026-12-24 |
+| Good codebases read the environment, call services and start programs in a few places without any rule. The clock, random values and the database are everywhere, also in the best code | [Counted in 6 Python apps](../research/studies/python-practices.md) | 2026-12-24 |
+
 ## Our rules
 
 | What | How we know | Date |
