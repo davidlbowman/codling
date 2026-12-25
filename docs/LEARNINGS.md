@@ -57,6 +57,13 @@ We thought about looking for the claimed bugs in the history of many repos, and 
 | **Cheaper to change a third time.** With 14 places, Haiku wrote 1.6 times as much (1.5 to 1.8), and Sonnet 1.5 times as much (1.3 to 1.6) | Measured, third codebase | 2026-12-24 |
 | **Every run passed.** We had expected agents to miss places that do not look alike. They did not | Measured, and we were wrong | 2026-12-24 |
 
+`py-store`: 158 finished runs on 2026-12-24, in versions of a Python app that changes its database in 1 place or in 15.
+
+| What | How we know | Date |
+| --- | --- | --- |
+| **Cheaper to change a fourth time**, 1.9 times for Haiku (1.6 to 2.15) and 1.35 times for Sonnet (1.25 to 1.5). New features cost the same | Measured, fourth codebase | 2026-12-24 |
+| Right as often. The only wrong run of 158 was in the clean version | Measured | 2026-12-24 |
+
 `half-moved`: 256 finished runs on 2026-12-24, in an app that moves from an old way to report failures to a new one. All but 1 passed.
 
 | What | How we know | Date |
