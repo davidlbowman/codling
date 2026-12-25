@@ -59,3 +59,14 @@ Calling other services in 1 place, or in 14 places in five styles. `run-id`, `bu
 - It started next to `rust-store` instead, before any result of either was looked at. That only changes the times.
 - What we expect: cheaper with one way for the whole job. `insure` needs a new service, so it shows best whether a feature costs more in a mess.
 - Known limits: 14 places is a lot for 3,000 lines, and one search finds them all, because they share their error type. Checks compare the most common ways that services fail, not all.
+
+## `hard`
+
+Written on 2026-12-24, before any real run of it. 12 times each: 6 tasks, 2 versions, Sonnet 5.6 and Haiku 5.5, so 288 runs. Up to 45 minutes for each run.
+
+In all experiments before, nearly every run passed, so they could not show who makes fewer mistakes. This one is made for that. An app for agencies and their clients decides who may see what in 1 place, or in 23 that share no word to search for. A forgotten place shows one customer the data of another, and nothing fails.
+
+- **What decides is the pass rate over all 6 tasks**, for each model alone, by the test within each task, below 0.05. If neither model shows a difference, "fewer mistakes" is not something we may promise, and `docs/PHILOSOPHY.md` has to say so.
+- Shown by themselves: `owners` and `partners`, which have no shortcut; the features `follow` and `workload`, where 23 edits against 1 plays no part; how many of the 23 places are right in failed runs; and cost for `owners`, `partners`, `leave` and `moved`.
+- What we expect: more mistakes in the version with 23 places, most of all for Haiku. For the features we do not know.
+- Known limits: the mess was made from the clean version, by an agent that knew what it was for. The README has all rules, in both versions. If all runs pass again, the tasks are still too easy, and that is the result.

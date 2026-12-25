@@ -36,8 +36,8 @@ CRATES = {
     "uuid": '{ version = "1", features = ["v4", "v7"] }',
     "rand": '"0.9"',
 }
-IMPORT = re.compile(r"\s*(pub(\(\w+\))? )?use\b|import\b")
-MARK = re.compile(r"\s*(?://\s*|\{/\*\s*)([~?<])\s*(?:\*/\})?\s*$")
+IMPORT = re.compile(r"\s*(pub(\(\w+\))? )?use\b|import\b|from\s+\S+\s+import\b")
+MARK = re.compile(r"\s*(?://\s*|\{/\*\s*|#\s*)([~?<])\s*(?:\*/\})?\s*$")
 
 
 def lay_out(name, split, directory):
@@ -46,7 +46,7 @@ def lay_out(name, split, directory):
     modules = {"home": [], "": ["mod home;"]}
     for case in sorted((HERE / "cases" / name / split).iterdir()):
         lines = case.read_text().splitlines()
-        is_home = lines and lines[0].strip() == "// in home"
+        is_home = lines and lines[0].strip() in ("// in home", "# in home")
         is_public = lines and lines[0].strip() == "// in public"
         stem = re.sub(r"\W", "_", case.stem)
         path = f"src/{'home/' if is_home else ''}{stem}{case.suffix}"
@@ -72,11 +72,12 @@ def read_marks(path, lines):
     """What goes against the sentence, with every place that counts as finding it,
     and the places that count neither way."""
     wrong, unclear, starts = [], set(), set()
+    end = python_end if path.endswith(".py") else statement_end
     for number, line in enumerate(lines, 1):
         mark = MARK.search(line)
         if not mark:
             continue
-        places = {(path, n) for n in range(number, statement_end(lines, number) + 1)}
+        places = {(path, n) for n in range(number, end(lines, number) + 1)}
         if mark[1] == "?":
             unclear |= places
         elif mark[1] == "<":
@@ -88,6 +89,17 @@ def read_marks(path, lines):
         # Part of the same problem. In a file without one, it is a false alarm.
         unclear |= {(path, n) for n, line in enumerate(lines, 1) if IMPORT.match(line)}
     return wrong, unclear
+
+
+def python_end(lines, number):
+    """The same for Python, where only an open bracket makes a statement go on."""
+    open_brackets = 0
+    while True:
+        line = MARK.sub("", lines[number - 1])
+        open_brackets += sum(line.count(b) for b in "([{") - sum(line.count(b) for b in ")]}")
+        if number == len(lines) or open_brackets <= 0 and not line.endswith("\\"):
+            return number
+        number += 1
 
 
 def write_crate(directory, modules, crates):
