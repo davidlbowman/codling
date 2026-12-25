@@ -48,36 +48,52 @@ def lay_out(name, split, directory):
         is_public = lines and lines[0].strip() == "// in public"
         stem = re.sub(r"\W", "_", case.stem)
         path = f"src/{'home/' if is_home else ''}{stem}{case.suffix}"
-        for line in lines:
-            if line.startswith("// needs:"):
-                crates |= {name.strip() for name in line.split(":")[1].split(",")}
-        starts = set()
-        for number, line in enumerate(lines, 1):
-            mark = MARK.search(line)
-            if not mark:
-                continue
-            places = {(path, n) for n in range(number, statement_end(lines, number) + 1)}
-            if mark[1] == "?":
-                unclear |= places
-            elif mark[1] == "<":
-                starts |= places
-            else:
-                wrong.append(((path, number), places | starts))
-                starts = set()
+        crates |= needed_crates(lines)
+        case_wrong, case_unclear = read_marks(path, lines)
+        wrong += case_wrong
+        unclear |= case_unclear
         target = directory / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("\n".join(MARK.sub("", line) for line in lines) + "\n")
         modules["home" if is_home else ""].append(f"{'pub ' if is_public else ''}mod {stem};")
     if name.startswith("rust-"):
-        (directory / "src/home").mkdir(parents=True, exist_ok=True)
-        (directory / "src/home/mod.rs").write_text("\n".join(modules["home"]) + "\n")
-        (directory / "src/lib.rs").write_text("\n".join(modules[""]) + "\n")
-        needed = "".join(f"{c} = {CRATES.get(c, '\"*\"')}\n" for c in sorted(crates))
-        (directory / "Cargo.toml").write_text(
-            f'[package]\nname = "cases"\nedition = "2024"\n\n[dependencies]\n{needed}'
-        )
-        shutil.copy(TOP / "rust-toolchain.toml", directory)
+        write_crate(directory, modules, crates)
     return wrong, unclear
+
+
+def needed_crates(lines):
+    needs = [line.split(":")[1] for line in lines if line.startswith("// needs:")]
+    return {name.strip() for names in needs for name in names.split(",")}
+
+
+def read_marks(path, lines):
+    """What goes against the sentence, with every place that counts as finding it,
+    and the places that count neither way."""
+    wrong, unclear, starts = [], set(), set()
+    for number, line in enumerate(lines, 1):
+        mark = MARK.search(line)
+        if not mark:
+            continue
+        places = {(path, n) for n in range(number, statement_end(lines, number) + 1)}
+        if mark[1] == "?":
+            unclear |= places
+        elif mark[1] == "<":
+            starts |= places
+        else:
+            wrong.append(((path, number), places | starts))
+            starts = set()
+    return wrong, unclear
+
+
+def write_crate(directory, modules, crates):
+    (directory / "src/home").mkdir(parents=True, exist_ok=True)
+    (directory / "src/home/mod.rs").write_text("\n".join(modules["home"]) + "\n")
+    (directory / "src/lib.rs").write_text("\n".join(modules[""]) + "\n")
+    needed = "".join(f"{c} = {CRATES.get(c, '\"*\"')}\n" for c in sorted(crates))
+    (directory / "Cargo.toml").write_text(
+        f'[package]\nname = "cases"\nedition = "2024"\n\n[dependencies]\n{needed}'
+    )
+    shutil.copy(TOP / "rust-toolchain.toml", directory)
 
 
 def statement_end(lines, number):
