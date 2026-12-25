@@ -70,3 +70,14 @@ In all experiments before, nearly every run passed, so they could not show who m
 - Shown by themselves: `owners` and `partners`, which have no shortcut; the features `follow` and `workload`, where 23 edits against 1 plays no part; how many of the 23 places are right in failed runs; and cost for `owners`, `partners`, `leave` and `moved`.
 - What we expect: more mistakes in the version with 23 places, most of all for Haiku. For the features we do not know.
 - Known limits: the mess was made from the clean version, by an agent that knew what it was for. The README has all rules, in both versions. If all runs pass again, the tasks are still too easy, and that is the result.
+
+## `dose`
+
+Written on 2026-12-24, before any real run of it. 8 times each: 4 tasks, 4 versions, both models, so 256 runs.
+
+The app of `ts-http`, with 1, 3, 7 and 14 places that call other services. `run-id`, `busy` and `hang` change the whole job, and `insure` is a feature. `pickup` is left out, because it only has two levels.
+
+- The question is **how few places are still worth cleaning up**. Cost for the whole job in versions with 3, 7 and 14 against the one with 1, by the same test as before. "Worth it" from the lowest number on where the 95% interval is above 1.
+- Also shown: runs that forgot a place, and whether `insure` adds one more.
+- What we expect: cost grows with the number, and 3 places already cost a little.
+- Known limits: more places also mean more styles, and up to 11% more code. Do not pool this with `ts-http`, where the 14 are others.
