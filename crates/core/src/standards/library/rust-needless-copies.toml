@@ -1,8 +1,60 @@
-# Enforced by axum, biome, jj, nearcore, oxc, ruff, rustls, turso, typst and zed.
+# Enforced by axum, biome, jj, nearcore, oxc, ruff, rustls, turso, typst and zed, in part.
 intent = "Nothing is copied that could be moved or borrowed."
 ban = [
-    "clippy::cloned_instead_of_copied",
-    "clippy::implicit_clone",
-    "clippy::inefficient_to_string",
+    "clippy::cloned_ref_to_slice_refs",
+    "clippy::cmp_owned",
+    "clippy::iter_overeager_cloned",
+    "clippy::large_types_passed_by_value",
     "clippy::redundant_clone",
+    "clippy::redundant_iter_cloned",
+    "clippy::to_string_in_format_args",
+    "clippy::unnecessary_to_owned",
+    "clippy::waker_clone_wake",
+    "clone-to-compare",
+    "clone-to-lend",
+    "clone-to-look",
 ]
+
+# `is_heavy(&parcel.clone())`. When something else is borrowed as mutable, or by a
+# method, the clone may be needed.
+[find.clone-to-lend]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression
+  function: [(identifier) (scoped_identifier)]
+  arguments: (arguments (reference_expression . (call_expression
+    function: (field_expression value: (_) @of field: (field_identifier) @copy)
+    arguments: (arguments) @none)) @here) @all
+  (#match? @of "^[\\w.]+$") (#eq? @copy "clone")
+  (#eq? @none "()") (#not-match? @all "&mut\\b"))
+'''
+
+# `name.clone().len()`
+[find.clone-to-look]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression function: (field_expression
+  value: (call_expression
+    function: (field_expression field: (field_identifier) @copy)
+    arguments: (arguments) @none)
+  field: (field_identifier) @look)
+  (#any-of? @copy "clone" "to_owned" "to_vec") (#eq? @none "()")
+  (#any-of? @look
+    "as_str" "contains" "contains_key" "ends_with" "is_empty" "is_err" "is_none" "is_ok"
+    "is_some" "len" "starts_with")) @here
+'''
+
+# `name.clone() == other`
+[find.clone-to-compare]
+languages = ["rust", "rattle"]
+query = '''
+(binary_expression
+  [left: (call_expression
+     function: (field_expression field: (field_identifier) @copy)
+     arguments: (arguments) @none)
+   right: (call_expression
+     function: (field_expression field: (field_identifier) @copy)
+     arguments: (arguments) @none)]
+  (#any-of? @copy "clone" "to_vec") (#eq? @none "()")
+  operator: ["==" "!=" "<" "<=" ">" ">="]) @here
+'''

@@ -1,6 +1,38 @@
 # Enforced by bevy, firecracker, oxc, vello, wasmtime and zed, in part or in full.
 intent = "Every silenced warning and every unsafe block says why it is fine."
 ban = [
-    "clippy::allow_attributes_without_reason",
     "clippy::undocumented_unsafe_blocks",
+    "silenced",
+    "silenced-in-macro",
+    "silenced-in-some-builds",
 ]
+
+# Has no `reason = ".."`, no comment inside, before or after it.
+[find.silenced]
+languages = ["rust", "rattle"]
+query = '''
+(_ (_)? @before . [(attribute_item (attribute (identifier) @name arguments: (_) @lints))
+  (inner_attribute_item (attribute (identifier) @name arguments: (_) @lints))] @here . (_) @after
+  (#any-of? @name "allow" "expect") (#not-match? @lints "reason\\s*=|//|/[*]")
+  (#not-match? @before "^(//([^/!]|$)|/[*][^*!])")
+  (#not-match? @after "^(//([^/!]|$)|/[*][^*!])"))
+'''
+
+# The code given to a macro is only a list of words.
+[find.silenced-in-macro]
+languages = ["rust", "rattle"]
+query = '''
+(token_tree "#" . (token_tree . "["
+  . (identifier) @here (#any-of? @here "allow" "expect")
+  . (token_tree) @lints (#not-match? @lints "reason\\s*=|//|/[*]")))
+'''
+
+[find.silenced-in-some-builds]
+languages = ["rust", "rattle"]
+query = '''
+(attribute
+  (identifier) @name (#eq? @name "cfg_attr")
+  arguments: (token_tree ","
+    . (identifier) @here (#any-of? @here "allow" "expect")
+    . (token_tree) @lints (#not-match? @lints "reason\\s*=|//|/[*]")))
+'''

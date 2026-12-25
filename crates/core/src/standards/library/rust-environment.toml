@@ -2,9 +2,31 @@
 intent = "Nothing but <home> reads environment variables, so every setting can be found there."
 except = ["<home>"]
 ban = [
+    "clap-env",
+    "config::Environment",
+    "dotenv::*",
     "dotenvy::*",
+    "envy::*",
+    "figment::providers::Env",
     "std::env::var",
     "std::env::var_os",
     "std::env::vars",
     "std::env::vars_os",
+    "tracing_subscriber::EnvFilter::from_default_env",
+    "tracing_subscriber::EnvFilter::from_env",
+    "tracing_subscriber::EnvFilter::try_from_default_env",
+    "tracing_subscriber::EnvFilter::try_from_env",
+    "tracing_subscriber::filter::EnvFilter::from_default_env",
+    "tracing_subscriber::filter::EnvFilter::from_env",
+    "tracing_subscriber::filter::EnvFilter::try_from_default_env",
+    "tracing_subscriber::filter::EnvFilter::try_from_env",
 ]
+
+# `#[arg(env)]` and `#[arg(env = "NAME")]`.
+[find.clap-env]
+languages = ["rust", "rattle"]
+query = '''
+(attribute
+  (identifier) @name (#any-of? @name "arg" "clap")
+  arguments: (token_tree ["(" ","] . (identifier) @here (#eq? @here "env")))
+'''

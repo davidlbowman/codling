@@ -5,6 +5,7 @@ use super::standard::Standard;
 use super::{Place, STANDARDS_DIRECTORY, Standards, Way, standard_path};
 use crate::paths::{is_test, package_of, split, stem};
 use crate::{Language, Settings};
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -52,8 +53,9 @@ pub fn offers(
         let text = text.replace(&format!("{HOME:?}"), "");
         Standard::parse(name, &text.replace(HOME, "nothing"))
     };
+    let all: Vec<io::Result<Standard>> = library.par_iter().map(everywhere).collect();
     let standards = Standards {
-        all: library.iter().map(everywhere).collect::<io::Result<_>>()?,
+        all: all.into_iter().collect::<io::Result<_>>()?,
     };
     let mut places = standards.places(root, settings)?;
     let linted = lint(&standards);

@@ -1,11 +1,22 @@
 intent = "An error is a type and not just text, so callers can add to it and tell it apart."
-ban = ["result-with-string"]
+ban = ["result-with-text", "error-is-text"]
 
-[find.result-with-string]
+# Text is `String`, `&str`, or a `Cow`, `Box`, `Rc` or `Arc` of `str`.
+[find.result-with-text]
 languages = ["rust", "rattle"]
 query = '''
 (generic_type
   type: [(type_identifier) @name (scoped_type_identifier name: (type_identifier) @name)]
   (#eq? @name "Result")
-  type_arguments: (type_arguments (_) . (type_identifier) @error (#eq? @error "String") .)) @here
+  type_arguments: (type_arguments (_) . (_) @error .
+    (#match? @error "^(&\\s*('\\w+\\s+)?str|(\\w+::)*String|(\\w+::)*(Cow|Box|Rc|Arc)<\\s*('\\w+\\s*,\\s*)?str\\s*>)$"))) @here
+'''
+
+# `type Err = String` in `impl FromStr`, and `TryFrom<A, Error = String>`.
+[find.error-is-text]
+languages = ["rust", "rattle"]
+query = '''
+([(type_item name: (_) @name type: (_) @error) (type_binding name: (_) @name type: (_) @error)] @here
+(#any-of? @name "Err" "Error")
+(#match? @error "^(&\\s*('\\w+\\s+)?str|(\\w+::)*String|(\\w+::)*(Cow|Box|Rc|Arc)<\\s*('\\w+\\s*,\\s*)?str\\s*>)$"))
 '''

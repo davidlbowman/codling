@@ -4,10 +4,10 @@
 | --- | --- | --- |
 | Do agents do better in code that does one job one way? | Second batch is running | `rust-git`, then `rust-store`, `ts-http` and `py-store` |
 | Is telling agents the standard enough, without moving old code? | Running | `rust-git`, version `told` |
-| Does a half-finished migration mislead agents who write new code? | Being built | `half-moved` |
-| Does a check help on top of telling? | Being built | `half-moved`, version `half-checked` |
+| Does a half-finished migration mislead agents who write new code? | Planned, ready to run | `half-moved` |
+| Does a check help on top of telling? | Planned, ready to run | `half-moved`, version `half-checked` |
 | Do weaker models gain more from one way? | Running | Two models in each set |
-| Do our rules find what their sentences promise? | 51% on `dev`, 36% on `test`. The next step is more libraries | `dev/evals/rules/score.py` |
+| Do our rules find what their sentences promise? | 61% on `test`, up from 36%. What is left mostly needs types | `dev/evals/rules/score.py` |
 | Which standards make code faster? | Open, 1 of 5 so far | `make race` |
 | How much of a mess is needed before it costs agents something? | Open | Versions with 3, 7 and 14 places |
 | Do agents make a mess again after it was cleaned up? | Open | Several tasks after each other in one codebase |

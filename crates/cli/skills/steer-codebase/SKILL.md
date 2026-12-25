@@ -84,8 +84,12 @@ query = '''
 | `swap` | A name that can take the place of a banned one everywhere |
 | `find.NAME` | A query, with `languages`. These go in it: |
 | `inside` | A second query. Only code within its `@here` counts |
+| `contains.NAME` | A query that has to match somewhere in the code captured as `@NAME`, however deep |
+| `unless.NAME` | One that must not match there |
 | `allowed_per_function` | How many are fine in one function |
 | `rewrite`, `import` | What to write in place of the `@here` code, and a line that needs at the top of the file |
+
+Captures whose names start with `same.` have to be the same text in all queries of a `find`. That is how to follow a variable: the `query` finds `setA()`, and `inside` finds where `@same.setter` was declared. In JavaScript and TypeScript, queries see renamed imports under their real names, so `useEffect` also finds `import { useEffect as run }`. The conditions in one pattern hold for all of its `[ ]` branches, so write separate patterns if they differ.
 
 Write the `intent` as what is true once the standard holds, not as a rule. The owner has to agree with it, so ask about it too. Then check that `ban` really stops what the `intent` is about, and say so if it only covers a part. `languages` can be `csharp`, `go`, `javascript`, `python`, `rattle`, `rust`, `typescript` and `tsx`. Keep queries short. Tests are left out already, also ones in the same file.
 

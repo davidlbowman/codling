@@ -1,8 +1,55 @@
 intent = "The compiler checks every value. What it does not know yet is unknown until we check it."
-ban = ["any"]
+ban = ["any", "untyped-json", "untyped-json-parts"]
 
 [find.any]
 languages = ["typescript", "tsx"]
 query = '''
 ((predefined_type) @here (#eq? @here "any"))
+(call_expression function: (member_expression object: (identifier) @zod property: (property_identifier) @any)
+  (#eq? @zod "z")
+  (#eq? @any "any")) @here
+'''
+
+# Both return any, and nobody has to write it. Giving the variable a type stops that,
+# so only ones without a type count, when something is read from them and nothing is checked.
+[find.untyped-json]
+languages = ["typescript", "tsx"]
+query = '''
+(variable_declarator name: (identifier) @same.value !type value: [
+  (call_expression function: (member_expression) @parse (#eq? @parse "JSON.parse"))
+  (await_expression (call_expression
+    function: (member_expression property: (property_identifier) @json) !type_arguments
+    arguments: (arguments . ")")) (#eq? @json "json"))
+]) @here
+'''
+inside = '[(statement_block) (program)] @here @scope'
+contains.scope = '''
+(member_expression object: (identifier) @same.value)
+(subscript_expression object: (identifier) @same.value)
+(variable_declarator name: (object_pattern) value: (identifier) @same.value)
+'''
+unless.scope = '''
+(call_expression
+  function: (_) @checks
+  arguments: (arguments . (identifier) @same.value)
+  (#match? @checks "(^|\\.)(is[A-Z]|[aA]ssert|[vV]alidate|[pP]arse|safeParse)\\w*$"))
+(unary_expression operator: "typeof" argument: (identifier) @same.value)
+(unary_expression operator: "typeof" argument: (member_expression object: (identifier) @same.value))
+'''
+
+[find.untyped-json-parts]
+languages = ["typescript", "tsx"]
+query = '''
+(variable_declarator name: (object_pattern) !type value: [
+  (call_expression function: (member_expression) @parse (#eq? @parse "JSON.parse"))
+  (await_expression (call_expression
+    function: (member_expression property: (property_identifier) @json) !type_arguments
+    arguments: (arguments . ")")) (#eq? @json "json"))
+]) @here
+(member_expression object: (call_expression function: (member_expression) @parse)
+  (#eq? @parse "JSON.parse")) @here
+(member_expression object: (parenthesized_expression (await_expression (call_expression
+  function: (member_expression property: (property_identifier) @json) !type_arguments
+  arguments: (arguments . ")"))))
+  (#eq? @json "json")) @here
 '''

@@ -1,7 +1,11 @@
 use super::Reach;
 use super::names::NameRules;
+use rustc_hash::FxHashMap;
 use std::borrow::Cow;
 use tree_sitter::Node;
+
+/// Real names, by the names that a file gives them.
+pub(crate) type RenamedImports<'s> = FxHashMap<&'s [u8], &'s [u8]>;
 
 /// What Codling has to know about a language. There are no defaults, so a new
 /// language cannot forget one.
@@ -52,6 +56,9 @@ pub(crate) struct Rules {
     pub is_shared_name: fn(Node, &Node) -> bool,
     /// Kinds of nodes that import something, at the top of a file.
     pub import_kinds: &'static [&'static str],
+    /// What imports at the top of the file are really called, by the name they get
+    /// there, as in `import { a as b }`. Queries look for the real name.
+    pub renamed_imports: for<'s> fn(Node, &'s [u8]) -> RenamedImports<'s>,
     /// Which standards of the library are about this language, by how their names
     /// start.
     pub library: &'static [&'static str],
@@ -111,6 +118,11 @@ pub(super) fn never_a_test(_: Node, _: &[Node], _: &[u8]) -> bool {
 
 pub(super) fn grammar_says(_: Node, _: &Node) -> bool {
     false
+}
+
+/// For languages where nobody needed it yet.
+pub(super) fn no_renamed_imports<'s>(_: Node, _: &'s [u8]) -> RenamedImports<'s> {
+    FxHashMap::default()
 }
 
 /// For languages where files cannot import each other, or where it does no harm.

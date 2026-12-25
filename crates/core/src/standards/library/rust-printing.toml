@@ -1,4 +1,48 @@
 # Enforced by bevy, cargo, oxc, rolldown, ruff, rust-analyzer and uv, each in their own way.
 intent = "Nothing but <home> prints, so everything else returns what it has to say."
 except = ["<home>"]
-ban = ["std::eprint!", "std::eprintln!", "std::print!", "std::println!"]
+ban = [
+    "stdout",
+    "stdout-in-macro",
+    "anstream::eprint!",
+    "anstream::eprintln!",
+    "anstream::print!",
+    "anstream::println!",
+    "bunt::eprint!",
+    "bunt::eprintln!",
+    "bunt::print!",
+    "bunt::println!",
+    "color_print::ceprint!",
+    "color_print::ceprintln!",
+    "color_print::cprint!",
+    "color_print::cprintln!",
+    "std::dbg!",
+    "std::eprint!",
+    "std::eprintln!",
+    "std::print!",
+    "std::println!",
+]
+
+# `io::stdout()`, unless it is only asked something, as in `io::stdout().is_terminal()`.
+[find.stdout]
+languages = ["rust", "rattle"]
+query = '''
+([
+  (field_expression value: (call_expression function: (_) @name) @here
+    field: (field_identifier) @asked
+    (#not-any-of? @asked "is_terminal" "is_term" "size" "as_fd" "as_raw_fd" "as_handle" "as_raw_handle"))
+  (arguments (call_expression function: (_) @name) @here)
+  (let_declaration value: (call_expression function: (_) @name) @here)
+  (reference_expression value: (call_expression function: (_) @name) @here)
+  (field_initializer value: (call_expression function: (_) @name) @here)
+]
+(#match? @name "(^|::)(stdout|stderr)$"))
+'''
+
+# `write!(io::stdout(), ..)`. The code given to a macro is only a list of words.
+[find.stdout-in-macro]
+languages = ["rust", "rattle"]
+query = '''
+(token_tree (identifier) @here . (token_tree) @none . ","
+  (#any-of? @here "stdout" "stderr") (#eq? @none "()"))
+'''

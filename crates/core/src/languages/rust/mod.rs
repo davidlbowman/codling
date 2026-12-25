@@ -1,7 +1,9 @@
 mod names;
 
 use super::Reach;
-use super::rules::{ImportStyle, Rules, as_written, grammar_says, no_cycles, no_field};
+use super::rules::{
+    ImportStyle, Rules, as_written, grammar_says, no_cycles, no_field, no_renamed_imports,
+};
 use super::syntax::{bytes, has_child, is_comment, own_name, text};
 use tree_sitter::Node;
 
@@ -36,6 +38,7 @@ pub(super) const RULES: Rules = Rules {
     reach,
     is_shared_name: grammar_says,
     import_kinds: &["use_declaration"],
+    renamed_imports: no_renamed_imports,
     library: &["rust"],
     names: Some(names::NAMES),
     // Modules in one crate are compiled together.

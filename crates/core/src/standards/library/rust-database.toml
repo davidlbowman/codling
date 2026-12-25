@@ -1,11 +1,136 @@
 intent = "Nothing but <home> talks to the database, so a change to it stays there."
 except = ["<home>"]
+# Passing a connection on is fine, so what counts is connecting, queries, and the traits
+# that are only there to run them.
 ban = [
-    "diesel::*",
-    "mongodb::*",
-    "redis::*",
-    "rusqlite::*",
-    "sea_orm::*",
-    "sqlx::*",
-    "tokio_postgres::*",
+    "sql",
+    "row-query",
+    "transaction",
+    "document",
+    "diesel::Connection",
+    "diesel::RunQueryDsl",
+    "diesel::delete",
+    "diesel::insert_into",
+    "diesel::prelude::*",
+    "diesel::replace_into",
+    "diesel::sql_query",
+    "diesel::update",
+    "diesel_async::RunQueryDsl",
+    "duckdb::Connection::open",
+    "duckdb::Connection::open_in_memory",
+    "duckdb::Connection::open_with_flags",
+    "heed::EnvOpenOptions::new",
+    "libsql::Builder::*",
+    "mongodb::Client::with_options",
+    "mongodb::Client::with_uri_str",
+    "mongodb::sync::Client::with_options",
+    "mongodb::sync::Client::with_uri_str",
+    "mysql::Conn::new",
+    "mysql::Pool::new",
+    "mysql::prelude::Queryable",
+    "mysql_async::Conn::new",
+    "mysql_async::Pool::new",
+    "mysql_async::prelude::Queryable",
+    "postgres::Client::connect",
+    "redb::Database::builder",
+    "redb::Database::create",
+    "redb::Database::open",
+    "redis::AsyncCommands",
+    "redis::Client::open",
+    "redis::Commands",
+    "redis::cmd",
+    "redis::pipe",
+    "rocksdb::DB::open",
+    "rocksdb::DB::open_cf",
+    "rocksdb::DB::open_cf_descriptors",
+    "rocksdb::DB::open_default",
+    "rocksdb::DB::open_for_read_only",
+    "rusqlite::Connection::open",
+    "rusqlite::Connection::open_in_memory",
+    "rusqlite::Connection::open_with_flags",
+    "scylla::client::session_builder::SessionBuilder::new",
+    "sea_orm::ActiveModelTrait",
+    "sea_orm::ConnectionTrait",
+    "sea_orm::Database::connect",
+    "sea_orm::EntityTrait",
+    "sea_orm::TransactionTrait",
+    "sled::Config::new",
+    "sled::open",
+    "sqlx::Acquire",
+    "sqlx::AnyPool::connect",
+    "sqlx::Connection",
+    "sqlx::MySqlPool::connect",
+    "sqlx::MySqlPool::connect_lazy",
+    "sqlx::PgPool::connect",
+    "sqlx::PgPool::connect_lazy",
+    "sqlx::Pool::connect",
+    "sqlx::Pool::connect_lazy",
+    "sqlx::QueryBuilder::new",
+    "sqlx::SqlitePool::connect",
+    "sqlx::SqlitePool::connect_lazy",
+    "sqlx::any::AnyPoolOptions::new",
+    "sqlx::migrate!",
+    "sqlx::mysql::MySqlPoolOptions::new",
+    "sqlx::pool::PoolOptions::new",
+    "sqlx::postgres::PgPoolOptions::new",
+    "sqlx::query",
+    "sqlx::query!",
+    "sqlx::query_as",
+    "sqlx::query_as!",
+    "sqlx::query_as_with",
+    "sqlx::query_file!",
+    "sqlx::query_file_as!",
+    "sqlx::query_file_scalar!",
+    "sqlx::query_scalar",
+    "sqlx::query_scalar!",
+    "sqlx::query_with",
+    "sqlx::raw_sql",
+    "sqlx::sqlite::SqlitePoolOptions::new",
+    "surrealdb::Surreal::new",
+    "tiberius::Client::connect",
+    "tokio_postgres::connect",
 ]
+
+# Any call that is given SQL to run.
+[find.sql]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression
+  function: (field_expression field: (field_identifier) @here)
+  arguments: (arguments . [(string_literal) (raw_string_literal)] @text)
+  (#any-of? @here "exec" "execute" "fetch" "prepare" "query" "query_one" "query_scalar")
+  (#match? @text "^r?#*\"\\s*(?i:SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|WITH|PRAGMA|REPLACE|TRUNCATE|BEGIN|COMMIT)\\b"))
+'''
+
+# Methods that only database libraries have.
+[find.row-query]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression function: (field_expression field: (field_identifier) @here)
+  (#any-of? @here
+    "batch_execute" "exec_drop" "exec_first" "exec_iter" "exec_map" "execute_batch"
+    "execute_unprepared" "last_insert_rowid" "prepare_cached" "query_and_then" "query_drop"
+    "query_map" "query_opt" "query_row" "query_typed" "simple_query"))
+'''
+
+[find.transaction]
+languages = ["rust", "rattle"]
+query = '''
+(await_expression (call_expression
+  function: (field_expression field: (field_identifier) @here (#eq? @here "begin"))
+  arguments: (arguments) @none (#eq? @none "()")))
+
+(call_expression
+  function: (field_expression field: (field_identifier) @here (#eq? @here "savepoint"))
+  arguments: (arguments) @none (#eq? @none "()"))
+'''
+
+# `users.find_one(doc! { "name": name })` in MongoDB.
+[find.document]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression
+  function: (field_expression field: (field_identifier) @here)
+  arguments: (arguments . (macro_invocation
+    macro: (_) @doc (#match? @doc "^(\\w+::)*doc$") (token_tree . "{"))))
+'''

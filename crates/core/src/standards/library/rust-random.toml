@@ -1,9 +1,42 @@
 intent = "Nothing but <home> makes random values, so everything else does the same thing every time."
 except = ["<home>"]
+# Using a generator that was passed in is fine, and so is one with a fixed seed.
+# What counts is where the randomness comes from. Some names are from older versions.
 ban = [
+    "seed-from-system",
+    "aws_lc_rs::rand::SystemRandom",
+    "aws_lc_rs::rand::fill",
     "fastrand::*",
     "getrandom::*",
-    "rand::*",
+    "nanoid::nanoid!",
+    "nanorand::tls_rng",
+    "openssl::rand::*",
+    "rand::fill",
+    "rand::make_rng",
+    "rand::random",
+    "rand::random_bool",
+    "rand::random_iter",
+    "rand::random_range",
+    "rand::random_ratio",
+    "rand::rng",
+    "rand::rngs::OsRng",
+    "rand::rngs::SysRng",
+    "rand::rngs::ThreadRng",
+    "rand::thread_rng",
+    "rand_core::OsRng",
+    "ring::rand::SystemRandom",
+    "std::collections::hash_map::RandomState::new",
+    "std::hash::RandomState::new",
+    "ulid::Ulid::generate",
+    "ulid::Ulid::new",
     "uuid::Uuid::new_v4",
     "uuid::Uuid::now_v7",
 ]
+
+# `StdRng::from_os_rng()`, and the same for every other generator.
+[find.seed-from-system]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression function: (scoped_identifier name: (identifier) @name
+  (#any-of? @name "from_os_rng" "try_from_os_rng" "from_entropy"))) @here
+'''

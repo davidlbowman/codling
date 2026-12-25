@@ -1,3 +1,36 @@
 intent = "Nothing but <home> starts other programs, so what they can do is decided once."
 except = ["<home>"]
-ban = ["std::process::Command", "tokio::process::Command"]
+# Taking a `Command` from the caller is fine, so what counts is where one is made or started.
+ban = [
+    "spawn",
+    "async_process::Command::new",
+    "async_std::process::Command::new",
+    "duct::cmd",
+    "duct::cmd!",
+    "libc::fork",
+    "libc::system",
+    "open::that",
+    "open::that_detached",
+    "open::with",
+    "opener::open",
+    "portable_pty::CommandBuilder::new",
+    "smol::process::Command::new",
+    "std::process::Command::new",
+    "subprocess::Exec::cmd",
+    "subprocess::Exec::shell",
+    "tokio::process::Command::new",
+    "webbrowser::open",
+    "xshell::Shell::new",
+    "xshell::cmd!",
+]
+
+# `command.spawn()`, where the command was made somewhere else.
+[find.spawn]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression
+  function: (field_expression
+    value: [(identifier) (field_expression)]
+    field: (field_identifier) @here (#eq? @here "spawn"))
+  arguments: (arguments) @none (#eq? @none "()"))
+'''

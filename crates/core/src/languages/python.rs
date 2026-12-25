@@ -1,5 +1,8 @@
 use super::Reach;
-use super::rules::{Import, ImportStyle, Rules, as_written, grammar_says, never_a_test, no_field};
+use super::rules::{
+    Import, ImportStyle, Rules, as_written, grammar_says, never_a_test, no_field,
+    no_renamed_imports,
+};
 use super::syntax::{children, first_line, has_child, own_name, text};
 use tree_sitter::Node;
 
@@ -44,6 +47,7 @@ pub(super) const RULES: Rules = Rules {
         "import_from_statement",
         "future_import_statement",
     ],
+    renamed_imports: no_renamed_imports,
     library: &[],
     names: None,
     imports,

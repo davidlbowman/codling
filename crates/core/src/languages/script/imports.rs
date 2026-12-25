@@ -1,7 +1,8 @@
 use crate::hash::hash;
 use crate::languages::Import;
+use crate::languages::rules::RenamedImports;
 use crate::languages::syntax::{bytes, children, first_line, has_child, text};
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use tree_sitter::Node;
 
 /// TypeScript drops imports that are only used as types.
@@ -31,6 +32,24 @@ fn import_statement(
         used_values.is_some_and(|used| locals.iter().all(|l| !used.contains(l)))
     };
     (!only_types).then_some(import)
+}
+
+/// The names in `import { a as b } from "./x"`.
+pub(super) fn renamed_imports<'s>(root: Node, source: &'s [u8]) -> RenamedImports<'s> {
+    let mut renamed = FxHashMap::default();
+    let mut left = children(root);
+    left.retain(|node| node.kind() == "import_statement");
+    while let Some(node) = left.pop() {
+        if node.kind() != "import_specifier" {
+            left.extend(children(node));
+        } else if let (Some(name), Some(alias)) = (
+            node.child_by_field_name("name"),
+            node.child_by_field_name("alias"),
+        ) {
+            renamed.insert(bytes(alias, source), bytes(name, source));
+        }
+    }
+    renamed
 }
 
 struct ModuleClause {

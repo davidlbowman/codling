@@ -26,7 +26,9 @@ use crate::scan::{read_commit, read_disk};
 use crate::source::parse;
 use crate::{Language, Settings};
 use names::{Index, NamedFile};
+use pattern::{File, Match, Together};
 use rayon::prelude::*;
+use rustc_hash::FxHashSet;
 use serde::Serialize;
 use standard::Finder;
 use std::collections::{BTreeMap, BTreeSet};
@@ -62,7 +64,10 @@ impl Standards {
     pub fn read(root: &Path) -> io::Result<Self> {
         let files = standard_files(&root.join(STANDARDS_DIRECTORY))?;
         let read = |(name, text): (String, String)| Standard::parse(&name, &text);
-        let all = files.into_iter().map(read).collect::<io::Result<_>>()?;
+        // Getting queries ready takes longer than searching a small codebase. All of
+        // them first, so that the same one is always named when several are wrong.
+        let all: Vec<io::Result<Standard>> = files.into_par_iter().map(read).collect();
+        let all = all.into_iter().collect::<io::Result<_>>()?;
         Ok(Self { all })
     }
 
@@ -75,8 +80,10 @@ impl Standards {
         if self.all.is_empty() {
             return Ok(Vec::new());
         }
-        let (files, packages) =
-            read_disk(root, settings, |path, source| self.search(path, source))?;
+        let together = self.together()?;
+        let (files, packages) = read_disk(root, settings, |path, source| {
+            self.search(&together, path, source)
+        })?;
         let manifests = manifests(&files, &packages, |path| {
             std::fs::read_to_string(root.join(path)).ok()
         });
@@ -94,8 +101,9 @@ impl Standards {
         if self.all.is_empty() {
             return Ok(Vec::new());
         }
+        let together = self.together()?;
         let (files, packages) = read_commit(root, commit, settings, |path, source| {
-            self.search(path, source)
+            self.search(&together, path, source)
         })?;
         let manifests = manifests(&files, &packages, |path| {
             git(root, &["show", &format!("{commit}:{path}")]).ok()
@@ -114,9 +122,10 @@ impl Standards {
         let Some(standard) = self.find(name) else {
             return Ok(Vec::new());
         };
+        let together = self.together()?;
         let (files, packages) = read_disk(root, settings, |path, source| {
             let text = std::str::from_utf8(source).ok().map(str::to_string);
-            (self.search(path, source), text)
+            (self.search(&together, path, source), text)
         })?;
         let (found, texts): (Vec<Found>, Vec<Option<String>>) = files.into_iter().unzip();
         let manifests = manifests(&found, &packages, |path| {
@@ -138,8 +147,13 @@ impl Standards {
         Ok(paths.into_iter().zip(texts).filter_map(move_file).collect())
     }
 
+    fn together(&self) -> io::Result<Together<'_>> {
+        let ways = self.all.iter().flat_map(|s| &s.ways);
+        Together::new(ways.filter_map(Way::pattern).collect())
+    }
+
     /// Everything that can be said about a file without knowing the others.
-    fn search(&self, path: &str, source: &[u8]) -> Found {
+    fn search(&self, together: &Together, path: &str, source: &[u8]) -> Found {
         let mut found = Found {
             path: path.to_string(),
             places: Vec::new(),
@@ -156,22 +170,29 @@ impl Standards {
         let names = names.filter(|_| has_names);
         let in_tests = is_test(path);
         let applies = |standard: &&Standard| standard.applies_to(path, in_tests);
-        let standards: Vec<&Standard> = self.all.iter().filter(applies).collect();
-        if names.is_none() && standards.is_empty() {
+        if names.is_none() && !self.all.iter().any(|s| applies(&s)) {
             return found;
         }
         let Some(tree) = parse(language, source) else {
             return found;
         };
-        for standard in standards {
-            for way in &standard.ways {
-                if let Finder::Query(pattern, _) = &way.finder {
-                    let matches = pattern.find(tree.root_node(), language, source);
-                    let lines = matches.iter().map(|m| first_line(m.node));
-                    found
-                        .places
-                        .extend(lines.map(|l| place(standard, way, path, l)));
+        let file = File::new(tree.root_node(), language, source);
+        let mut by_pattern = together.find(&file).into_iter();
+        for standard in &self.all {
+            let applies = applies(&standard);
+            // Code that is wrong in two ways is still one place to change.
+            let mut seen = FxHashSet::default();
+            for way in standard.ways.iter().filter(|w| w.pattern().is_some()) {
+                let matches = by_pattern.next().unwrap_or_default();
+                if !applies {
+                    continue;
                 }
+                let is_banned = !standard.is_open && standard.chosen.as_ref() != Some(&way.name);
+                let counts = |m: &Match| !is_banned || seen.insert(m.node.id());
+                let matches = matches.into_iter().filter(counts);
+                let lines = matches.map(|m| first_line(m.node));
+                let places = lines.map(|l| place(standard, way, path, l));
+                found.places.extend(places);
             }
         }
         // Names lead through any file, also those that no standard is about.

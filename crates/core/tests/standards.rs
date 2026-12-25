@@ -16,67 +16,252 @@ fn add_from_library(repo: &TestRepo, group: &str) {
     }
 }
 
+/// Lines that some standard of a group finds, against those that end with `//~`.
+fn assert_finds_marked_lines(group: &str, name: &str, source: &str) {
+    let repo = TestRepo::with_files(&[(name, source)]);
+    add_from_library(&repo, group);
+    let standards = Standards::read(repo.root()).unwrap();
+    let places = standards.places(repo.root(), &Settings::default()).unwrap();
+    let lines = source.lines().enumerate();
+    let marked = lines.filter(|(_, l)| l.contains("//~") || l.contains("/*~*/"));
+    let marked: Vec<usize> = marked.map(|(at, _)| at + 1).collect();
+    let mut found: Vec<usize> = places.iter().map(|p| p.line).collect();
+    found.sort_unstable();
+    assert_eq!(found, marked, "{places:?}");
+}
+
 #[test]
-fn react_standards_find_what_they_describe() {
-    let states = "  const [a, setA] = useState(0);\n".repeat(6);
-    let effects = "  React.useEffect(() => {});\n".repeat(3);
-    let app = format!(
-        "function App() {{
-  const Inner = () => <b />;
-  function Row() {{ return (<i />); }}
+fn components_inside_components_are_found() {
+    let source = r#"
+import { memo as remember, createElement } from "react";
+const createDialog = () => { const Dialog = () => <b />; return Dialog; };
+const withX = (C) => { const W = (p) => <C {...p} />; return W; };
+const Page = remember(function Page({ a }) {
+  const Row = () => a && <i />; //~
+  function Cell() { return <i />; } //~
+  class Panel extends Component { render() { return <b />; } } //~
+  const Plain = () => createElement("div"); //~
+  const Box = styled.div`color: red`; //~
+  const Same = remember(Other); //~
+  const Guarded = withX(Other); //~
+  const Icon = a ? Sun : Moon;
   const Title = <h1 />;
-  const render = () => <b />;
-{states}{effects}  useEffect(() => {{ const load = async () => {{ await fetch('/x'); }}; load(); }});
-  return <p dangerouslySetInnerHTML={{x}} />;
-}}
-function Fine() {{ const [a] = useState(0); fetch('/y'); return <Row />; }}
-"
-    );
+  const Handler = () => save();
+  const renderRow = () => <i />;
+  return <Table renderCell={() => <i />} components={{
+    Td: CustomTd,
+    Tr: (p) => <tr {...p} />, //~
+  }} />;
+});
+class Screen extends Component {
+  render() { return <List ListEmptyComponent={() => <b />} header={<b />} />; } //~
+}
+"#;
     for name in ["app.tsx", "app.jsx"] {
-        let repo = TestRepo::with_files(&[(name, &app)]);
-        add_from_library(&repo, "react");
-        assert_eq!(
-            found(&repo),
-            [
-                "react-component-in-component nested-component:2",
-                "react-component-in-component nested-component:3",
-                "react-fetch-in-effect fetch-in-effect:15",
-                "react-many-effects more-than-3-effects:15",
-                "react-many-states more-than-5-states:11",
-                "react-raw-html dangerouslySetInnerHTML:16",
-            ]
-        );
+        assert_finds_marked_lines("react-component", name, source);
     }
 }
 
 #[test]
-fn typescript_standards_find_what_they_describe() {
-    let source = "let a: any = 1;
-let b = a as unknown as string;
+fn loading_in_effects_is_found() {
+    let source = r#"
+import http from "axios";
+import { useEffect as run } from "react";
+import { listTeams, saveDraft } from "./api";
+const client = http.create({});
+function App({ id }) {
+  const [teams, setTeams] = useState([]);
+  const refresh = useCallback(async () => { setTeams(await listTeams(id)); }, [id]);
+  React.useEffect(() => { const load = async () => { await fetch("/x"); }; load(); }); //~
+  run(() => { http.get(`/x/${id}`).then(log); }, [id]); //~
+  useEffect(() => { client.get("/x").then(log); }, []); //~
+  useEffect(() => { listTeams(id).then((all) => setTeams(all)); }, [id]); //~
+  useEffect(() => { refresh(); }, [refresh]); //~
+  useEffect(() => { fetch("/log", { method: "POST" }); }, []);
+  useEffect(() => { document.fonts.load("1em X").then(() => setTeams([])); }, []);
+  useEffect(() => { saveDraft(teams).then(() => setTeams([])); }, [teams]);
+  return <button onClick={async () => setTeams(await listTeams(id))} />;
+}
+"#;
+    assert_finds_marked_lines("react-fetch", "app.tsx", source);
+}
+
+#[test]
+fn effects_that_trigger_each_other_are_found() {
+    let source = r#"
+function useThing(id) {
+  const [a, setA] = useState(0);
+  const [b, setB] = useState(0);
+  const [state, dispatch] = useReducer(reduce, {});
+  const reset = () => setB(0);
+  useEffect(() => { setTimeout(setA, 100, id); }, [id]);
+  React.useEffect(() => { reset(); }, [a]); //~
+  useEffect(() => { log(b); }, [b]); //~
+  useEffect(() => { dispatch({ type: "x" }); }, [id]);
+  useEffect(() => { document.title = state.title; }, [state.title]); //~
+  useEffect(() => { log(id); }, [id]);
+}
+function useCounter() {
+  const [n, setN] = useState(0);
+  useEffect(() => { setN(n + 1); }, [n]);
+}
+"#;
+    assert_finds_marked_lines("react-many-effects", "thing.ts", source);
+}
+
+#[test]
+fn states_that_change_together_are_found() {
+    let source = r#"
+import { useState as useLocal } from "react";
+function App() {
+  const [open, setOpen] = useLocal(false);
+  const [data, setData] = useLocal(null);
+  const [busy, setBusy] = useLocal(false); //~
+  const [x, setX] = React.useState(0);
+  const [y, setY] = React.useState(0); //~
+  const load = async () => { setBusy(true); try { setData(await get()); } finally { done(); } };
+  const move = (e) => (setX(e.x), setY(e.y));
+  const toggle = () => { setOpen(!open); };
+}
+"#;
+    assert_finds_marked_lines("react-many-states", "app.tsx", source);
+}
+
+#[test]
+fn unsafe_html_is_found() {
+    let source = r#"
+import { FOOTER } from "./texts";
+const INTRO = "<b>hi</b>";
+const css = `body { color: red }`;
+function App({ html, name }) {
+  const clean = useMemo(() => DOMPurify.sanitize(html), [html]);
+  const raw = { __html: html };
+  let text = "";
+  box.innerHTML = "";
+  box.innerHTML = `<b>${escapeHtml(name)}</b>`;
+  box.innerHTML = text; //~
+  box.innerHTML += "<b>" + name + "</b>"; //~
+  box?.insertAdjacentHTML("beforeend", `<b>${name}</b>`); //~
+  document.write(html); //~
+  file.write(html);
+  copy(box.innerHTML);
+  new Function("return this")();
+  new Function("a", `return ${name}`); //~
+  createElement("p", { dangerouslySetInnerHTML: raw }); //~
+  return <>
+    <p dangerouslySetInnerHTML={{ __html: clean }} />
+    <p dangerouslySetInnerHTML={{ __html: INTRO + FOOTER }} />
+    <style dangerouslySetInnerHTML={{ __html: css }} />
+    <p dangerouslySetInnerHTML={{ __html: unescape(html) }} />{/*~*/}
+    <iframe sandbox="" srcDoc={html} />
+    <iframe srcDoc={html} />{/*~*/}
+  </>;
+}
+"#;
+    for name in ["app.tsx", "app.jsx"] {
+        assert_finds_marked_lines("react-raw-html", name, source);
+    }
+}
+
+#[test]
+fn values_nobody_checked_are_found() {
+    let source = r#"
+let a: any = 1; //~
+const schema = z.object({ a: z.any() }); //~
+let b = "any";
+const c: Config = JSON.parse(text);
+const { name } = JSON.parse(text); //~
+async function f(response: Response) {
+  const body = await response.json(); //~
+  const typed = await response.json<Body>();
+  const known = JSON.parse(text);
+  if (isBody(known)) return known.id;
+  return body.id + typed.id;
+}
+"#;
+    assert_finds_marked_lines("typescript-any", "a.ts", source);
+}
+
+#[test]
+fn casts_to_anything_are_found() {
+    let source = r#"
+type Whatever = unknown;
+let a = b as unknown as string; //~
 let c = a as unknown;
-// @ts-ignore
-let d: Many = \"any\";
+let d = (a as any) as string; //~
+let e = a as never as string[]; //~
+let f = <Shop>(<unknown>a); //~
+let g = a as Whatever as Shop; //~
+let h = ["x"] as const;
+function find<T>(value: unknown): T { return value as T; } //~
+function shop(id: string) {
+  const found: unknown = shops.get(id);
+  const other: unknown = shops.get(id);
+  if (isShop(other)) return other as Shop;
+  return found as Shop; //~
+}
+"#;
+    assert_finds_marked_lines("typescript-double-cast", "a.ts", source);
+    let below = "let a = {\n  b: 1,\n} as unknown as C; //~\n";
+    assert_finds_marked_lines("typescript-double-cast", "a.tsx", below);
+}
+
+#[test]
+fn hidden_type_errors_are_found() {
+    let source = "// @ts-ignore
+let a: Many = \"@ts-ignore\";
 // Do not use @ts-ignore here
 /* @ts-nocheck */
+/** @ts-ignore: it is fine */
 // @ts-expect-error it is fine
+let b;
+// @ts-expect-error
+let c;
 ";
     let repo = TestRepo::with_files(&[("a.ts", source), ("a.test.ts", source)]);
     assert_eq!(found(&repo), [""; 0], "there are no standards yet");
-    add_from_library(&repo, "typescript");
+    add_from_library(&repo, "typescript-silenced-error");
     assert_eq!(
         found(&repo),
         [
-            "typescript-any any:1",
-            "typescript-double-cast as-unknown-as:2",
+            "typescript-silenced-error ts-expect-error-without-reason:8",
+            "typescript-silenced-error ts-ignore:1",
             "typescript-silenced-error ts-ignore:4",
-            "typescript-silenced-error ts-ignore:7",
+            "typescript-silenced-error ts-ignore:5",
         ]
+    );
+    let above = "// The library has no types.\n// @ts-expect-error\nlet a;\n";
+    assert_finds_marked_lines("typescript-silenced-error", "a.ts", above);
+}
+
+#[test]
+fn queries_can_agree_on_names() {
+    let standard = r#"
+intent = "i"
+ban = ["reopened"]
+
+[find.reopened]
+languages = ["typescript"]
+query = '(call_expression function: (_) @f (#eq? @f "open") arguments: (arguments (identifier) @same.file)) @here'
+inside = '(statement_block) @here @block'
+contains.block = '(call_expression function: (_) @f (#eq? @f "close") arguments: (arguments (identifier) @same.file))'
+unless.block = '(call_expression function: (_) @f (#eq? @f "flush") arguments: (arguments (identifier) @same.file))'
+"#;
+    let source = "{ open(a); close(b); }\n{ open(a); close(a); }\n{ open(a); close(a); flush(a); }\n\
+                  { open(a); close(a); flush(b); }\n";
+    let repo = TestRepo::with_files(&[("codling/s.toml", standard), ("a.ts", source)]);
+    assert_eq!(found(&repo), ["s reopened:2", "s reopened:4"]);
+    let typo = standard.replace("contains.block", "contains.blok");
+    let message = Standard::parse("s", &typo).unwrap_err().to_string();
+    assert!(
+        message.contains("nothing is captured as @blok"),
+        "{message}"
     );
 }
 
 #[test]
 fn rust_standards_find_what_they_describe() {
-    let source = "use rusqlite::*;
+    let source = "fn z() { rusqlite::Connection::open(x); }
 fn a() -> Result<u8, String> { reqwest::get(x); }
 fn b() -> std::io::Result<String> { std::time::Instant::now(); }
 fn c() { x.unwrap(); x.lock().unwrap(); x.into_inner().unwrap(); x.expect(y); }
@@ -96,17 +281,20 @@ fn g() { println!(); dbg!(x); unsafe { h() } }
     assert_eq!(
         found,
         [
-            "rust-database rusqlite::*:1",
-            "rust-http reqwest::*:2",
-            "rust-string-errors result-with-string:2",
-            "rust-clock std::time::Instant:3",
+            "rust-database rusqlite::Connection::open:1",
+            "rust-http reqwest::get:2",
+            "rust-string-errors result-with-text:2",
+            "rust-clock std::time::Instant::now:3",
             "rust-unwrap unwrap:4",
-            "rust-random rand::*:5",
+            "rust-explained-exceptions silenced:5",
+            "rust-random rand::random:5",
             "rust-silenced-warnings allow:5",
             "rust-environment std::env::var:6",
-            "rust-files std::fs:6",
+            "rust-explained-exceptions silenced:6",
+            "rust-files std::fs::read:6",
             "rust-exit std::process::exit:7",
-            "rust-processes std::process::Command:7",
+            "rust-processes std::process::Command::new:7",
+            "rust-printing std::dbg!:8",
             "rust-printing std::println!:8",
             "rust-unfinished std::dbg!:8",
             "rust-unsafe unsafe-block:8",

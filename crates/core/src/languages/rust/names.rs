@@ -233,7 +233,8 @@ impl Reader<'_> {
             let mut path = vec![self.text(token)];
             while end + 2 < tokens.len()
                 && tokens[end + 1].kind() == "::"
-                && is_word(tokens[end + 2])
+                // As in `fastrand::u8(..)`, which is a function and not a type.
+                && (is_word(tokens[end + 2]) || tokens[end + 2].kind() == "primitive_type")
             {
                 end += 2;
                 path.push(self.text(tokens[end]));

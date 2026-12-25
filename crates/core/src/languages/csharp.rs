@@ -1,5 +1,5 @@
 use super::Reach;
-use super::rules::{ImportStyle, Rules, as_written, never_a_test, no_cycles};
+use super::rules::{ImportStyle, Rules, as_written, never_a_test, no_cycles, no_renamed_imports};
 use super::syntax::{children, has_child, own_name, text};
 use tree_sitter::Node;
 
@@ -42,6 +42,7 @@ pub(super) const RULES: Rules = Rules {
     reach,
     is_shared_name,
     import_kinds: &["using_directive"],
+    renamed_imports: no_renamed_imports,
     library: &[],
     names: None,
     imports: no_cycles,

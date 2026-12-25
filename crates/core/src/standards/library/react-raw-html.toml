@@ -1,8 +1,135 @@
 intent = "Nobody can run their own scripts on our pages."
-ban = ["dangerouslySetInnerHTML"]
+ban = ["html-in-jsx", "html-in-page", "code-from-text"]
 
-[find.dangerouslySetInnerHTML]
+# In all three, text is fine if nothing in it varies, or if a function whose name says
+# so made it safe, right there or in a variable of the same file.
+[find.html-in-jsx]
 languages = ["javascript", "tsx"]
 query = '''
-(jsx_attribute (property_identifier) @name (#eq? @name "dangerouslySetInnerHTML")) @here
+(jsx_attribute (property_identifier) @prop
+  (jsx_expression [
+    (object (pair value: (_) @html @same.html))
+    (_ (object (pair value: (_) @html @same.html)))
+    [(identifier) (member_expression) (call_expression)] @html @same.html
+  ])
+  (#eq? @prop "dangerouslySetInnerHTML")) @here
+(pair
+  key: (property_identifier) @prop
+  value: [
+    (object (pair value: (_) @html @same.html))
+    [(identifier) (member_expression) (call_expression)] @html @same.html
+  ]
+  (#eq? @prop "dangerouslySetInnerHTML")) @here
+([
+  (jsx_opening_element attribute: (jsx_attribute (property_identifier) @prop (jsx_expression (_) @html @same.html)) @here)
+  (jsx_self_closing_element attribute: (jsx_attribute (property_identifier) @prop (jsx_expression (_) @html @same.html)) @here)
+] @frame
+  (#eq? @prop "srcDoc")
+  (#not-match? @frame "\\ssandbox\\b"))
+'''
+inside = '(program) @here @file'
+contains.html = '''
+((identifier) @part (#not-match? @part "^([A-Z][A-Z0-9_]*|process)$"))
+'''
+unless.html = '''
+(call_expression function: (_) @makes_safe
+  (#match? @makes_safe "(?i)(sanitiz|purif|escape|safe|createHTML)\\w*(\\.\\w+)*$")
+  (#not-match? @makes_safe "(?i)un_?(sanitiz|escape|safe)"))
+(call_expression
+  function: (member_expression property: (property_identifier) @replace)
+  arguments: (arguments . (_) @less_than)
+  (#any-of? @replace "replace" "replaceAll")
+  (#match? @less_than "^(/</|['\"]<['\"]$)"))
+'''
+unless.file = '''
+(variable_declarator name: (identifier) @same.html value: (_) @value
+  (#match? @value "(?i)(sanitiz|purif|escape|safe|createHTML)\\w*(\\.\\w+)*\\(")
+  (#not-match? @value "(?i)un_?(sanitiz|escape|safe)"))
+(lexical_declaration kind: "const" (variable_declarator
+  name: (identifier) @same.html
+  value: [(string) (template_string)] @value)
+  (#not-match? @value "\\$\\{"))
+'''
+
+[find.html-in-page]
+languages = ["javascript", "typescript", "tsx"]
+query = '''
+([
+  (assignment_expression left: (member_expression property: (property_identifier) @prop) right: (_) @html @same.html)
+  (augmented_assignment_expression left: (member_expression property: (property_identifier) @prop) right: (_) @html @same.html)
+] @here
+  (#any-of? @prop "innerHTML" "outerHTML" "srcdoc"))
+(call_expression
+  function: (member_expression property: (property_identifier) @method)
+  arguments: (arguments (_) @html @same.html .)
+  (#any-of? @method "insertAdjacentHTML" "createContextualFragment" "setHTMLUnsafe")) @here
+(call_expression
+  function: (member_expression object: (_) @page property: (property_identifier) @method)
+  arguments: (arguments (_) @html @same.html)
+  (#match? @page "(^d|\\.d|D)oc(ument)?$")
+  (#any-of? @method "write" "writeln")) @here
+(call_expression
+  function: (member_expression object: (_) @element property: (property_identifier) @method)
+  arguments: (arguments . (_) @html @same.html .)
+  (#match? @element "^(\\$|jQuery\\()")
+  (#eq? @method "html")) @here
+'''
+inside = '(program) @here @file'
+contains.html = '''
+((identifier) @part (#not-match? @part "^([A-Z][A-Z0-9_]*|process)$"))
+'''
+unless.html = '''
+(call_expression function: (_) @makes_safe
+  (#match? @makes_safe "(?i)(sanitiz|purif|escape|safe|createHTML)\\w*(\\.\\w+)*$")
+  (#not-match? @makes_safe "(?i)un_?(sanitiz|escape|safe)"))
+(call_expression
+  function: (member_expression property: (property_identifier) @replace)
+  arguments: (arguments . (_) @less_than)
+  (#any-of? @replace "replace" "replaceAll")
+  (#match? @less_than "^(/</|['\"]<['\"]$)"))
+'''
+unless.file = '''
+(variable_declarator name: (identifier) @same.html value: (_) @value
+  (#match? @value "(?i)(sanitiz|purif|escape|safe|createHTML)\\w*(\\.\\w+)*\\(")
+  (#not-match? @value "(?i)un_?(sanitiz|escape|safe)"))
+(lexical_declaration kind: "const" (variable_declarator
+  name: (identifier) @same.html
+  value: [(string) (template_string)] @value)
+  (#not-match? @value "\\$\\{"))
+'''
+
+[find.code-from-text]
+languages = ["javascript", "typescript", "tsx"]
+query = '''
+(call_expression
+  function: [(identifier) (member_expression)] @runs
+  arguments: (arguments . (_) @html @same.html)
+  (#match? @runs "^((window|globalThis|self)\\.)?eval$")) @here
+([
+  (new_expression constructor: (identifier) @runs arguments: (arguments (_) @html @same.html .))
+  (call_expression function: (identifier) @runs arguments: (arguments (_) @html @same.html .))
+] @here (#eq? @runs "Function"))
+'''
+inside = '(program) @here @file'
+contains.html = '''
+((identifier) @part (#not-match? @part "^([A-Z][A-Z0-9_]*|process)$"))
+'''
+unless.html = '''
+(call_expression function: (_) @makes_safe
+  (#match? @makes_safe "(?i)(sanitiz|purif|escape|safe|createHTML)\\w*(\\.\\w+)*$")
+  (#not-match? @makes_safe "(?i)un_?(sanitiz|escape|safe)"))
+(call_expression
+  function: (member_expression property: (property_identifier) @replace)
+  arguments: (arguments . (_) @less_than)
+  (#any-of? @replace "replace" "replaceAll")
+  (#match? @less_than "^(/</|['\"]<['\"]$)"))
+'''
+unless.file = '''
+(variable_declarator name: (identifier) @same.html value: (_) @value
+  (#match? @value "(?i)(sanitiz|purif|escape|safe|createHTML)\\w*(\\.\\w+)*\\(")
+  (#not-match? @value "(?i)un_?(sanitiz|escape|safe)"))
+(lexical_declaration kind: "const" (variable_declarator
+  name: (identifier) @same.html
+  value: [(string) (template_string)] @value)
+  (#not-match? @value "\\$\\{"))
 '''

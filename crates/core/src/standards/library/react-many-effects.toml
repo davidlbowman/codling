@@ -1,12 +1,85 @@
 intent = "Effects do not trigger each other in ways nobody can follow. Ones that belong together are in a custom hook."
-ban = ["more-than-3-effects"]
+ban = ["effect-triggers-effect", "effect-triggers-through-function"]
 
-[find.more-than-3-effects]
+# An effect that depends on state which an earlier effect of the same component sets.
+[find.effect-triggers-effect]
 languages = ["javascript", "typescript", "tsx"]
-allowed_per_function = 3
 query = '''
-(call_expression function: [
-  (identifier) @name
-  (member_expression property: (property_identifier) @name)
-] (#eq? @name "useEffect")) @here
+(expression_statement (call_expression
+  function: [
+    (identifier) @name
+    (member_expression property: (property_identifier) @name)
+  ]
+  arguments: (arguments (_) . (array) @dependencies)) @here @same.effect
+  (#match? @name "^use(Layout|Insertion)?Effect$"))
+'''
+inside = '''
+(statement_block
+  (expression_statement (call_expression function: [
+    (identifier) @effect
+    (member_expression property: (property_identifier) @effect)
+  ]) @earlier)
+  (expression_statement (call_expression) @same.effect)
+  (#match? @effect "^use(Layout|Insertion)?Effect$")) @here @component
+'''
+contains.earlier = '(identifier) @same.set'
+contains.dependencies = '(identifier) @same.state'
+contains.component = '''
+(variable_declarator
+  name: (array_pattern . (identifier) @same.state . (identifier) @same.set)
+  value: (call_expression function: [
+    (identifier) @hook
+    (member_expression property: (property_identifier) @hook)
+  ])
+  (#match? @hook "^use[A-Z]"))
+'''
+
+# The same, when the earlier effect calls a function next to it that sets the state.
+[find.effect-triggers-through-function]
+languages = ["javascript", "typescript", "tsx"]
+query = '''
+(expression_statement (call_expression
+  function: [
+    (identifier) @name
+    (member_expression property: (property_identifier) @name)
+  ]
+  arguments: (arguments (_) . (array) @dependencies)) @here @same.effect
+  (#match? @name "^use(Layout|Insertion)?Effect$"))
+'''
+inside = '''
+(statement_block
+  (expression_statement (call_expression function: [
+    (identifier) @effect
+    (member_expression property: (property_identifier) @effect)
+  ]) @earlier)
+  (expression_statement (call_expression) @same.effect)
+  (#match? @effect "^use(Layout|Insertion)?Effect$")) @here @component @functions
+'''
+contains.earlier = '(identifier) @same.function'
+contains.dependencies = '(identifier) @same.state'
+contains.component = '''
+(variable_declarator
+  name: (array_pattern . (identifier) @same.state . (identifier) @same.set)
+  value: (call_expression function: [
+    (identifier) @hook
+    (member_expression property: (property_identifier) @hook)
+  ])
+  (#match? @hook "^use[A-Z]"))
+'''
+contains.functions = '''
+(variable_declarator
+  name: (identifier) @same.function
+  value: (arrow_function body: [
+    (call_expression function: (identifier) @same.set)
+    (statement_block (expression_statement (call_expression function: (identifier) @same.set)))
+  ]))
+(variable_declarator
+  name: (identifier) @same.function
+  value: (call_expression arguments: (arguments . (arrow_function body: [
+    (call_expression function: (identifier) @same.set)
+    (statement_block (expression_statement (call_expression function: (identifier) @same.set)))
+  ]))))
+(function_declaration
+  name: (identifier) @same.function
+  body: (statement_block (expression_statement (call_expression function: (identifier) @same.set))))
 '''

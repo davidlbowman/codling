@@ -1,10 +1,49 @@
 intent = "When something that cannot happen does, the message says what was assumed. Only locks are left out."
-ban = ["unwrap"]
+ban = ["unwrap", "unwrap-in-macro", "unwrap-by-name", "empty-message"]
 
 [find.unwrap]
 languages = ["rust", "rattle"]
 query = '''
-(call_expression function: (field_expression
-  value: (_) @value (#not-match? @value "[.](lock|read|write|into_inner)[(][)]$")
-  field: (field_identifier) @name (#eq? @name "unwrap"))) @here
+(call_expression
+  function: (field_expression
+    value: (_) @value (#not-match? @value "[.](lock|read|write|into_inner)[(][)]$")
+    field: (field_identifier) @name (#any-of? @name "unwrap" "unwrap_err"))
+  arguments: (arguments) @none (#match? @none "^[(]\\s*[)]$")) @here
+'''
+
+# The code given to a macro is only a list of words.
+[find.unwrap-in-macro]
+languages = ["rust", "rattle"]
+query = '''
+(token_tree
+  [(identifier) (metavariable) (self)] . "."
+  . (identifier) @here (#any-of? @here "unwrap" "unwrap_err")
+  . (token_tree) @none (#eq? @none "()"))
+
+(token_tree
+  (identifier) @before (#not-any-of? @before "lock" "read" "write" "into_inner")
+  . (token_tree) . "."
+  . (identifier) @here (#any-of? @here "unwrap" "unwrap_err")
+  . (token_tree) @none (#eq? @none "()"))
+'''
+
+[find.unwrap-by-name]
+languages = ["rust", "rattle"]
+query = '''
+(scoped_identifier
+  path: (_) @type (#match? @type "(^|::)(Option|Result)(::<.*>)?$")
+  name: (identifier) @name (#any-of? @name "unwrap" "unwrap_err")) @here
+'''
+
+[find.empty-message]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression
+  function: (field_expression
+    field: (field_identifier) @name (#any-of? @name "expect" "expect_err"))
+  arguments: (arguments . (string_literal) @text (#match? @text "^\"\\s*\"$"))) @here
+
+(macro_invocation
+  macro: (_) @name (#match? @name "^((std|core)::)?(panic|unreachable)$")
+  (token_tree) @text (#match? @text "^.\\s*(\"\\s*\")?\\s*.$")) @here
 '''

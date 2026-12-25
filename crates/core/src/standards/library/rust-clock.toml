@@ -1,15 +1,47 @@
 # Enforced by datafusion, deno, nushell, polkadot-sdk and zed, each in their own way.
 intent = "Nothing but <home> reads the clock or sleeps, so everything else can be tested at any time."
 except = ["<home>"]
+# Taking an `Instant` from the caller is fine, so what counts is where it comes from.
 ban = [
-    "std::time::Instant",
-    "std::time::SystemTime",
-    "std::thread::sleep",
-    "tokio::time::sleep",
-    "tokio::time::Instant",
+    "elapsed",
+    "async_io::Timer::after",
+    "async_io::Timer::at",
+    "async_io::Timer::interval",
+    "async_std::task::sleep",
     "chrono::Local::now",
     "chrono::Utc::now",
+    "coarsetime::Instant::now",
+    "futures_timer::Delay::new",
     "jiff::Timestamp::now",
     "jiff::Zoned::now",
+    "quanta::Instant::now",
+    "smol::Timer::after",
+    "smol::Timer::at",
+    "smol::Timer::interval",
+    "std::thread::park_timeout",
+    "std::thread::sleep",
+    "std::time::Instant::now",
+    "std::time::SystemTime::now",
+    "time::OffsetDateTime::now_local",
     "time::OffsetDateTime::now_utc",
+    "time::UtcDateTime::now",
+    "tokio::time::Instant::now",
+    "tokio::time::interval",
+    "tokio::time::interval_at",
+    "tokio::time::sleep",
+    "tokio::time::sleep_until",
+    "web_time::Instant::now",
+    "web_time::SystemTime::now",
 ]
+
+# `Instant::elapsed` and `SystemTime::elapsed` ask what time it is now.
+[find.elapsed]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression
+  function: (field_expression field: (field_identifier) @here (#eq? @here "elapsed"))
+  arguments: (arguments) @none (#eq? @none "()"))
+
+(token_tree "." . (identifier) @here (#eq? @here "elapsed")
+  . (token_tree) @none (#eq? @none "()"))
+'''

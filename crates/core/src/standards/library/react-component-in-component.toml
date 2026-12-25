@@ -1,23 +1,91 @@
 intent = "A component keeps its state. One declared inside another is new on every render, so it is moved out and gets props."
-ban = ["nested-component"]
+ban = ["nested-component", "nested-wrapper"]
 
+# Something with a capital letter that makes elements, or a function that is passed where a
+# library takes a component.
 [find.nested-component]
 languages = ["javascript", "tsx"]
 query = '''
 ([
-  (function_declaration name: (identifier) @name body: (statement_block (return_statement
-    [(jsx_element) (jsx_self_closing_element) (parenthesized_expression [(jsx_element) (jsx_self_closing_element)])])))
-  (variable_declarator name: (identifier) @name value: (arrow_function body:
-    [(jsx_element) (jsx_self_closing_element) (parenthesized_expression [(jsx_element) (jsx_self_closing_element)])]))
-  (variable_declarator name: (identifier) @name value: (arrow_function body: (statement_block (return_statement
-    [(jsx_element) (jsx_self_closing_element) (parenthesized_expression [(jsx_element) (jsx_self_closing_element)])]))))
-] @here
-(#match? @name "^[A-Z]"))
+  (function_declaration name: (identifier) @name)
+  (class_declaration name: (_) @name)
+  (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression) (class)])
+  (variable_declarator name: (identifier) @name value: (call_expression
+    function: [(identifier) @keeps (member_expression property: (property_identifier) @keeps)]
+    arguments: (arguments . [(arrow_function) (function_expression)]))
+    (#eq? @keeps "useCallback"))
+  (return_statement (function_expression name: (identifier) @name))
+  (return_statement (object (pair
+    key: (property_identifier) @name
+    value: [(arrow_function) (function_expression)])))
+] @here (#match? @name "^[A-Z]"))
+((jsx_attribute
+  (property_identifier) @prop
+  (jsx_expression [(arrow_function) (function_expression)])) @here
+  (#match? @prop "(^c|C)omponent$"))
+((jsx_attribute
+  (property_identifier) @prop
+  (jsx_expression (object [
+    (pair value: [(arrow_function) (function_expression)])
+    (method_definition)
+  ] @here)))
+  (#eq? @prop "components"))
+((pair
+  key: (property_identifier) @prop
+  value: (object [
+    (pair value: [(arrow_function) (function_expression)])
+    (method_definition)
+  ] @here))
+  (#eq? @prop "components"))
+((variable_declarator
+  name: (identifier) @prop
+  value: (object [
+    (pair value: [(arrow_function) (function_expression)])
+    (method_definition)
+  ] @here))
+  (#match? @prop "(^c|C)omponents$"))
 '''
 inside = '''
 ([
   (function_declaration name: (identifier) @name)
-  (variable_declarator name: (identifier) @name value: (arrow_function))
-] @here
-(#match? @name "^[A-Z]"))
+  (function_expression name: (identifier) @name)
+  (variable_declarator name: (identifier) @name value: [
+    (arrow_function)
+    (function_expression)
+    (call_expression arguments: (arguments [(arrow_function) (function_expression)]))
+  ])
+] @here (#match? @name "^([A-Z]|use[A-Z])"))
+(class_declaration body: (class_body (method_definition name: (property_identifier) @name) @here)
+  (#eq? @name "render"))
+'''
+contains.here = '''
+[(jsx_opening_element) (jsx_self_closing_element)] @element
+(call_expression function: [
+    (identifier) @create
+    (member_expression object: (identifier) @react property: (property_identifier) @create)
+  ]
+  (#eq? @react "React")
+  (#eq? @create "createElement"))
+'''
+
+# Each of these makes a new component every time it is called.
+[find.nested-wrapper]
+languages = ["javascript", "tsx"]
+query = '''
+(variable_declarator name: (identifier) @name value: (call_expression function: (_) @makes)
+  (#match? @name "^[A-Z]")
+  (#match? @makes "^((React\\.)?(memo|forwardRef|lazy)|observer|dynamic|loadable|styled\\b[\\s\\S]*|with[A-Z]\\w*)$")) @here
+'''
+inside = '''
+([
+  (function_declaration name: (identifier) @name)
+  (function_expression name: (identifier) @name)
+  (variable_declarator name: (identifier) @name value: [
+    (arrow_function)
+    (function_expression)
+    (call_expression arguments: (arguments [(arrow_function) (function_expression)]))
+  ])
+] @here (#match? @name "^([A-Z]|use[A-Z])"))
+(class_declaration body: (class_body (method_definition name: (property_identifier) @name) @here)
+  (#eq? @name "render"))
 '''

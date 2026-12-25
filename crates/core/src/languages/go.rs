@@ -1,6 +1,7 @@
 use super::Reach;
 use super::rules::{
     ImportStyle, Rules, as_written, grammar_says, never_a_test, no_cycles, no_field,
+    no_renamed_imports,
 };
 use super::syntax::{own_name, text_lossy};
 use tree_sitter::Node;
@@ -37,6 +38,7 @@ pub(super) const RULES: Rules = Rules {
     reach,
     is_shared_name: grammar_says,
     import_kinds: &["import_declaration"],
+    renamed_imports: no_renamed_imports,
     library: &[],
     names: None,
     // Go forbids import cycles.

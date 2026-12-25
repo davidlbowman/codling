@@ -1,14 +1,164 @@
 intent = "Races, errors, loading and caching are handled in one place, by a framework or a data library."
-ban = ["fetch-in-effect"]
+ban = ["fetch-in-effect", "client-in-effect", "loads-in-effect", "loads-through-function"]
 
 [find.fetch-in-effect]
 languages = ["javascript", "typescript", "tsx"]
 query = '''
-(call_expression function: (identifier) @name (#eq? @name "fetch")) @here
-'''
-inside = '''
 (call_expression function: [
   (identifier) @name
   (member_expression property: (property_identifier) @name)
-] (#eq? @name "useEffect")) @here
+] (#match? @name "^use(Layout)?Effect$")) @here
+'''
+# Sending something is not loading it.
+contains.here = '''
+(call_expression function: (identifier) @name arguments: (arguments) @sent
+  (#eq? @name "fetch")
+  (#not-match? @sent "method: *['\"](POST|PUT|PATCH|DELETE)"))
+(call_expression function: (member_expression object: (identifier) @global property: (property_identifier) @name)
+  arguments: (arguments) @sent
+  (#any-of? @global "window" "globalThis" "self")
+  (#eq? @name "fetch")
+  (#not-match? @sent "method: *['\"](POST|PUT|PATCH|DELETE)"))
+(new_expression constructor: (identifier) @name (#eq? @name "XMLHttpRequest"))
+(call_expression function: (member_expression object: (identifier) @jquery property: (property_identifier) @name)
+  (#any-of? @jquery "$" "jQuery")
+  (#any-of? @name "ajax" "get" "getJSON"))
+'''
+
+# A name that the file imports from such a library, or a client it makes with one.
+# The grammar reads `await get<Type>()` as a call of `await get`.
+[find.client-in-effect]
+languages = ["javascript", "typescript", "tsx"]
+query = '''
+(call_expression function: [
+  (identifier) @name
+  (member_expression property: (property_identifier) @name)
+] (#match? @name "^use(Layout)?Effect$")) @here
+'''
+inside = '''
+(program (import_statement
+  (import_clause [
+    (identifier) @same.client
+    (named_imports (import_specifier name: (identifier) @same.client !alias))
+    (named_imports (import_specifier alias: (identifier) @same.client))
+  ])
+  source: (string (string_fragment) @library))
+  (#any-of? @library "axios" "redaxios" "ky" "ky-universal" "ofetch" "wretch" "superagent" "graphql-request" "cross-fetch" "isomorphic-fetch" "unfetch" "isomorphic-unfetch")) @here
+(program
+  (import_statement
+    (import_clause (identifier) @same.library)
+    source: (string (string_fragment) @library))
+  [
+    (lexical_declaration (variable_declarator name: (identifier) @same.client value: (call_expression
+      function: (member_expression object: (identifier) @same.library property: (property_identifier) @makes))))
+    (export_statement (lexical_declaration (variable_declarator name: (identifier) @same.client value: (call_expression
+      function: (member_expression object: (identifier) @same.library property: (property_identifier) @makes)))))
+  ]
+  (#any-of? @library "axios" "redaxios" "ky" "ky-universal" "ofetch" "wretch")
+  (#any-of? @makes "create" "extend")) @here
+(program [
+    (lexical_declaration (variable_declarator name: (identifier) @same.client value: [
+      (call_expression function: (identifier) @makes)
+      (new_expression constructor: (identifier) @makes)
+    ]))
+    (export_statement (lexical_declaration (variable_declarator name: (identifier) @same.client value: [
+      (call_expression function: (identifier) @makes)
+      (new_expression constructor: (identifier) @makes)
+    ])))
+  ]
+  (#any-of? @makes "createClient" "createBrowserClient" "GraphQLClient" "ApolloClient")) @here
+'''
+contains.here = '''
+(call_expression function: [(identifier) @same.client (await_expression (identifier) @same.client)])
+(call_expression function: [
+    (member_expression object: (identifier) @same.client property: (property_identifier) @reads)
+    (await_expression (member_expression object: (identifier) @same.client property: (property_identifier) @reads))
+  ]
+  (#any-of? @reads "get" "head" "request" "query" "from" "rpc" "url"))
+'''
+
+# An effect that sets state and waits for a function that is called like one that reads,
+# such as loadTeam or api.members.list. Which of those use the network is not in the code.
+[find.loads-in-effect]
+languages = ["javascript", "typescript", "tsx"]
+query = '''
+(call_expression function: [
+  (identifier) @name
+  (member_expression property: (property_identifier) @name)
+] (#match? @name "^use(Layout)?Effect$")) @here @effect
+'''
+inside = '''
+(statement_block
+  (lexical_declaration (variable_declarator
+    name: (array_pattern (identifier) @same.set .)
+    value: (call_expression function: [
+      (identifier) @hook
+      (member_expression property: (property_identifier) @hook)
+    ])))
+  (#match? @hook "^use[A-Z]")) @here
+'''
+contains.effect = '(identifier) @same.set'
+contains.here = '''
+([
+  (await_expression [
+    (call_expression function: (_) @reads)
+    (member_expression object: (parenthesized_expression (await_expression (call_expression function: (_) @reads))))
+    (call_expression
+      function: (member_expression) @all
+      arguments: (arguments (array (call_expression function: (_) @reads))))
+  ])
+  (call_expression function: (await_expression (_) @reads))
+  (call_expression function: (member_expression
+    object: (call_expression function: (_) @reads)
+    property: (property_identifier) @then))
+] (#eq? @then "then")
+  (#match? @all "^Promise\\.all(Settled)?$")
+  (#match? @reads "(^|\\.)(fetch|load|get|list|search|find|query|request|select)([A-Z]\\w*)?$")
+  (#not-match? @reads "^(navigator|document|window|chrome|browser|caches|indexedDB|crypto)\\b|[sS]torage\\.|\\.getItem$"))
+'''
+
+# The same, when all of that is in a function next to the effect that it calls.
+[find.loads-through-function]
+languages = ["javascript", "typescript", "tsx"]
+query = '''
+(call_expression function: [
+  (identifier) @name
+  (member_expression property: (property_identifier) @name)
+] (#match? @name "^use(Layout)?Effect$")) @here
+'''
+inside = '''
+(statement_block
+  (lexical_declaration (variable_declarator
+    name: (array_pattern (identifier) @same.set .)
+    value: (call_expression function: [
+      (identifier) @hook
+      (member_expression property: (property_identifier) @hook)
+    ])))
+  [
+    (lexical_declaration (variable_declarator
+      name: (identifier) @same.load
+      value: [(arrow_function) (function_expression) (call_expression)] @function @body))
+    (function_declaration name: (identifier) @same.load) @function @body
+  ]
+  (#match? @hook "^use[A-Z]")) @here
+'''
+contains.here = '(call_expression function: (identifier) @same.load)'
+contains.function = '(identifier) @same.set'
+contains.body = '''
+([
+  (await_expression [
+    (call_expression function: (_) @reads)
+    (member_expression object: (parenthesized_expression (await_expression (call_expression function: (_) @reads))))
+    (call_expression
+      function: (member_expression) @all
+      arguments: (arguments (array (call_expression function: (_) @reads))))
+  ])
+  (call_expression function: (await_expression (_) @reads))
+  (call_expression function: (member_expression
+    object: (call_expression function: (_) @reads)
+    property: (property_identifier) @then))
+] (#eq? @then "then")
+  (#match? @all "^Promise\\.all(Settled)?$")
+  (#match? @reads "(^|\\.)(fetch|load|get|list|search|find|query|request|select)([A-Z]\\w*)?$")
+  (#not-match? @reads "^(navigator|document|window|chrome|browser|caches|indexedDB|crypto)\\b|[sS]torage\\.|\\.getItem$"))
 '''

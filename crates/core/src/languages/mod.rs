@@ -18,7 +18,7 @@ mod syntax;
 pub(crate) use names::{Name, NameRules, Outline, Scope};
 pub use reach::Reach;
 pub use rules::Import;
-pub(crate) use rules::{ImportStyle, Rules};
+pub(crate) use rules::{ImportStyle, RenamedImports, Rules};
 pub(crate) use syntax::{bytes, first_line, is_comment, text, text_lossy};
 
 use serde::{Deserialize, Serialize};

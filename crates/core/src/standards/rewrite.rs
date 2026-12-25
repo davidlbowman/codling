@@ -1,7 +1,7 @@
 //! Moves old code to the chosen way without an agent. The same code always gives
 //! the same result, and code that would no longer parse is left alone.
 
-use super::pattern::{Match, Pattern};
+use super::pattern::{File, Match, Pattern};
 use super::standard::{Finder, Standard, Way};
 use crate::Language;
 use crate::source::parse;
@@ -99,15 +99,16 @@ fn rewrite_way(way: &Way, language: Language, source: &str) -> Option<(String, u
         return None;
     };
     let count = |tree: &Tree, text: &str| {
-        let found = pattern.find(tree.root_node(), language, text.as_bytes());
-        found.len()
+        let file = File::new(tree.root_node(), language, text.as_bytes());
+        pattern.find(&file).len()
     };
     let mut text = source.to_string();
     let mut tree = parse(language, text.as_bytes())?;
     let at_start = count(&tree, &text);
     let mut left = at_start;
     for _ in 0..MOST_ROUNDS {
-        let found = pattern.find(tree.root_node(), language, text.as_bytes());
+        let file = File::new(tree.root_node(), language, text.as_bytes());
+        let found = pattern.find(&file);
         let mut new = replace_outermost(&text, &found, rewrite);
         if let Some(import) = &rewrite.import {
             new = with_import(new, import, language)?;

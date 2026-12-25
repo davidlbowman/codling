@@ -33,9 +33,11 @@ We thought about looking for the claimed bugs in the history of many repos, and 
 
 | What | How we know | Date |
 | --- | --- | --- |
-| Our 30 rules find about half of what their sentences promise: 51% on `dev` and 36% on `test`. Of what they report, 76% and 67% is right | [Measured](../dev/evals/rules/baseline.json) on 600 lines | 2026-12-24 |
+| Our 30 rules found 36% of what their sentences promise on `test`, and 67% of what they reported was right. Agents that only saw `dev` improved them to 61% and 91% | [Measured](../dev/evals/rules/baseline.json) on 600 lines | 2026-12-24 |
 | The labels are the opinion of agents, one for each group. For Rust they had read `CLAUDE.md`, which names many of our rules, so those scores may flatter us | Seen | 2026-12-24 |
-| Rules that allow a job in one place name one or two libraries and miss all others. `rust-processes` and `rust-http` find nothing on `test`, which uses other libraries | Measured, 23 lines | 2026-12-24 |
+| Rules that allow a job in one place named one or two libraries and missed all others. `rust-processes` and `rust-http` found nothing on `test`, which uses other libraries. Now they find 62% and 40% | Measured, 23 lines | 2026-12-24 |
+| Scores on code that was used for improving say too much: the React and TypeScript rules reach 100% there, and about 80% on code that nobody looked at | Measured | 2026-12-24 |
+| Before that, `NOTES.md` told the agent that improved the React and TypeScript rules about a few hidden cases, so their score is a little too good. `NOTES.md` must not describe `test` | Seen | 2026-12-24 |
 | Rules about one named thing, such as `unsafe` or `allow`, find nearly all of it. Rules about meaning, such as the order of a hash map or state that changes together, find almost nothing | Measured, few lines each | 2026-12-24 |
 
 ## Experiments
@@ -54,6 +56,8 @@ We thought about looking for the claimed bugs in the history of many repos, and 
 
 | What | How we know | Date |
 | --- | --- | --- |
+| Join all tree-sitter queries of a language into one. Each query alone goes through every file again. 27 standards took 19.5 seconds of CPU, and 7.7 joined, with the same 1,228 places | Measured | 2026-12-24 |
+| Getting queries ready costs more than searching a small codebase, about 2 seconds of CPU for 27 standards. Now it happens side by side | Measured, on a busy computer | 2026-12-24 |
 | Asking tree-sitter for the parent of a node searches from the top of the tree. Pass it along instead | Measured | 2026-12-24 |
 | Cargo cannot tell two versions of a package apart, so each needs its own target directory, or lints answer for the wrong one | Seen, and a test holds it | 2026-12-24 |
 | Git on Windows cannot read the full paths that Rust makes. Ask git for them | Seen, in CI | 2026-12-24 |

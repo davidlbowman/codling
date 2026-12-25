@@ -1,12 +1,50 @@
 intent = "State that changes together cannot disagree. It is grouped in useReducer or a custom hook."
-ban = ["more-than-5-states"]
+ban = ["states-set-together"]
 
-[find.more-than-5-states]
+# A useState whose setter is called side by side with that of an earlier one.
+[find.states-set-together]
 languages = ["javascript", "typescript", "tsx"]
-allowed_per_function = 5
 query = '''
-(call_expression function: [
-  (identifier) @name
-  (member_expression property: (property_identifier) @name)
-] (#eq? @name "useState")) @here
+(lexical_declaration (variable_declarator
+  name: (array_pattern (identifier) @same.second .)
+  value: (call_expression function: [
+    (identifier) @hook
+    (member_expression property: (property_identifier) @hook)
+  ]))
+  (#eq? @hook "useState")) @here
+'''
+inside = '''
+(statement_block
+  (lexical_declaration (variable_declarator
+    name: (array_pattern (identifier) @same.first .)
+    value: (call_expression function: [
+      (identifier) @hook
+      (member_expression property: (property_identifier) @hook)
+    ])))
+  (lexical_declaration (variable_declarator name: (array_pattern (identifier) @same.second .)))
+  (#eq? @hook "useState")) @here @component
+'''
+contains.component = '''
+[
+  (statement_block
+    (expression_statement (call_expression function: (identifier) @same.first))
+    (expression_statement (call_expression function: (identifier) @same.second)))
+  (statement_block
+    (expression_statement (call_expression function: (identifier) @same.second))
+    (expression_statement (call_expression function: (identifier) @same.first)))
+  (statement_block
+    (expression_statement (call_expression function: (identifier) @same.first))
+    (try_statement body: (statement_block
+      (expression_statement (call_expression function: (identifier) @same.second)))))
+  (statement_block
+    (expression_statement (call_expression function: (identifier) @same.second))
+    (try_statement body: (statement_block
+      (expression_statement (call_expression function: (identifier) @same.first)))))
+  (sequence_expression
+    (call_expression function: (identifier) @same.first)
+    (call_expression function: (identifier) @same.second))
+  (sequence_expression
+    (call_expression function: (identifier) @same.second)
+    (call_expression function: (identifier) @same.first))
+]
 '''

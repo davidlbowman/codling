@@ -1,3 +1,26 @@
 # Enforced by axum, biome, cargo, influxdb, oxc, rolldown, ruff, rust-analyzer, uv, vello and zed, each in their own way.
 intent = "What is on the main branch is finished."
-ban = ["std::dbg!", "std::todo!", "std::unimplemented!"]
+ban = ["std::dbg!", "std::todo!", "std::unimplemented!", "says-unfinished", "fixme"]
+
+# `panic!("not implemented yet")`, and the `expect("TODO: ..")` that editors fill in.
+[find.says-unfinished]
+languages = ["rust", "rattle"]
+query = '''
+(macro_invocation
+  macro: (_) @name
+  (#match? @name "^((std|core)::)?(panic|unreachable|println|eprintln|print|eprint)$")
+  (token_tree . (string_literal) @text)
+  (#match? @text "^\"((TODO|FIXME|XXX)\\b|[Nn]ot (yet )?implemented( yet)?[.!]?\"|[Uu]nimplemented[.!]?\")")) @here
+
+(call_expression
+  function: (field_expression
+    field: (field_identifier) @name (#any-of? @name "expect" "expect_err"))
+  arguments: (arguments . (string_literal) @text (#match? @text "^\"(TODO|FIXME|XXX)\\b"))) @here
+'''
+
+[find.fixme]
+languages = ["rust", "rattle"]
+query = '''
+([(line_comment) (block_comment)] @here
+(#match? @here "^/[/*][/*!]*\\s*(FIXME|XXX)\\b"))
+'''

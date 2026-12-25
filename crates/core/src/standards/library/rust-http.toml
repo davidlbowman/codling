@@ -1,3 +1,123 @@
 intent = "Nothing but <home> calls other services, so timeouts, retries and errors are handled once."
 except = ["<home>"]
-ban = ["isahc::*", "reqwest::*", "surf::*", "ureq::*"]
+# Types such as `reqwest::Error` can go anywhere. What counts is where a call is made,
+# or the client for it. Some names are from older versions.
+ban = [
+    "send",
+    "attohttpc::Session::new",
+    "attohttpc::delete",
+    "attohttpc::get",
+    "attohttpc::head",
+    "attohttpc::options",
+    "attohttpc::patch",
+    "attohttpc::post",
+    "attohttpc::put",
+    "attohttpc::trace",
+    "awc::Client::builder",
+    "awc::Client::default",
+    "awc::Client::new",
+    "curl::easy::Easy2::new",
+    "curl::easy::Easy::new",
+    "curl::multi::Multi::new",
+    "gloo_net::http::Request::delete",
+    "gloo_net::http::Request::get",
+    "gloo_net::http::Request::patch",
+    "gloo_net::http::Request::post",
+    "gloo_net::http::Request::put",
+    "hyper::Client::builder",
+    "hyper::Client::new",
+    "hyper::client::conn::http1::handshake",
+    "hyper::client::conn::http2::handshake",
+    "hyper_util::client::legacy::Client::builder",
+    "isahc::HttpClient::builder",
+    "isahc::HttpClient::new",
+    "isahc::delete",
+    "isahc::delete_async",
+    "isahc::get",
+    "isahc::get_async",
+    "isahc::head",
+    "isahc::head_async",
+    "isahc::post",
+    "isahc::post_async",
+    "isahc::put",
+    "isahc::put_async",
+    "isahc::send",
+    "isahc::send_async",
+    "minreq::Request::new",
+    "minreq::delete",
+    "minreq::get",
+    "minreq::head",
+    "minreq::patch",
+    "minreq::post",
+    "minreq::put",
+    "reqwest::Client::builder",
+    "reqwest::Client::default",
+    "reqwest::Client::new",
+    "reqwest::ClientBuilder::new",
+    "reqwest::blocking::Client::builder",
+    "reqwest::blocking::Client::default",
+    "reqwest::blocking::Client::new",
+    "reqwest::blocking::ClientBuilder::new",
+    "reqwest::blocking::get",
+    "reqwest::get",
+    "reqwest_middleware::ClientBuilder::new",
+    "std::net::TcpStream::connect",
+    "std::net::TcpStream::connect_timeout",
+    "std::os::unix::net::UnixStream::connect",
+    "surf::Client::new",
+    "surf::Config::new",
+    "surf::client",
+    "surf::connect",
+    "surf::delete",
+    "surf::get",
+    "surf::head",
+    "surf::options",
+    "surf::patch",
+    "surf::post",
+    "surf::put",
+    "surf::trace",
+    "tokio::net::TcpStream::connect",
+    "tokio::net::UnixStream::connect",
+    "tokio_tungstenite::client_async",
+    "tokio_tungstenite::connect_async",
+    "tonic::transport::Channel::builder",
+    "tonic::transport::Channel::from_shared",
+    "tonic::transport::Channel::from_static",
+    "tonic::transport::Endpoint::from_shared",
+    "tonic::transport::Endpoint::from_static",
+    "tonic::transport::Endpoint::new",
+    "tungstenite::client",
+    "tungstenite::connect",
+    "ureq::Agent::new",
+    "ureq::Agent::new_with_config",
+    "ureq::Agent::new_with_defaults",
+    "ureq::AgentBuilder::new",
+    "ureq::agent",
+    "ureq::delete",
+    "ureq::get",
+    "ureq::head",
+    "ureq::patch",
+    "ureq::post",
+    "ureq::put",
+    "ureq::request",
+    "ureq::request_url",
+    "ureq::run",
+]
+
+# A request that is built in steps, such as `client.get(url).json(&body).send().await?`
+# and `agent.get(url).call()?`.
+[find.send]
+languages = ["rust", "rattle"]
+query = '''
+([
+  (await_expression (call_expression
+    function: (field_expression field: (field_identifier) @here)
+    arguments: (arguments) @none))
+  (try_expression (call_expression
+    function: (field_expression
+      value: (call_expression) @request (#match? @request "[.](get|post|put|patch|delete|head|request)[(]")
+      field: (field_identifier) @here)
+    arguments: (arguments) @none))
+]
+(#any-of? @here "send" "call") (#eq? @none "()"))
+'''

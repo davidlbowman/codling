@@ -1,3 +1,41 @@
 # Enforced by biome, datafusion, oxc, rolldown, ruff, rust-analyzer, typst and uv.
 intent = "Shared data is behind one pointer and one kind of lock, not two."
-ban = ["clippy::rc_buffer", "clippy::rc_mutex"]
+ban = [
+    "clippy::rc_buffer",
+    "clippy::rc_mutex",
+    "clippy::redundant_allocation",
+    "lock-in-lock",
+    "new-lock-in-lock",
+    "new-pointer-to-pointer",
+]
+
+# `Mutex<RefCell<T>>`, and `RefCell<Rc<RefCell<T>>>`.
+[find.lock-in-lock]
+languages = ["rust", "rattle"]
+query = '''
+(generic_type
+  type: (_) @outer
+  type_arguments: (type_arguments . (generic_type) @inner .)
+  (#match? @outer "(^|::)(Mutex|RwLock|RefCell)$")
+  (#match? @inner "^(\\w+::)*((Rc|Arc)<(\\w+::)*)?(Mutex|RwLock|RefCell)<")) @here
+'''
+
+[find.new-lock-in-lock]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression
+  function: (_) @outer
+  arguments: (arguments . (call_expression) @inner .)
+  (#match? @outer "(^|::)(Mutex|RwLock|RefCell)::new$")
+  (#match? @inner "^(\\w+::)*((Rc|Arc)::new[(](\\w+::)*)?(Mutex|RwLock|RefCell)::new[(]")) @here
+'''
+
+[find.new-pointer-to-pointer]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression
+  function: (_) @outer
+  arguments: (arguments . (call_expression function: (_) @inner) .)
+  (#match? @outer "(^|::)(Rc|Arc)::new$")
+  (#match? @inner "(^|::)(Rc|Arc)::(<.*>::)?(new|from|clone)$")) @here
+'''

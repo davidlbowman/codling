@@ -43,6 +43,10 @@ struct FindSource {
     query: String,
     inside: Option<String>,
     #[serde(default)]
+    contains: BTreeMap<String, String>,
+    #[serde(default)]
+    unless: BTreeMap<String, String>,
+    #[serde(default)]
     allowed_per_function: usize,
     rewrite: Option<String>,
     import: Option<String>,
@@ -93,6 +97,14 @@ pub(super) enum Finder {
 }
 
 impl Way {
+    /// What describes the code, if that is how it is found.
+    pub(super) fn pattern(&self) -> Option<&Pattern> {
+        match &self.finder {
+            Finder::Query(pattern, _) => Some(pattern),
+            Finder::Name(_) | Finder::Lint => None,
+        }
+    }
+
     /// Can Codling move it by itself?
     pub fn is_movable(&self) -> bool {
         self.swap.is_some() || matches!(self.finder, Finder::Query(_, Some(_)) | Finder::Lint)
@@ -230,6 +242,8 @@ impl FindSource {
         let source = PatternSource {
             query: &self.query,
             inside: self.inside.as_deref(),
+            contains: &self.contains,
+            unless: &self.unless,
             allowed_per_function: self.allowed_per_function,
             include_tests,
         };

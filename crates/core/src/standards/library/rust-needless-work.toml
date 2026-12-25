@@ -1,4 +1,14 @@
 # Enforced by datafusion, firecracker, nearcore, rustls and turso, in part. A race on
 # Codling found no difference in speed.
 intent = "Nothing is worked out that may not be needed, or stored only to be read once."
-ban = ["clippy::needless_collect", "clippy::or_fun_call"]
+ban = [
+    "clippy::collection_is_never_read",
+    "clippy::double_ended_iterator_last",
+    "clippy::expect_fun_call",
+    "clippy::format_collect",
+    "clippy::format_in_format_args",
+    "clippy::format_push_string",
+    "clippy::needless_collect",
+    "clippy::or_fun_call",
+    "clippy::unnecessary_join",
+]

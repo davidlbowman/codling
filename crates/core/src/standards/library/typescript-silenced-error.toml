@@ -1,8 +1,23 @@
 intent = "No type error is hidden for good. An expected one uses @ts-expect-error with a reason."
-ban = ["ts-ignore"]
+ban = ["ts-ignore", "ts-expect-error-without-reason"]
 
+# TypeScript reads these in the last line of a comment.
 [find.ts-ignore]
 languages = ["typescript", "tsx"]
 query = '''
-((comment) @here (#match? @here "^(//|/\\*)\\s*@ts-(ignore|nocheck)"))
+((comment) @here (#match? @here "^(///?|/\\*([\\s\\S]*\\n)?[\\s*]*)\\s*@ts-(ignore|nocheck)\\b"))
+'''
+
+# The reason may also be in a comment right above. Comments that say the same are one to a
+# query, so a reason above one counts for all of them in the file.
+[find.ts-expect-error-without-reason]
+languages = ["typescript", "tsx"]
+query = '''
+((comment) @here @same.comment (#match? @here "^(///?|/\\*([\\s\\S]*\\n)?[\\s*]*)\\s*@ts-expect-error[\\s:*/.-]*(?i:todo|fixme|ignore)?[\\s:*/.-]*$"))
+'''
+inside = '(program) @here @file'
+unless.file = '''
+((comment) @reason . (comment) @same.comment
+  (#match? @reason "[A-Za-z]{3}")
+  (#not-match? @reason "(?i)@ts-|eslint|biome|oxlint|prettier|todo|fixme"))
 '''

@@ -1,3 +1,49 @@
 # Enforced by oxc, rolldown and zed, in part.
 intent = "No error is thrown away without a word. Where one does not matter, the code says why."
-ban = ["clippy::let_underscore_must_use", "clippy::unused_result_ok"]
+ban = [
+    "clippy::let_underscore_must_use",
+    "clippy::lines_filter_map_ok",
+    "clippy::unused_result_ok",
+    "ignored-arm",
+    "ignored-by-closure",
+    "only-ok-ones",
+    "rust::unused_must_use",
+]
+
+# `Err(_) => {}`, unless there is a comment around it or in it.
+[find.ignored-arm]
+languages = ["rust", "rattle"]
+query = '''
+(match_block ["{" (match_arm)] . (match_arm
+  pattern: (match_pattern . (tuple_struct_pattern type: (_) @type) .) @error
+  value: (_) @nothing) @here . [(match_arm) "}"]
+  (#match? @type "(^|::)Err$") (#match? @error "[(](_\\w*|[.][.])[)]$")
+  (#match? @nothing "^([{]\\s*[}]|[(][)]|continue)$"))
+
+(if_expression
+  condition: (let_condition pattern: (tuple_struct_pattern type: (_) @type) @error)
+  consequence: (block) @nothing
+  (#match? @type "(^|::)Err$") (#match? @error "[(](_\\w*|[.][.])[)]$")
+  (#match? @nothing "^[{]\\s*[}]$")) @here
+'''
+
+# `save().unwrap_or_else(|_| ())`
+[find.ignored-by-closure]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression
+  function: (field_expression field: (field_identifier) @here (#eq? @here "unwrap_or_else"))
+  arguments: (arguments . (closure_expression) @closure .)
+  (#match? @closure "^[|]_\\w*[|]\\s*([{]\\s*[}]|[(][)])$"))
+'''
+
+# `files.filter_map(Result::ok)` goes on as if the others were never there.
+[find.only-ok-ones]
+languages = ["rust", "rattle"]
+query = '''
+(call_expression
+  function: (field_expression
+    field: (field_identifier) @here (#any-of? @here "filter_map" "flat_map" "map_while"))
+  arguments: (arguments . (_) @ok .)
+  (#match? @ok "^((\\w+::)*Result::ok|[|]\\s*(\\w+)\\s*[|]\\s*\\w+[.]ok[(][)])$"))
+'''

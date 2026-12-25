@@ -125,6 +125,8 @@ fn macros_and_built_in_names_have_a_path_too() {
         &[1, 1],
     );
     assert_found("std::println", "fn f() { a!({ println!() }) }", &[1]);
+    // A function can have the name of a type.
+    assert_found("fastrand::*", "fn f() { a!(fastrand::u8(0..9)) }", &[1]);
     assert_found(
         "std::println",
         "macro_rules! println { () => {} }\nfn f() { println!(); }",

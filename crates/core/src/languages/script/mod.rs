@@ -5,7 +5,7 @@ mod imports;
 use super::Reach;
 use super::rules::{ImportStyle, Rules, as_written, grammar_says, never_a_test};
 use super::syntax::own_name;
-use imports::imports;
+use imports::{imports, renamed_imports};
 use tree_sitter::Node;
 
 pub(super) const JAVASCRIPT: Rules = Rules {
@@ -45,6 +45,7 @@ pub(super) const JAVASCRIPT: Rules = Rules {
     reach,
     is_shared_name: grammar_says,
     import_kinds: &["import_statement"],
+    renamed_imports,
     library: &[],
     names: None,
     imports: |root, source| imports(root, false, source),

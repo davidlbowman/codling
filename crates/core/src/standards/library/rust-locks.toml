@@ -1,3 +1,51 @@
 # Enforced by axum, rolldown and turso, in part.
 intent = "No lock is held while waiting for something else, because that can stop everything."
-ban = ["clippy::await_holding_lock", "clippy::await_holding_refcell_ref"]
+ban = [
+    "clippy::await_holding_lock",
+    "clippy::await_holding_refcell_ref",
+    "another-lock",
+    "wait-under-lock",
+]
+
+# `let a = x.lock().unwrap();` and right after it `let b = y.lock().unwrap();`
+[find.another-lock]
+languages = ["rust", "rattle"]
+query = '''
+(block
+  (let_declaration pattern: (_) @one value: (_) @first)
+  . (let_declaration pattern: (_) @other value: (_) @second) @here
+  (#not-eq? @one "_") (#not-eq? @other "_")
+  (#match? @first "[.]lock[(][)]\\s*([.](unwrap|expect|unwrap_or_else)[(][^()]*[)]|[.]await)?$")
+  (#match? @second "[.]lock[(][)]\\s*([.](unwrap|expect|unwrap_or_else)[(][^()]*[)]|[.]await)?$"))
+'''
+
+# A sleep, `join()` or `recv()` in what comes after `let a = x.lock().unwrap();`, unless
+# there is a `drop(..)` before it. Also one in the body of `while let Some(job) =
+# jobs.lock().unwrap().pop() { .. }`, because the lock is held until the body ends.
+[find.wait-under-lock]
+languages = ["rust", "rattle"]
+inside = '''
+(block
+  (let_declaration pattern: (_) @one value: (_) @lock)
+  . (_)* @between . (_) @here
+  (#not-eq? @one "_")
+  (#match? @lock "[.](lock[(][)]|(lock|read|write)[(][)]\\s*([.](unwrap|expect|unwrap_or_else)[(][^()]*[)]|[.]await))$")
+  (#not-match? @lock "std(in|out|err)[(][)]")
+  (#not-match? @between "\\bdrop[(]") (#not-match? @here "\\b(drop|spawn\\w*)[(]"))
+
+([
+  (while_expression condition: (let_condition value: (_) @lock) body: (_) @here)
+  (if_expression condition: (let_condition value: (_) @lock) consequence: (_) @here)
+  (match_expression value: (_) @lock body: (_) @here)
+  (for_expression value: (_) @lock body: (_) @here)
+]
+  (#match? @lock "[.](lock|read|write)[(][)]\\s*[.](unwrap|expect|unwrap_or_else)[(]")
+  (#not-match? @lock "[{]") (#not-match? @here "\\bspawn\\w*[(]"))
+'''
+query = '''
+(call_expression function: (_) @name (#match? @name "(^|::)(sleep|sleep_until|park)$")) @here
+
+(call_expression
+  function: (field_expression field: (field_identifier) @name (#any-of? @name "join" "recv"))
+  arguments: (arguments) @none (#eq? @none "()")) @here
+'''

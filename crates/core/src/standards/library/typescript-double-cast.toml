@@ -1,8 +1,102 @@
 intent = "A type is only what we checked. No cast turns any type into any other."
-ban = ["as-unknown-as"]
+ban = ["as-unknown-as", "angle-bracket-casts", "as-alias-as", "cast-of-unknown-variable", "cast-to-what-caller-wants"]
 
+# The mark is on the type it ends up with, because the value can start many lines above.
 [find.as-unknown-as]
 languages = ["typescript", "tsx"]
 query = '''
-(as_expression (as_expression (_) (predefined_type) @type) (#eq? @type "unknown")) @here
+(as_expression [
+    (as_expression (_) . (_) @through)
+    (parenthesized_expression (as_expression (_) . (_) @through))
+  ] . (_) @here
+  (#match? @through "^(unknown|any|never|object|\\{\\})$")
+  (#not-any-of? @here "unknown" "any" "never"))
+'''
+
+# The same with <Type>value, which .tsx files cannot have.
+[find.angle-bracket-casts]
+languages = ["typescript"]
+query = '''
+(as_expression [
+    (type_assertion (type_arguments (_) @through))
+    (parenthesized_expression (type_assertion (type_arguments (_) @through)))
+  ] . (_) @here
+  (#match? @through "^(unknown|any|never|object|\\{\\})$")
+  (#not-any-of? @here "unknown" "any" "never"))
+(type_assertion (type_arguments (_) @here) [
+    (type_assertion (type_arguments (_) @through))
+    (parenthesized_expression (type_assertion (type_arguments (_) @through)))
+    (parenthesized_expression (as_expression (_) . (_) @through))
+  ]
+  (#match? @through "^(unknown|any|never|object|\\{\\})$")
+  (#not-any-of? @here "unknown" "any" "never"))
+'''
+
+# type Whatever = unknown
+[find.as-alias-as]
+languages = ["typescript", "tsx"]
+query = '''
+(as_expression [
+    (as_expression (_) . (type_identifier) @same.alias)
+    (parenthesized_expression (as_expression (_) . (type_identifier) @same.alias))
+  ] . (_) @here)
+'''
+inside = '''
+(program [
+    (type_alias_declaration name: (_) @same.alias value: (_) @through)
+    (export_statement (type_alias_declaration name: (_) @same.alias value: (_) @through))
+  ]
+  (#match? @through "^(unknown|any|never|object|\\{\\})$")) @here
+'''
+
+# const a: unknown = b, and then a as Type, with no check between them. JSON is left out, because nobody knew its
+# type before either, and so are casts that only say it is some object.
+[find.cast-of-unknown-variable]
+languages = ["typescript", "tsx"]
+query = '''
+(as_expression (identifier) @same.value . (_) @here
+  (#not-match? @here "^(unknown|any|never|const|object|\\{|Partial<|Record<|[iI]terable<|ArrayLike<)"))
+'''
+inside = '''
+(statement_block (lexical_declaration kind: "const" (variable_declarator
+  name: (identifier) @same.value
+  type: (type_annotation (predefined_type) @type)
+  value: (_) @value))
+  (#any-of? @type "unknown" "any")
+  (#not-match? @value "JSON\\.parse|\\.json\\(")) @here @scope
+'''
+unless.scope = '''
+(unary_expression operator: "typeof" argument: (identifier) @same.value)
+(binary_expression left: (identifier) @same.value operator: ["instanceof" "=="  "==="])
+(binary_expression operator: "in" right: (identifier) @same.value)
+(call_expression function: (_) @checks arguments: (arguments [
+    (identifier) @same.value
+    (as_expression (identifier) @same.value)
+  ])
+  (#match? @checks "(^|\\.)((is[A-Z]|[aA]ssert|[vV]alidate|[pP]arse|safeParse)\\w*|includes|indexOf|has)$"))
+'''
+
+# function a<T>(b: unknown): T { return b as T }, again with no check.
+[find.cast-to-what-caller-wants]
+languages = ["typescript", "tsx"]
+query = '''
+(as_expression (identifier) @same.value . (type_identifier) @here @same.wanted)
+'''
+inside = '''
+(_
+  type_parameters: (type_parameters (type_parameter name: (_) @same.wanted))
+  parameters: (formal_parameters (required_parameter
+    pattern: (identifier) @same.value
+    type: (type_annotation (predefined_type) @type)))
+  (#any-of? @type "unknown" "any")) @here @scope
+'''
+unless.scope = '''
+(unary_expression operator: "typeof" argument: (identifier) @same.value)
+(binary_expression left: (identifier) @same.value operator: ["instanceof" "=="  "==="])
+(binary_expression operator: "in" right: (identifier) @same.value)
+(call_expression function: (_) @checks arguments: (arguments [
+    (identifier) @same.value
+    (as_expression (identifier) @same.value)
+  ])
+  (#match? @checks "(^|\\.)((is[A-Z]|[aA]ssert|[vV]alidate|[pP]arse|safeParse)\\w*|includes|indexOf|has)$"))
 '''
