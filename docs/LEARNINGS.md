@@ -85,6 +85,16 @@ So: write the standard down first, which costs one line. Then move old code when
 | Features were right in all 96 runs, in both | Measured | 2026-12-24 |
 | A fifth time cheaper to change: 1.54 times for Haiku (1.4 to 1.7), and 1.25 for Sonnet (1.2 to 1.3) | Measured | 2026-12-24 |
 
+`many-rules`: 256 finished runs on 2026-12-24, in one app whose `CLAUDE.md` has 1, 10 or 30 rules, or 30 that name only the goal.
+
+| What | How we know | Date |
+| --- | --- | --- |
+| **Exact words matter most.** With 30 goals and nothing on what to use, all 64 runs broke at least one of seven rules. With exact rules 25 of 64 did. Two or three of the seven have a limit that nobody can guess from the goal, so a part of this is built in | Measured, as planned | 2026-12-24 |
+| **Written, exact rules work.** Without the seven rules all 64 runs broke one, and 19 of 64 with them | Measured, as planned | 2026-12-24 |
+| 30 rules were not clearly worse than fewer. For Haiku the rule about failures was broken in 9 of 32 runs, against 5 of 32 when it stood alone, which can be chance. For Sonnet it was 0 and 0 | Measured, as planned | 2026-12-24 |
+| But a rule may drown for a small model: Haiku broke that one in 1 of 32 runs among 10 rules, and in 9 of 32 among 30 | Seen, a comparison that we did not plan | 2026-12-24 |
+| Rules cost something. Haiku wrote about 1.6 times as much with 10 or 30 rules as with one, and Sonnet 1.15 to 1.2 times | Seen, not planned | 2026-12-24 |
+
 So far the promise we can keep is "cheaper to change, more so for small models", and "agents follow what is written down". It is not "fewer mistakes".
 
 ## Do written and enforced rules hold in real teams?
