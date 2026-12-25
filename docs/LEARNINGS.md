@@ -29,6 +29,20 @@ A standard has to say what it improves, and is tested on that:
 
 We thought about looking for the claimed bugs in the history of many repos, and did not build it. Most old versions no longer build, so lints cannot run on them. Big and busy files have more bugs anyway, which hides small effects.
 
+## Does one way of doing things help agents?
+
+`rust-git`: 215 finished runs on 2026-12-24, in versions of Codling where git starts in 1 place or in 14. The [plan](../dev/evals/experiments/PLAN.md) was written first.
+
+| What | How we know | Date |
+| --- | --- | --- |
+| **It did not make agents get it right more often.** Every run passed, in every version, also with the weakest model. So these tasks are too easy to show a difference, if there is one | Measured | 2026-12-24 |
+| **It made changes to the whole job cheaper.** With 14 places, Haiku 5.5 wrote 1.97 times as much (1.65 to 2.35), and Sonnet 5.6 wrote 1.39 times as much (1.24 to 1.57) | Measured, one codebase | 2026-12-24 |
+| **It made a new feature no cheaper.** Both models wrote about the same | Measured, one task | 2026-12-24 |
+| **One sentence in `CLAUDE.md` made agents clean up unasked.** With it, 47 of 47 runs that changed the whole job also moved all or nearly all git calls into one place. Without it, 27 of 48 did. That is 1.3 to 1.8 times as much work, but once | Seen, not what the plan was about | 2026-12-24 |
+| **The weaker model adds to a mess, unless it is told.** Haiku added new git calls outside the one place in 5 of 12 runs for a feature, and in 0 of 12 with the sentence. Sonnet never did | Seen, few runs | 2026-12-24 |
+
+So far the promise we can keep is "cheaper to change, more so for small models", and not "fewer mistakes".
+
 ## Our rules
 
 | What | How we know | Date |

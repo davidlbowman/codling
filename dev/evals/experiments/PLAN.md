@@ -56,5 +56,6 @@ Written on 2026-12-24, before any real run of it. 8 times each: 5 tasks, 2 versi
 
 Calling other services in 1 place, or in 14 places in five styles. `run-id`, `busy` and `hang` change the whole job. `pickup` and `insure` are features and are shown by themselves.
 
+- It started next to `rust-store` instead, before any result of either was looked at. That only changes the times.
 - What we expect: cheaper with one way for the whole job. `insure` needs a new service, so it shows best whether a feature costs more in a mess.
 - Known limits: 14 places is a lot for 3,000 lines, and one search finds them all, because they share their error type. Checks compare the most common ways that services fail, not all.
