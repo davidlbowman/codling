@@ -2,10 +2,4 @@ from = "codling 0.0.2"
 # Enforced by biome, datafusion, firecracker, jj, nearcore, nushell, oxc, rustls and
 # turso, in part.
 intent = "Nothing is worked out that may not be needed, or stored only to be read once."
-ban = [
-    "clippy::assigning_clones",
-    "clippy::format_collect",
-    "clippy::format_push_string",
-    "clippy::needless_collect",
-    "clippy::or_fun_call",
-]
+ban = ["clippy::needless_collect", "clippy::or_fun_call"]

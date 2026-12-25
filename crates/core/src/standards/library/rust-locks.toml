@@ -1,0 +1,3 @@
+# Enforced by axum, rolldown and turso, in part.
+intent = "No lock is held while waiting for something else, because that can stop everything."
+ban = ["clippy::await_holding_lock", "clippy::await_holding_refcell_ref"]

@@ -1,9 +1,11 @@
-# Enforced by deno and polkadot-sdk, each in their own way.
-intent = "Nothing but <home> reads the clock, so everything else can be tested at any time."
+# Enforced by datafusion, deno, nushell, polkadot-sdk and zed, each in their own way.
+intent = "Nothing but <home> reads the clock or sleeps, so everything else can be tested at any time."
 except = ["<home>"]
 ban = [
     "std::time::Instant",
     "std::time::SystemTime",
+    "std::thread::sleep",
+    "tokio::time::sleep",
     "tokio::time::Instant",
     "chrono::Local::now",
     "chrono::Utc::now",

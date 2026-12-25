@@ -19,12 +19,12 @@ This is where Codling starts, not a standard for everyone. Your codebase should 
 
 | | Evidence so far |
 | --- | --- |
-| 1 | Agents followed the repo over their own habits in [359 of 360 trials](https://arxiv.org/abs/2610.38244) |
+| 1 | When all code nearby did it one way, agents followed that over their own habits in [359 of 360 trials](https://arxiv.org/abs/2610.38244). That is about style. Whether the code worked did not change |
 | 2, 3 | A guess. In the same study three nearby examples were copied 96% of the time, but nobody has measured mixed ones |
 | 4 | A guess, from experience. `dev/evals/premise` is ready to test it, and 2 |
-| 5 | In the same study, a rule that agents always load took success from 0 to 117 of 120 when new instructions went against old code |
+| 5 | In the same study, a rule that agents always load made them use the new way in 117 of 120 trials instead of 0, against all the old code. A check works better than a rule in prose: [88% against 67%](https://arxiv.org/abs/2603.00822) followed |
 | 6 | A guess, from experience |
-| 7 | AI refactors broke less in [code that scores well for people](https://arxiv.org/abs/2601.02200). But many classic measures [did not explain](https://arxiv.org/abs/2606.21804) why agents do worse on agent-written code |
+| 7 | Weak. Mid-sized models broke less in [code that scores well for people](https://arxiv.org/abs/2601.02200), but the best agents did equally well in both. In 660 trials, [cleaner code](https://arxiv.org/abs/2605.20049) did not raise success and saved 7% of the tokens. And many classic measures [did not explain](https://arxiv.org/abs/2606.21804) why agents do worse on agent-written code |
 
 ## Changing our minds
 
