@@ -74,6 +74,17 @@ We thought about looking for the claimed bugs in the history of many repos, and 
 
 So: write the standard down first, which costs one line. Then move old code when that part changes often, because it is cheaper to change afterwards. A check is for what slips through, and we have not seen it matter yet.
 
+`hard`: 288 finished runs on 2026-12-24, in versions of an app that decides who may see what in 1 place or in 23 that share no word.
+
+| What | How we know | Date |
+| --- | --- | --- |
+| **Still no proof of fewer mistakes.** With 23 places, 3 points fewer runs passed for Haiku and 7 fewer for Sonnet, which can be chance | Measured, as planned | 2026-12-24 |
+| After we repaired a mistake in our scoring it is 8 points for both, by chance 0.046 and 0.11. We repaired it when we knew the results, so this proves nothing either | Measured, not as planned | 2026-12-24 |
+| **A new idea that touches everything may be where a mess hurts.** Sharing projects with other organizations was right in 24 of 24 runs with 1 place, and in 13 of 24 with 23. A simpler rule that also touches everything was right nearly always in both | Seen in one task of six. `spread` tests it again | 2026-12-24 |
+| The hardest task was a vague bug report, and it was as hard in clean code: 9 of 24 right, and 7 of 24 | Measured | 2026-12-24 |
+| Features were right in all 96 runs, in both | Measured | 2026-12-24 |
+| A fifth time cheaper to change: 1.54 times for Haiku (1.4 to 1.7), and 1.25 for Sonnet (1.2 to 1.3) | Measured | 2026-12-24 |
+
 So far the promise we can keep is "cheaper to change, more so for small models", and "agents follow what is written down". It is not "fewer mistakes".
 
 ## What speaks against us

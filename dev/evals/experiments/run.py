@@ -99,15 +99,27 @@ def start_agent(args, model, prompt, repo, keep):
     return {}
 
 
+def is_test(path):
+    """Has tests in it. Rust keeps those of a crate in `tests`, next to nothing else."""
+    name = path.rsplit("/", 1)[-1]
+    if name.endswith(".rs"):
+        return "/tests/" in f"/{path}"
+    return ".test." in name or name.startswith("test_")
+
+
 def judge(experiment, task, repo):
     """No agent and no person has a say in this."""
     check = box(repo, "python3", "/srv/checks/check.py", task, "/srv/app", checks=experiment)
     problems = json.loads(check.stdout) if check.returncode == 0 else [f"check: {check.stderr[-500:]}"]
-    # The tests as they were, whatever happened to them.
+    # The tests as they were, whatever happened to them. Fixtures stay as the agent
+    # left them, because they have to fit data that it may have given a new field.
     tracked = subprocess.run(["git", "ls-tree", "-r", "--name-only", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.split("\n")
-    tests = [f for f in tracked if "/tests/" in f"/{f}" or ".test." in f or "/test/" in f"/{f}"]
+    tests = [f for f in tracked if is_test(f)]
     if tests:
         subprocess.run(["git", "checkout", "-q", "HEAD", "--", *tests], cwd=repo, check=True)
+    added = subprocess.run(["git", "diff", "--name-only", "--diff-filter=A", "HEAD"], cwd=repo, capture_output=True, text=True)
+    for name in filter(is_test, added.stdout.splitlines()):
+        (repo / name).unlink(missing_ok=True)
     passes = box(repo, "bash", "/srv/checks/test.sh", checks=experiment).returncode == 0
     return problems, passes
 

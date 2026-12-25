@@ -2,7 +2,7 @@
 
 | Question | State | How |
 | --- | --- | --- |
-| Do agents do better in code that does one job one way? | In four of four codebases it is cheaper, from 1.35 to 4.8 times, and not more often right. `hard` is running, because these tasks were too easy to go wrong | `rust-git`, `ts-http`, `rust-store`, `py-store` |
+| Do agents do better in code that does one job one way? | In five of five codebases it is cheaper, from 1.25 to 4.8 times, and not more often right. `hard` had tasks that do go wrong, and could not settle it: only one of six tasks differed. `spread` repeats that kind | `rust-git`, `ts-http`, `rust-store`, `py-store`, `hard` |
 | Is telling agents the standard enough, without moving old code? | It made them move the old code themselves, once `rust-git` had tasks about it | `rust-git`, version `told` |
 | Does a half-finished migration mislead agents who write new code? | Yes, and one written line stops it | `half-moved` |
 | Does a check help on top of telling? | Not that we can tell. Telling left 3 of 64, and the check 0 | `half-moved`, version `half-checked` |

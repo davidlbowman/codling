@@ -70,6 +70,7 @@ In all experiments before, nearly every run passed, so they could not show who m
 - Shown by themselves: `owners` and `partners`, which have no shortcut; the features `follow` and `workload`, where 23 edits against 1 plays no part; how many of the 23 places are right in failed runs; and cost for `owners`, `partners`, `leave` and `moved`.
 - What we expect: more mistakes in the version with 23 places, most of all for Haiku. For the features we do not know.
 - Known limits: the mess was made from the clean version, by an agent that knew what it was for. The README has all rules, in both versions. If all runs pass again, the tasks are still too easy, and that is the result.
+- **Afterwards:** the runner had put the old fixtures of tests back, so right solutions that gave the data a new field failed. That was changed after the results were known, for all runs alike, and it helps our side. `docs/LEARNINGS.md` has both numbers.
 
 ## `dose`
 
