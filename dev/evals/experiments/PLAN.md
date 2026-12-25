@@ -93,3 +93,15 @@ A clean app where the clock, the database and errors are each in one place. `pla
 - If `plain` stays at 0 in at least 7 of 8 chains, then clean code keeps itself clean for 8 tasks, and rules add nothing there. That speaks for moving old code and against needing a check.
 - What we expect: Sonnet stays clean without rules, and Haiku drifts a little.
 - Known limits: 8 tasks are few, the app is small and very regular, and the README names what the program promises.
+
+## `many-rules`
+
+Written on 2026-12-24, before any real run of it. 8 times each: 4 tasks, 4 versions, both models, so 256 runs. The version with one rule runs again too, and the older runs of `half-moved` are not mixed in.
+
+The app of `half-moved`, with the rule about failures alone (`rules-01`), among 10, among 30, and among 30 that only name the goal and not what to use (`intent-30`). Seven other rules can be counted too, and are in all versions but the first.
+
+- **Does a rule drown?** Runs whose new code breaks the rule about failures, in `rules-30` against `rules-01`. And runs that break any of the seven others, in `rules-30` against `rules-10`. A permutation test within each task, for each model, below 0.05.
+- **Do exact names matter?** The same two for `intent-30` against `rules-30`. Losing here is partly built in for rules with a number.
+- **Do rules work at all?** The seven others in `rules-10` against `rules-01`, which does not have them.
+- What we expect: 30 short rules are followed nearly as well as 10, and goals alone clearly worse.
+- Known limits: 30 rules are only about 700 words, and tasks are short. No loss here says little about 300 lines or a long session. `company` is for that.
