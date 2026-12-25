@@ -7,6 +7,7 @@
 | Does a half-finished migration mislead agents who write new code? | Being built | `half-moved` |
 | Does a check help on top of telling? | Being built | `half-moved`, version `half-checked` |
 | Do weaker models gain more from one way? | Running | Two models in each set |
+| Do our rules find what their sentences promise? | 49% on `dev`, 44% on `test`, for 22 of 30 rules | `dev/evals/rules/score.py` |
 | Which standards make code faster? | Open, 1 of 5 so far | `make race` |
 | How much of a mess is needed before it costs agents something? | Open | Versions with 3, 7 and 14 places |
 | Do agents make a mess again after it was cleaned up? | Open | Several tasks after each other in one codebase |

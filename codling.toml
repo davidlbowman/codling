@@ -1,5 +1,7 @@
 name = "Tumtuft"
 since = "2ed68e8c2998b7432a14dee4338ef2daf17e86b2"
+# Samples that go against our standards on purpose, to score the rules.
+ignore = ["dev/evals/rules/cases/"]
 
 [limits]
 complexity = 12

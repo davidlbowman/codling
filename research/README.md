@@ -13,10 +13,13 @@ What we want to know, how we find out, and what we found. It grows when a questi
 
 | Set | It measures | Uses agents |
 | --- | --- | --- |
+| `dev/evals/rules` | Whether each rule finds what its sentence promises, on labeled code. Seconds, free | No |
 | `dev/evals/ranking` | Whether we point at the code that later needs fixes | No |
 | `dev/evals/ladder` | Whether a change makes code faster or smaller | No |
 | `dev/evals/experiments` | Whether agents do better in one version of a codebase than in another | Yes |
 | `dev/evals/agent` | Whether work orders help agents | Yes |
+
+An eval set is something that runs and gives a score. `studies/` is only reading.
 
 ## How a set grows and shrinks
 

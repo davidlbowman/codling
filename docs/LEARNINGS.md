@@ -24,15 +24,26 @@ A standard has to say what it improves, and is tested on that:
 | It claims | The test | Do we have it? |
 | --- | --- | --- |
 | Faster or smaller | `make race` | Yes |
-| Easier for agents to change | The same tasks in two versions of a codebase | [Ready](../dev/evals/premise/README.md), not run yet |
+| Easier for agents to change | The same tasks in two versions of a codebase | Yes, `dev/evals/experiments`. Its first counted runs are under way |
 | Fewer bugs | None that we trust | No |
 
 We thought about looking for the claimed bugs in the history of many repos, and did not build it. Most old versions no longer build, so lints cannot run on them. Big and busy files have more bugs anyway, which hides small effects.
+
+## Our rules
+
+| What | How we know | Date |
+| --- | --- | --- |
+| Our rules find about half of what their sentences promise: 49% on `dev` and 44% on `test`. Of what they report, 83% and 76% is right. 22 of 30 rules have labeled code so far | [Measured](../dev/evals/rules/baseline.json) on 397 lines | 2026-12-24 |
+| The labels are the opinion of agents, one for each group. For Rust they had read `CLAUDE.md`, which names many of our rules, so those scores may flatter us | Seen | 2026-12-24 |
+| Rules about one named thing, such as `unsafe` or `allow`, find nearly all of it. Rules about meaning, such as the order of a hash map or state that changes together, find almost nothing | Measured, few lines each | 2026-12-24 |
 
 ## Experiments
 
 | What | How we know | Date |
 | --- | --- | --- |
+| 12 runs as a pilot, so no proof: agents got it right as often with git in 14 places as in 1, and wrote more to change them all. For a new feature there was no difference | Seen, 2 runs of each | 2026-12-24 |
+| A score of exactly 0 is more likely a broken scorer than a broken rule. Ours silenced every lint with one line, and 7 rules seemed to find nothing | Seen | 2026-12-24 |
+| Let an agent attack the design before the counted runs. It found that our rule could say we were right while agents did worse | Seen | 2026-12-24 |
 | Race the same code against itself too. What it seems to gain is noise, and there is plenty of it | [Measured](../dev/evals/ladder/results.md) | 2026-12-24 |
 | Prove that a check can fail and can pass before believing it. One build in which every place says its name showed that a hidden check missed 1 of 14 | Seen | 2026-12-24 |
 | Rehearse with a pretend agent. That is free, and showed that our own `README.md` and a comment gave the agents hints | Seen | 2026-12-24 |

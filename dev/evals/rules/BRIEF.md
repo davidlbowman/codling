@@ -9,6 +9,7 @@ A tool enforces standards for code. Each standard is one sentence that people ag
 `cases/STANDARD/SPLIT/NAME.rs` (or `.ts`, `.tsx`), SPLIT is `dev` or `test`. For each standard at least 8 files in `dev` and 8 in `test`, 15 to 60 lines each. It must read like real application code from different people and domains, not like examples from documentation.
 
 - End every line that goes against the sentence with `//~`. For code over several lines, mark the line where it starts. In TSX, where a comment cannot end the line, put `{/*~*/}` there.
+- When a problem starts on an earlier line, such as where a lock is taken that is held too long, that line ends with `//<`.
 - A line that reasonable people would argue about ends with `//?`. It counts neither way. Say why in `NOTES.md` of that standard.
 - About a third of the files hold no violation but look suspicious: same words in comments, strings or names of their own, similar functions of other libraries, allowed variants.
 - About a third are hard to find: renamed imports, re-exports, nested modules, macros, glob imports, generics, method calls, closures, async code, builder chains, type aliases.

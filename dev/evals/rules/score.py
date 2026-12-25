@@ -5,7 +5,9 @@
 
 `cases/STANDARD/SPLIT/` has code written by someone who only knew the sentence and
 not the rule. Lines that go against it end with `//~`. `//?` marks lines that people
-would argue about, which count neither way. This runs the real program on all of it.
+would argue about, which count neither way. `//<` is where the problem of the next
+`//~` starts, so finding either is finding it. A mark counts for its whole statement,
+because rules may report another line of it. This runs the real program on all of it.
 
 Improve rules on `dev`. `test` decides, and is only looked at as a number.
 `baseline.json` has the last scores, and --save replaces them.
@@ -17,7 +19,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -25,33 +26,65 @@ HERE = Path(__file__).resolve().parent
 TOP = HERE.parents[2]
 LIBRARY = TOP / "crates/core/src/standards/library"
 BASELINE = HERE / "baseline.json"
-MARK = re.compile(r"\s*(?://\s*|\{/\*\s*)([~?])\s*(?:\*/\})?\s*$")
+COUNTS = ("marked", "found", "false")
+# What the cases use, for the rules that need code that builds.
+CRATES = {
+    "tokio": '{ version = "1", features = ["full"] }',
+    "serde": '{ version = "1", features = ["derive"] }',
+    "clap": '{ version = "4", features = ["derive"] }',
+    "uuid": '{ version = "1", features = ["v4", "v7"] }',
+    "rand": '"0.9"',
+}
+MARK = re.compile(r"\s*(?://\s*|\{/\*\s*)([~?<])\s*(?:\*/\})?\s*$")
 
 
 def lay_out(name, split, directory):
     """One package with every case as a module, without the marks."""
-    wrong, unclear = set(), set()
-    modules = {"home": ["#![allow(warnings)]"], "": ["#![allow(warnings)]", "mod home;"]}
+    wrong, unclear, crates = [], set(), set()
+    modules = {"home": [], "": ["mod home;"]}
     for case in sorted((HERE / "cases" / name / split).iterdir()):
         lines = case.read_text().splitlines()
         is_home = lines and lines[0].strip() == "// in home"
         is_public = lines and lines[0].strip() == "// in public"
         stem = re.sub(r"\W", "_", case.stem)
         path = f"src/{'home/' if is_home else ''}{stem}{case.suffix}"
+        for line in lines:
+            if line.startswith("// needs:"):
+                crates |= {name.strip() for name in line.split(":")[1].split(",")}
+        starts = set()
         for number, line in enumerate(lines, 1):
-            if mark := MARK.search(line):
-                (wrong if mark[1] == "~" else unclear).add((path, number))
+            mark = MARK.search(line)
+            if not mark:
+                continue
+            places = {(path, n) for n in range(number, statement_end(lines, number) + 1)}
+            if mark[1] == "?":
+                unclear |= places
+            elif mark[1] == "<":
+                starts |= places
+            else:
+                wrong.append(((path, number), places | starts))
+                starts = set()
         target = directory / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("\n".join(MARK.sub("", line) for line in lines) + "\n")
         modules["home" if is_home else ""].append(f"{'pub ' if is_public else ''}mod {stem};")
     if name.startswith("rust-"):
         (directory / "src/home").mkdir(parents=True, exist_ok=True)
-        (directory / "src/home/mod.rs").write_text("\n".join(modules["home"][1:]) + "\n")
+        (directory / "src/home/mod.rs").write_text("\n".join(modules["home"]) + "\n")
         (directory / "src/lib.rs").write_text("\n".join(modules[""]) + "\n")
-        (directory / "Cargo.toml").write_text('[package]\nname = "cases"\nedition = "2024"\n')
+        needed = "".join(f"{c} = {CRATES.get(c, '\"*\"')}\n" for c in sorted(crates))
+        (directory / "Cargo.toml").write_text(
+            f'[package]\nname = "cases"\nedition = "2024"\n\n[dependencies]\n{needed}'
+        )
         shutil.copy(TOP / "rust-toolchain.toml", directory)
     return wrong, unclear
+
+
+def statement_end(lines, number):
+    """The last line of the statement that starts on line `number`."""
+    while number < len(lines) and not MARK.sub("", lines[number - 1]).rstrip().endswith((";", "{", "}", ",")):
+        number += 1
+    return number
 
 
 def score(name, split, codling):
@@ -73,12 +106,12 @@ def score(name, split, codling):
             (p["path"], p["line"]) for p in report["places"] if p["way"] != chosen[p["standard"]]
         }
         source = lambda at: (directory / at[0]).read_text().splitlines()[at[1] - 1].strip()
-        missed = sorted(wrong - found)
-        false = sorted(found - wrong - unclear)
+        missed = [at for at, places in wrong if not places & found]
+        false = sorted(found - unclear - set().union(*(places for _, places in wrong)))
         return {
-            "marked": len(wrong), "found": len(wrong & found), "false": len(false),
+            "marked": len(wrong), "found": len(wrong) - len(missed), "false": len(false),
             "missed_lines": [f"{p}:{n}  {source((p, n))}" for p, n in missed],
-            "false_lines": [f"{p}:{n}  {source((p, n))}" for p, n in false],
+            "wrong_lines": [f"{p}:{n}  {source((p, n))}" for p, n in false],
         }
 
 
@@ -98,32 +131,38 @@ def main():
     names = [n for n in names if not args.only or n == args.only]
     with ThreadPoolExecutor(8) as pool:
         results = dict(zip(names, pool.map(lambda n: score(n, args.split, args.codling), names)))
-    saved = json.loads(BASELINE.read_text()) if BASELINE.exists() else defaultdict(dict)
-    before = saved.get(args.split, {})
+    saved = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
+    print_scores(args, results, saved.get(args.split, {}))
+    if args.save:
+        kept = {n: {k: r[k] for k in COUNTS} for n, r in results.items() if "broken" not in r}
+        saved[args.split] = dict(sorted((saved.get(args.split, {}) | kept).items()))
+        BASELINE.write_text(json.dumps(saved, indent=1) + "\n")
+
+
+def print_scores(args, results, before):
     print(f"{'on ' + args.split:<32}{'found':>14}{'right':>8}   before")
-    total = defaultdict(int)
-    for name, r in results.items():
-        if "broken" in r:
-            print(f"{name:<32}{'BROKEN':>14}  {r['broken'].strip().splitlines()[-1][:120]}")
+    for name, result in results.items():
+        if "broken" in result:
+            print(f"{name:<32}{'BROKEN':>14}  {result['broken'][-160:].strip()}")
             continue
-        for key in ("marked", "found", "false"):
-            total[key] += r[key]
         old = before.get(name)
-        was = f"{percent(old['found'], old['marked'])}, {percent(old['found'], old['found'] + old['false'])}" if old else ""
-        of = f"{percent(r['found'], r['marked'])} of {r['marked']}"
-        print(f"{name:<32}{of:>14}{percent(r['found'], r['found'] + r['false']):>8}   {was}")
+        print(row(name, result) + (f"   {old['found']} of {old['marked']}, {old['false']} wrong" if old else ""))
         # Nobody should improve a rule by reading the answers of the test.
         if args.split == "dev":
-            for line in r["missed_lines"][: args.show]:
-                print(f"    missed  {line[:130]}")
-            for line in r["false_lines"][: args.show]:
-                print(f"    wrong   {line[:130]}")
-    if total["marked"]:
-        of = f"{percent(total['found'], total['marked'])} of {total['marked']}"
-        print(f"{'all':<32}{of:>14}{percent(total['found'], total['found'] + total['false']):>8}")
-    if args.save and not args.only:
-        keep = {n: {k: r[k] for k in ("marked", "found", "false")} for n, r in results.items() if "broken" not in r}
-        BASELINE.write_text(json.dumps(dict(saved) | {args.split: keep}, indent=1) + "\n")
+            print_mistakes(result, args.show)
+    counted = [r for r in results.values() if "broken" not in r]
+    print(row("all", {key: sum(r[key] for r in counted) for key in COUNTS}))
+
+
+def row(name, result):
+    of = f"{percent(result['found'], result['marked'])} of {result['marked']}"
+    return f"{name:<32}{of:>14}{percent(result['found'], result['found'] + result['false']):>8}"
+
+
+def print_mistakes(result, most):
+    for what in ("missed", "wrong"):
+        for line in result[f"{what}_lines"][:most]:
+            print(f"    {what:<7} {line[:130]}")
 
 
 if __name__ == "__main__":

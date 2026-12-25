@@ -7,3 +7,5 @@ target/
 packaging/npm/binaries/
 packaging/npm/README.md
 packaging/npm/LICENSE
+
+__pycache__/
