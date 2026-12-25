@@ -1,6 +1,6 @@
 # What we learned
 
-Newest first in each part. Every entry says how we know, so that a guess never turns into a fact. Beliefs that nobody tested are in [the philosophy](PHILOSOPHY.md).
+Newest first in each part. Every entry says how we know, so that a guess never turns into a fact. Beliefs that nobody tested are in [the philosophy](PHILOSOPHY.md), and open questions in [the research](../research/README.md).
 
 - **Measured:** an experiment that can be run again says so.
 - **Seen:** it happened, once or a few times.

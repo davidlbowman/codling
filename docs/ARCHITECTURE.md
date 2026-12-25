@@ -32,6 +32,8 @@ Everything in `crates/` ships. Nothing else does, and `make lint` checks that.
 | `packaging/npm` | The npm package, which starts the right binary |
 | `action.yml` | The GitHub Action. GitHub needs it at the root |
 | `codling` | Our standards: what this repo does one way |
+| `research` | Open questions, and what others measured |
+| `dev/evals/experiments` | Gives agents the same tasks in versions of any codebase. Uses your Claude subscription |
 | `dev/telemetry` | Scores and traces for development |
 | `dev/testing` | Throwaway repos for tests |
 | `dev/evals/ranking` | Checks the ranking against later bug fixes |
