@@ -25,15 +25,45 @@
    "found": 1,
    "false": 2
   },
+  "rust-clock": {
+   "marked": 15,
+   "found": 10,
+   "false": 12
+  },
+  "rust-database": {
+   "marked": 19,
+   "found": 4,
+   "false": 9
+  },
   "rust-dropped-errors": {
    "marked": 9,
    "found": 5,
    "false": 2
   },
+  "rust-environment": {
+   "marked": 9,
+   "found": 6,
+   "false": 0
+  },
+  "rust-exit": {
+   "marked": 8,
+   "found": 8,
+   "false": 0
+  },
   "rust-explained-exceptions": {
    "marked": 10,
    "found": 9,
    "false": 2
+  },
+  "rust-files": {
+   "marked": 14,
+   "found": 8,
+   "false": 1
+  },
+  "rust-http": {
+   "marked": 9,
+   "found": 3,
+   "false": 6
   },
   "rust-locks": {
    "marked": 6,
@@ -50,15 +80,25 @@
    "found": 7,
    "false": 0
   },
+  "rust-printing": {
+   "marked": 12,
+   "found": 7,
+   "false": 0
+  },
   "rust-private-by-default": {
    "marked": 13,
    "found": 11,
    "false": 3
   },
+  "rust-processes": {
+   "marked": 8,
+   "found": 4,
+   "false": 2
+  },
   "rust-random": {
    "marked": 10,
    "found": 5,
-   "false": 3
+   "false": 0
   },
   "rust-same-order": {
    "marked": 11,
@@ -137,15 +177,45 @@
    "found": 1,
    "false": 2
   },
+  "rust-clock": {
+   "marked": 14,
+   "found": 8,
+   "false": 3
+  },
+  "rust-database": {
+   "marked": 25,
+   "found": 1,
+   "false": 16
+  },
   "rust-dropped-errors": {
    "marked": 14,
    "found": 3,
    "false": 2
   },
+  "rust-environment": {
+   "marked": 11,
+   "found": 6,
+   "false": 1
+  },
+  "rust-exit": {
+   "marked": 10,
+   "found": 3,
+   "false": 0
+  },
   "rust-explained-exceptions": {
    "marked": 7,
    "found": 7,
    "false": 1
+  },
+  "rust-files": {
+   "marked": 13,
+   "found": 3,
+   "false": 2
+  },
+  "rust-http": {
+   "marked": 10,
+   "found": 0,
+   "false": 10
   },
   "rust-locks": {
    "marked": 7,
@@ -162,15 +232,25 @@
    "found": 3,
    "false": 1
   },
+  "rust-printing": {
+   "marked": 13,
+   "found": 2,
+   "false": 0
+  },
   "rust-private-by-default": {
    "marked": 16,
    "found": 12,
    "false": 0
   },
+  "rust-processes": {
+   "marked": 13,
+   "found": 0,
+   "false": 3
+  },
   "rust-random": {
    "marked": 17,
    "found": 11,
-   "false": 15
+   "false": 7
   },
   "rust-same-order": {
    "marked": 11,

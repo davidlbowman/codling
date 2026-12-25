@@ -33,8 +33,9 @@ We thought about looking for the claimed bugs in the history of many repos, and 
 
 | What | How we know | Date |
 | --- | --- | --- |
-| Our rules find about half of what their sentences promise: 49% on `dev` and 44% on `test`. Of what they report, 83% and 76% is right. 22 of 30 rules have labeled code so far | [Measured](../dev/evals/rules/baseline.json) on 397 lines | 2026-12-24 |
+| Our 30 rules find about half of what their sentences promise: 51% on `dev` and 36% on `test`. Of what they report, 76% and 67% is right | [Measured](../dev/evals/rules/baseline.json) on 600 lines | 2026-12-24 |
 | The labels are the opinion of agents, one for each group. For Rust they had read `CLAUDE.md`, which names many of our rules, so those scores may flatter us | Seen | 2026-12-24 |
+| Rules that allow a job in one place name one or two libraries and miss all others. `rust-processes` and `rust-http` find nothing on `test`, which uses other libraries | Measured, 23 lines | 2026-12-24 |
 | Rules about one named thing, such as `unsafe` or `allow`, find nearly all of it. Rules about meaning, such as the order of a hash map or state that changes together, find almost nothing | Measured, few lines each | 2026-12-24 |
 
 ## Experiments

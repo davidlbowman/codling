@@ -7,7 +7,8 @@
 not the rule. Lines that go against it end with `//~`. `//?` marks lines that people
 would argue about, which count neither way. `//<` is where the problem of the next
 `//~` starts, so finding either is finding it. A mark counts for its whole statement,
-because rules may report another line of it. This runs the real program on all of it.
+because rules may report another line of it. Imports in a file with marks count
+neither way. This runs the real program on all of it.
 
 Improve rules on `dev`. `test` decides, and is only looked at as a number.
 `baseline.json` has the last scores, and --save replaces them.
@@ -35,6 +36,7 @@ CRATES = {
     "uuid": '{ version = "1", features = ["v4", "v7"] }',
     "rand": '"0.9"',
 }
+IMPORT = re.compile(r"\s*(pub(\(\w+\))? )?use\b|import\b")
 MARK = re.compile(r"\s*(?://\s*|\{/\*\s*)([~?<])\s*(?:\*/\})?\s*$")
 
 
@@ -82,6 +84,9 @@ def read_marks(path, lines):
         else:
             wrong.append(((path, number), places | starts))
             starts = set()
+    if wrong:
+        # Part of the same problem. In a file without one, it is a false alarm.
+        unclear |= {(path, n) for n, line in enumerate(lines, 1) if IMPORT.match(line)}
     return wrong, unclear
 
 
