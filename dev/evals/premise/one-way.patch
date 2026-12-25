@@ -1,0 +1,85 @@
+diff --git a/crates/core/src/git/checkout.rs b/crates/core/src/git/checkout.rs
+index 8006940..ea94293 100644
+--- a/crates/core/src/git/checkout.rs
++++ b/crates/core/src/git/checkout.rs
+@@ -1,9 +1,8 @@
+ //! Other versions of the files, without touching the ones people work on.
+ 
+-use super::git;
++use super::{git, git_command};
+ use std::io;
+ use std::path::{Path, PathBuf};
+-use std::process::Command;
+ 
+ /// Writes every file of a commit to a directory that is kept inside `.git`, and
+ /// returns where `root` is in it. Files that stay the same are left alone, so
+@@ -15,9 +14,7 @@ pub fn check_out(root: &Path, commit: &str) -> io::Result<PathBuf> {
+     let kept = Path::new(&ask("--git-common-dir")?).join("codling");
+     let files = kept.join("files");
+     std::fs::create_dir_all(&files)?;
+-    let output = Command::new("git")
+-        .arg("-C")
+-        .arg(ask("--show-toplevel")?)
++    let output = git_command(Path::new(&ask("--show-toplevel")?))
+         .arg("--work-tree")
+         .arg(&files)
+         .args(["read-tree", "--reset", "-u", commit])
+diff --git a/crates/core/src/git/mod.rs b/crates/core/src/git/mod.rs
+index 390083d..59af957 100644
+--- a/crates/core/src/git/mod.rs
++++ b/crates/core/src/git/mod.rs
+@@ -24,6 +24,13 @@ pub fn git(root: &Path, args: &[&str]) -> io::Result<String> {
+     Ok(String::from_utf8_lossy(&output).trim().to_string())
+ }
+ 
++/// Git in `root`, without arguments yet.
++fn git_command(root: &Path) -> Command {
++    let mut command = Command::new("git");
++    command.arg("-C").arg(root);
++    command
++}
++
+ /// Runs git with `input`, and fails unless its exit code is one of `accepted`.
+ pub(crate) fn git_with_input(
+     root: &Path,
+@@ -31,9 +38,7 @@ pub(crate) fn git_with_input(
+     input: &[u8],
+     accepted: &[i32],
+ ) -> io::Result<Vec<u8>> {
+-    let mut child = Command::new("git")
+-        .arg("-C")
+-        .arg(root)
++    let mut child = git_command(root)
+         .args(args)
+         .stdin(Stdio::piped())
+         .stdout(Stdio::piped())
+diff --git a/crates/core/src/git/snapshot.rs b/crates/core/src/git/snapshot.rs
+index b09d5a3..12b63fa 100644
+--- a/crates/core/src/git/snapshot.rs
++++ b/crates/core/src/git/snapshot.rs
+@@ -1,7 +1,6 @@
+-use super::git;
++use super::{git, git_command};
+ use std::io;
+ use std::path::{Path, PathBuf};
+-use std::process::Command;
+ 
+ /// Saves the files as they are now, with uncommitted and new ones, as a commit
+ /// that is on no branch. Your files, branches and staged changes stay the same,
+@@ -28,7 +27,7 @@ pub fn snapshot(root: &Path) -> io::Result<String> {
+ 
+ fn commit_files(root: &Path, index: &Path) -> io::Result<String> {
+     let run = |args: &[&str]| {
+-        let output = Command::new("git")
++        let output = git_command(root)
+             .args([
+                 "-c",
+                 "user.name=codling",
+@@ -42,7 +41,6 @@ fn commit_files(root: &Path, index: &Path) -> io::Result<String> {
+                 "advice.addEmbeddedRepo=false",
+             ])
+             .args(args)
+-            .current_dir(root)
+             .env("GIT_INDEX_FILE", index)
+             .output()?;
+         if output.status.success() {

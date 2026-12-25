@@ -2,6 +2,8 @@
 
 Read `docs/ARCHITECTURE.md` for where things are and the rules. `codling/` says how its code is organized, and `make check` fails when a change goes against that. Fix the code, not the standard. Commit straight to `main`. There are no outside contributors.
 
+`docs/LEARNINGS.md` says what we tried and what came of it. Read it before proposing something, and add to it after every experiment, also when nothing came of it.
+
 ## Improving it
 
 Do not guess. Every change that could affect results or speed goes through this loop:

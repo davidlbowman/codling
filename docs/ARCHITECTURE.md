@@ -36,6 +36,7 @@ Everything in `crates/` ships. Nothing else does, and `make lint` checks that.
 | `dev/testing` | Throwaway repos for tests |
 | `dev/evals/ranking` | Checks the ranking against later bug fixes |
 | `dev/evals/agent` | Checks whether work orders help a coding agent. Uses your Claude subscription |
+| `dev/evals/premise` | Tests whether agents do better in code that does one job one way. Uses your Claude subscription |
 | `dev/evals/lab` | Runs any command with a real agent on a fresh copy of a repo |
 | `dev/evals/ladder` | Races this version of a codebase against one with a single change, and says which is faster and smaller, or that nobody can tell. `make race` runs one, also between two standards for the same job, where the codemod makes the change. `rivals/` has standards that were tried and are not used, and `results.md` has every race |
 | `dev/compose.yaml`, `Makefile` | The development platform |
