@@ -81,3 +81,14 @@ The app of `ts-http`, with 1, 3, 7 and 14 places that call other services. `run-
 - Also shown: runs that forgot a place, and whether `insure` adds one more.
 - What we expect: cost grows with the number, and 3 places already cost a little.
 - Known limits: more places also mean more styles, and up to 11% more code. Do not pool this with `ts-http`, where the 14 are others.
+
+## `drift`
+
+Written on 2026-12-24, before any real run of it. 8 chains for each of 3 versions and both models: 48 chains of 8 tasks, so 384 runs. `chain.py` runs them. Each task is done by a new agent, in what the last one left behind.
+
+A clean app where the clock, the database and errors are each in one place. `plain` says nothing about it, `told` has three lines in `CLAUDE.md`, and `checked` also has a check to run.
+
+- **The question is whether agents make a mess of a clean codebase.** One number for each chain: the places outside the right one after step 8, all three jobs together. A permutation test over chains, for each model: `told` against `plain`, and `checked` against `told`, below 0.05.
+- If `plain` stays at 0 in at least 7 of 8 chains, then clean code keeps itself clean for 8 tasks, and rules add nothing there. That speaks for moving old code and against needing a check.
+- What we expect: Sonnet stays clean without rules, and Haiku drifts a little.
+- Known limits: 8 tasks are few, the app is small and very regular, and the README names what the program promises.
