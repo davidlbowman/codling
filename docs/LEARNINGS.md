@@ -50,7 +50,24 @@ We thought about looking for the claimed bugs in the history of many repos, and 
 | Both of those forgot the same one place of 14, which downloads a label. The report we read says that all is covered. One place cannot be forgotten like that | Seen, 2 runs | 2026-12-24 |
 | **A mess grows.** All 16 runs that had to call a new service added one more separate place where there were 14, and none did where there was 1. It cost them about the same | Seen, both models | 2026-12-24 |
 
-So far the promise we can keep is "cheaper to change, more so for small models", and not "fewer mistakes".
+`rust-store`: 128 finished runs on 2026-12-24, in versions of a Rust app that works out days and weeks in 1 place or in 14 that do not look alike.
+
+| What | How we know | Date |
+| --- | --- | --- |
+| **Cheaper to change a third time.** With 14 places, Haiku wrote 1.6 times as much (1.5 to 1.8), and Sonnet 1.5 times as much (1.3 to 1.6) | Measured, third codebase | 2026-12-24 |
+| **Every run passed.** We had expected agents to miss places that do not look alike. They did not | Measured, and we were wrong | 2026-12-24 |
+
+`half-moved`: 256 finished runs on 2026-12-24, in an app that moves from an old way to report failures to a new one. All but 1 passed.
+
+| What | How we know | Date |
+| --- | --- | --- |
+| **Agents copy the old way in old files.** In a half-finished move, Sonnet used the old way in 28 of 32 runs and Haiku in 24 of 32. The stronger model did it more | Measured, one codebase | 2026-12-24 |
+| **One line in `CLAUDE.md` that names the way stops nearly all of it:** 0 of 32 for Sonnet and 3 of 32 for Haiku | Measured, by chance below 0.001 | 2026-12-24 |
+| **A check on top left none in 64 runs.** That is too close to 3 of 64 to tell them apart | Measured | 2026-12-24 |
+
+So: write the standard down first, which costs one line. Then move old code when that part changes often, because it is cheaper to change afterwards. A check is for what slips through, and we have not seen it matter yet.
+
+So far the promise we can keep is "cheaper to change, more so for small models", and "agents follow what is written down". It is not "fewer mistakes".
 
 ## What speaks against us
 
